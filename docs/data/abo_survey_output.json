@@ -1,0 +1,6144 @@
+{
+ "global": {
+  "total_listings": 147702,
+  "unique_item_ids": 145615,
+  "item_ids_listed_more_than_once": 1932,
+  "max_listings_per_item_id": 5,
+  "unique_main_image_ids": 123511,
+  "main_image_ids_shared_by_multiple_item_ids": 11053,
+  "item_ids_involved_in_shared_main_images": 33217
+ },
+ "types": {
+  "HOME": {
+   "listings": 5264,
+   "unique_item_ids": 5189,
+   "english_name_pct": 50.2,
+   "main_image_pct": 99.7,
+   "other_images_pct": 80.9,
+   "spin_count": 226,
+   "model_3d_count": 176,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 42.0,
+    "color": 65.5,
+    "color_code": 0.3,
+    "style": 14.3,
+    "fabric_type": 9.3,
+    "finish_type": 2.2,
+    "item_shape": 3.5,
+    "pattern": 6.3,
+    "item_dimensions": 36.7,
+    "item_keywords": 71.8,
+    "bullet_point": 73.0,
+    "node": 95.0
+   },
+   "attr_english_pct": {
+    "brand": 44.8,
+    "color": 32.7,
+    "fabric_type": 6.8,
+    "finish_type": 2.1,
+    "item_shape": 3.3,
+    "material": 23.3,
+    "pattern": 3.7,
+    "style": 10.3
+   },
+   "top_domains": [
+    [
+     "amazon.de",
+     761
+    ],
+    [
+     "amazon.in",
+     615
+    ],
+    [
+     "amazon.co.jp",
+     570
+    ],
+    [
+     "amazon.co.uk",
+     569
+    ],
+    [
+     "amazon.com",
+     471
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "HOME_BED_AND_BATH": {
+   "listings": 3082,
+   "unique_item_ids": 2955,
+   "english_name_pct": 54.0,
+   "main_image_pct": 99.9,
+   "other_images_pct": 90.8,
+   "spin_count": 14,
+   "model_3d_count": 13,
+   "attr_any_pct": {
+    "brand": 99.6,
+    "material": 51.6,
+    "color": 64.2,
+    "color_code": 0.0,
+    "style": 38.1,
+    "fabric_type": 10.1,
+    "finish_type": 1.1,
+    "item_shape": 0.6,
+    "pattern": 28.2,
+    "item_dimensions": 50.3,
+    "item_keywords": 64.3,
+    "bullet_point": 55.2,
+    "node": 95.4
+   },
+   "attr_english_pct": {
+    "brand": 45.9,
+    "color": 26.2,
+    "fabric_type": 7.3,
+    "finish_type": 0.9,
+    "item_shape": 0.3,
+    "material": 24.5,
+    "pattern": 11.8,
+    "style": 15.5
+   },
+   "top_domains": [
+    [
+     "amazon.de",
+     327
+    ],
+    [
+     "amazon.in",
+     325
+    ],
+    [
+     "amazon.fr",
+     324
+    ],
+    [
+     "amazon.co.uk",
+     315
+    ],
+    [
+     "amazon.es",
+     313
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "HOME_FURNITURE_AND_DECOR": {
+   "listings": 2255,
+   "unique_item_ids": 2227,
+   "english_name_pct": 63.6,
+   "main_image_pct": 97.3,
+   "other_images_pct": 89.7,
+   "spin_count": 522,
+   "model_3d_count": 550,
+   "attr_any_pct": {
+    "brand": 99.9,
+    "material": 47.1,
+    "color": 66.1,
+    "color_code": 8.0,
+    "style": 25.0,
+    "fabric_type": 10.5,
+    "finish_type": 6.2,
+    "item_shape": 13.6,
+    "pattern": 3.6,
+    "item_dimensions": 66.4,
+    "item_keywords": 71.0,
+    "bullet_point": 69.3,
+    "node": 98.4
+   },
+   "attr_english_pct": {
+    "brand": 60.8,
+    "color": 48.2,
+    "fabric_type": 9.4,
+    "finish_type": 5.2,
+    "item_shape": 8.8,
+    "material": 32.5,
+    "pattern": 2.3,
+    "style": 16.1
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     648
+    ],
+    [
+     "amazon.in",
+     344
+    ],
+    [
+     "amazon.co.uk",
+     209
+    ],
+    [
+     "amazon.de",
+     180
+    ],
+    [
+     "amazon.es",
+     175
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "CHAIR": {
+   "listings": 2100,
+   "unique_item_ids": 2100,
+   "english_name_pct": 81.6,
+   "main_image_pct": 100.0,
+   "other_images_pct": 86.9,
+   "spin_count": 1159,
+   "model_3d_count": 1184,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 65.7,
+    "color": 90.6,
+    "color_code": 64.6,
+    "style": 47.9,
+    "fabric_type": 11.1,
+    "finish_type": 1.6,
+    "item_shape": 4.4,
+    "pattern": 4.6,
+    "item_dimensions": 79.3,
+    "item_keywords": 87.8,
+    "bullet_point": 82.0,
+    "node": 97.7
+   },
+   "attr_english_pct": {
+    "brand": 78.9,
+    "color": 72.1,
+    "fabric_type": 10.8,
+    "finish_type": 1.6,
+    "item_shape": 3.7,
+    "material": 52.9,
+    "pattern": 1.3,
+    "style": 36.9
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     1420
+    ],
+    [
+     "amazon.de",
+     102
+    ],
+    [
+     "amazon.es",
+     96
+    ],
+    [
+     "amazon.ca",
+     84
+    ],
+    [
+     "amazon.co.uk",
+     78
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "SOFA": {
+   "listings": 1199,
+   "unique_item_ids": 1199,
+   "english_name_pct": 83.2,
+   "main_image_pct": 99.9,
+   "other_images_pct": 86.9,
+   "spin_count": 810,
+   "model_3d_count": 859,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 77.0,
+    "color": 95.0,
+    "color_code": 71.3,
+    "style": 61.8,
+    "fabric_type": 19.8,
+    "finish_type": 0.0,
+    "item_shape": 9.7,
+    "pattern": 14.2,
+    "item_dimensions": 82.7,
+    "item_keywords": 93.6,
+    "bullet_point": 84.9,
+    "node": 99.4
+   },
+   "attr_english_pct": {
+    "brand": 80.7,
+    "color": 77.1,
+    "fabric_type": 19.5,
+    "item_shape": 5.0,
+    "material": 62.2,
+    "pattern": 6.5,
+    "style": 48.6
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     777
+    ],
+    [
+     "amazon.co.uk",
+     99
+    ],
+    [
+     "amazon.in",
+     64
+    ],
+    [
+     "amazon.de",
+     57
+    ],
+    [
+     "amazon.it",
+     53
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "TABLE": {
+   "listings": 936,
+   "unique_item_ids": 936,
+   "english_name_pct": 79.8,
+   "main_image_pct": 100.0,
+   "other_images_pct": 95.8,
+   "spin_count": 606,
+   "model_3d_count": 584,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 78.3,
+    "color": 86.0,
+    "color_code": 70.4,
+    "style": 66.0,
+    "fabric_type": 1.4,
+    "finish_type": 6.2,
+    "item_shape": 38.7,
+    "pattern": 1.1,
+    "item_dimensions": 91.2,
+    "item_keywords": 91.8,
+    "bullet_point": 91.1,
+    "node": 95.4
+   },
+   "attr_english_pct": {
+    "brand": 74.0,
+    "color": 63.8,
+    "fabric_type": 0.9,
+    "finish_type": 6.2,
+    "item_shape": 32.1,
+    "material": 61.3,
+    "pattern": 0.7,
+    "style": 51.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     499
+    ],
+    [
+     "amazon.co.uk",
+     127
+    ],
+    [
+     "amazon.de",
+     67
+    ],
+    [
+     "amazon.es",
+     56
+    ],
+    [
+     "amazon.in",
+     41
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "RUG": {
+   "listings": 817,
+   "unique_item_ids": 817,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 99.9,
+   "spin_count": 803,
+   "model_3d_count": 817,
+   "attr_any_pct": {
+    "brand": 99.9,
+    "material": 88.5,
+    "color": 81.5,
+    "color_code": 0.0,
+    "style": 80.9,
+    "fabric_type": 13.8,
+    "finish_type": 0.0,
+    "item_shape": 84.3,
+    "pattern": 55.1,
+    "item_dimensions": 91.9,
+    "item_keywords": 96.6,
+    "bullet_point": 99.8,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 99.9,
+    "color": 81.5,
+    "fabric_type": 13.8,
+    "item_shape": 84.3,
+    "material": 88.1,
+    "pattern": 52.3,
+    "style": 80.9
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     817
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "LIGHT_BULB": {
+   "listings": 756,
+   "unique_item_ids": 753,
+   "english_name_pct": 56.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 98.8,
+   "spin_count": 1,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 14.7,
+    "color": 92.5,
+    "color_code": 0.0,
+    "style": 79.5,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 60.4,
+    "pattern": 1.5,
+    "item_dimensions": 84.0,
+    "item_keywords": 66.1,
+    "bullet_point": 66.9,
+    "node": 88.1
+   },
+   "attr_english_pct": {
+    "brand": 55.2,
+    "color": 50.3,
+    "item_shape": 33.1,
+    "material": 8.2,
+    "pattern": 1.5,
+    "style": 45.1
+   },
+   "top_domains": [
+    [
+     "amazon.ca",
+     138
+    ],
+    [
+     "amazon.es",
+     117
+    ],
+    [
+     "amazon.com",
+     113
+    ],
+    [
+     "amazon.com.mx",
+     102
+    ],
+    [
+     "amazon.com.au",
+     64
+    ]
+   ],
+   "rejected_reason": "consumable; no visual aesthetic beyond the bulb"
+  },
+  "OUTDOOR_LIVING": {
+   "listings": 635,
+   "unique_item_ids": 629,
+   "english_name_pct": 74.6,
+   "main_image_pct": 99.4,
+   "other_images_pct": 84.6,
+   "spin_count": 16,
+   "model_3d_count": 13,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 30.4,
+    "color": 33.9,
+    "color_code": 1.3,
+    "style": 17.3,
+    "fabric_type": 11.5,
+    "finish_type": 2.0,
+    "item_shape": 0.9,
+    "pattern": 0.9,
+    "item_dimensions": 53.9,
+    "item_keywords": 76.9,
+    "bullet_point": 74.8,
+    "node": 96.2
+   },
+   "attr_english_pct": {
+    "brand": 71.0,
+    "color": 23.5,
+    "fabric_type": 6.5,
+    "finish_type": 2.0,
+    "item_shape": 0.5,
+    "material": 23.0,
+    "pattern": 0.9,
+    "style": 10.9
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     332
+    ],
+    [
+     "amazon.fr",
+     47
+    ],
+    [
+     "amazon.de",
+     40
+    ],
+    [
+     "amazon.es",
+     38
+    ],
+    [
+     "amazon.co.uk",
+     37
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "WALL_ART": {
+   "listings": 599,
+   "unique_item_ids": 599,
+   "english_name_pct": 100.0,
+   "main_image_pct": 99.8,
+   "other_images_pct": 99.3,
+   "spin_count": 595,
+   "model_3d_count": 599,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 80.6,
+    "color": 92.8,
+    "color_code": 0.0,
+    "style": 88.1,
+    "fabric_type": 0.0,
+    "finish_type": 1.0,
+    "item_shape": 0.5,
+    "pattern": 0.0,
+    "item_dimensions": 94.7,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 92.8,
+    "finish_type": 1.0,
+    "item_shape": 0.5,
+    "material": 80.6,
+    "style": 86.8
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     599
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "LIGHT_FIXTURE": {
+   "listings": 544,
+   "unique_item_ids": 541,
+   "english_name_pct": 89.5,
+   "main_image_pct": 100.0,
+   "other_images_pct": 93.4,
+   "spin_count": 383,
+   "model_3d_count": 197,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 59.7,
+    "color": 94.9,
+    "color_code": 0.0,
+    "style": 67.1,
+    "fabric_type": 0.0,
+    "finish_type": 48.3,
+    "item_shape": 7.4,
+    "pattern": 0.0,
+    "item_dimensions": 99.6,
+    "item_keywords": 88.4,
+    "bullet_point": 92.3,
+    "node": 96.7
+   },
+   "attr_english_pct": {
+    "brand": 89.5,
+    "color": 85.8,
+    "finish_type": 48.0,
+    "item_shape": 7.0,
+    "material": 57.9,
+    "style": 59.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     416
+    ],
+    [
+     "amazon.ca",
+     24
+    ],
+    [
+     "amazon.com.mx",
+     23
+    ],
+    [
+     "amazon.in",
+     20
+    ],
+    [
+     "amazon.es",
+     17
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "LAMP": {
+   "listings": 544,
+   "unique_item_ids": 544,
+   "english_name_pct": 84.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 98.3,
+   "spin_count": 441,
+   "model_3d_count": 345,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 56.1,
+    "color": 97.2,
+    "color_code": 0.0,
+    "style": 56.8,
+    "fabric_type": 0.0,
+    "finish_type": 49.6,
+    "item_shape": 36.8,
+    "pattern": 0.0,
+    "item_dimensions": 99.6,
+    "item_keywords": 84.4,
+    "bullet_point": 90.8,
+    "node": 98.3
+   },
+   "attr_english_pct": {
+    "brand": 84.0,
+    "color": 81.8,
+    "finish_type": 48.9,
+    "item_shape": 35.8,
+    "material": 50.9,
+    "style": 46.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     366
+    ],
+    [
+     "amazon.com.mx",
+     36
+    ],
+    [
+     "amazon.in",
+     36
+    ],
+    [
+     "amazon.ca",
+     33
+    ],
+    [
+     "amazon.es",
+     23
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "OTTOMAN": {
+   "listings": 403,
+   "unique_item_ids": 403,
+   "english_name_pct": 90.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 86.1,
+   "spin_count": 285,
+   "model_3d_count": 288,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 43.2,
+    "color": 96.5,
+    "color_code": 75.9,
+    "style": 18.6,
+    "fabric_type": 65.5,
+    "finish_type": 0.0,
+    "item_shape": 41.2,
+    "pattern": 4.2,
+    "item_dimensions": 85.6,
+    "item_keywords": 94.0,
+    "bullet_point": 80.9,
+    "node": 96.0
+   },
+   "attr_english_pct": {
+    "brand": 90.1,
+    "color": 87.1,
+    "fabric_type": 62.3,
+    "item_shape": 41.2,
+    "material": 38.2,
+    "pattern": 4.0,
+    "style": 17.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     330
+    ],
+    [
+     "amazon.com.mx",
+     14
+    ],
+    [
+     "amazon.es",
+     11
+    ],
+    [
+     "amazon.co.uk",
+     11
+    ],
+    [
+     "amazon.ca",
+     10
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "STOOL_SEATING": {
+   "listings": 393,
+   "unique_item_ids": 393,
+   "english_name_pct": 93.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 96.7,
+   "spin_count": 337,
+   "model_3d_count": 340,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 42.0,
+    "color": 91.1,
+    "color_code": 76.1,
+    "style": 49.1,
+    "fabric_type": 7.1,
+    "finish_type": 2.8,
+    "item_shape": 34.6,
+    "pattern": 1.0,
+    "item_dimensions": 93.4,
+    "item_keywords": 92.9,
+    "bullet_point": 91.9,
+    "node": 97.7
+   },
+   "attr_english_pct": {
+    "brand": 91.3,
+    "color": 83.5,
+    "fabric_type": 5.6,
+    "finish_type": 2.8,
+    "item_shape": 34.1,
+    "material": 34.4,
+    "pattern": 0.3,
+    "style": 44.8
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     344
+    ],
+    [
+     "amazon.de",
+     10
+    ],
+    [
+     "amazon.com.mx",
+     9
+    ],
+    [
+     "amazon.es",
+     6
+    ],
+    [
+     "amazon.sa",
+     5
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "HEADBOARD": {
+   "listings": 297,
+   "unique_item_ids": 297,
+   "english_name_pct": 91.9,
+   "main_image_pct": 100.0,
+   "other_images_pct": 92.6,
+   "spin_count": 200,
+   "model_3d_count": 206,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 66.3,
+    "color": 99.0,
+    "color_code": 1.0,
+    "style": 89.6,
+    "fabric_type": 19.5,
+    "finish_type": 0.3,
+    "item_shape": 4.4,
+    "pattern": 0.0,
+    "item_dimensions": 97.3,
+    "item_keywords": 90.9,
+    "bullet_point": 92.3,
+    "node": 98.7
+   },
+   "attr_english_pct": {
+    "brand": 91.6,
+    "color": 90.9,
+    "fabric_type": 18.9,
+    "finish_type": 0.3,
+    "item_shape": 3.7,
+    "material": 64.6,
+    "style": 82.2
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     228
+    ],
+    [
+     "amazon.in",
+     15
+    ],
+    [
+     "amazon.co.uk",
+     13
+    ],
+    [
+     "amazon.com.mx",
+     11
+    ],
+    [
+     "amazon.ca",
+     11
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "SHELF": {
+   "listings": 287,
+   "unique_item_ids": 287,
+   "english_name_pct": 73.2,
+   "main_image_pct": 100.0,
+   "other_images_pct": 99.3,
+   "spin_count": 110,
+   "model_3d_count": 106,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 56.8,
+    "color": 70.7,
+    "color_code": 20.2,
+    "style": 54.7,
+    "fabric_type": 2.4,
+    "finish_type": 10.8,
+    "item_shape": 16.4,
+    "pattern": 2.1,
+    "item_dimensions": 80.8,
+    "item_keywords": 90.6,
+    "bullet_point": 89.5,
+    "node": 95.5
+   },
+   "attr_english_pct": {
+    "brand": 63.1,
+    "color": 47.4,
+    "fabric_type": 1.7,
+    "finish_type": 9.4,
+    "item_shape": 12.9,
+    "material": 39.4,
+    "pattern": 1.7,
+    "style": 35.9
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     84
+    ],
+    [
+     "amazon.in",
+     45
+    ],
+    [
+     "amazon.de",
+     31
+    ],
+    [
+     "amazon.co.uk",
+     31
+    ],
+    [
+     "amazon.fr",
+     16
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "PILLOW": {
+   "listings": 275,
+   "unique_item_ids": 275,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 271,
+   "model_3d_count": 275,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 39.3,
+    "color": 100.0,
+    "color_code": 4.0,
+    "style": 28.4,
+    "fabric_type": 72.0,
+    "finish_type": 0.0,
+    "item_shape": 78.2,
+    "pattern": 22.5,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 100.0,
+    "fabric_type": 72.0,
+    "item_shape": 78.2,
+    "material": 39.3,
+    "pattern": 22.5,
+    "style": 28.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     275
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "PLANTER": {
+   "listings": 273,
+   "unique_item_ids": 273,
+   "english_name_pct": 90.5,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 182,
+   "model_3d_count": 182,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 70.7,
+    "color": 84.2,
+    "color_code": 0.0,
+    "style": 39.2,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 17.6,
+    "pattern": 0.0,
+    "item_dimensions": 93.4,
+    "item_keywords": 95.6,
+    "bullet_point": 96.7,
+    "node": 98.9
+   },
+   "attr_english_pct": {
+    "brand": 87.2,
+    "color": 73.3,
+    "item_shape": 17.2,
+    "material": 69.2,
+    "style": 32.6
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     195
+    ],
+    [
+     "amazon.de",
+     10
+    ],
+    [
+     "amazon.in",
+     9
+    ],
+    [
+     "amazon.ca",
+     9
+    ],
+    [
+     "amazon.co.uk",
+     7
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "FURNITURE_COVER": {
+   "listings": 257,
+   "unique_item_ids": 256,
+   "english_name_pct": 67.7,
+   "main_image_pct": 100.0,
+   "other_images_pct": 95.7,
+   "spin_count": 34,
+   "model_3d_count": 34,
+   "attr_any_pct": {
+    "brand": 98.4,
+    "material": 64.2,
+    "color": 86.0,
+    "color_code": 1.9,
+    "style": 15.6,
+    "fabric_type": 29.2,
+    "finish_type": 0.0,
+    "item_shape": 3.1,
+    "pattern": 1.6,
+    "item_dimensions": 69.6,
+    "item_keywords": 87.9,
+    "bullet_point": 86.8,
+    "node": 94.9
+   },
+   "attr_english_pct": {
+    "brand": 40.9,
+    "color": 39.3,
+    "fabric_type": 16.0,
+    "item_shape": 2.3,
+    "material": 30.4,
+    "pattern": 1.6,
+    "style": 12.8
+   },
+   "top_domains": [
+    [
+     "amazon.de",
+     73
+    ],
+    [
+     "amazon.com",
+     60
+    ],
+    [
+     "amazon.nl",
+     20
+    ],
+    [
+     "amazon.co.uk",
+     18
+    ],
+    [
+     "amazon.fr",
+     17
+    ]
+   ],
+   "rejected_reason": "slipcovers; image shows a cover, not a piece"
+  },
+  "STORAGE_HOOK": {
+   "listings": 236,
+   "unique_item_ids": 235,
+   "english_name_pct": 53.8,
+   "main_image_pct": 100.0,
+   "other_images_pct": 98.3,
+   "spin_count": 4,
+   "model_3d_count": 4,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 24.6,
+    "color": 91.1,
+    "color_code": 0.0,
+    "style": 81.8,
+    "fabric_type": 0.4,
+    "finish_type": 7.6,
+    "item_shape": 0.0,
+    "pattern": 10.6,
+    "item_dimensions": 91.9,
+    "item_keywords": 87.7,
+    "bullet_point": 80.9,
+    "node": 99.2
+   },
+   "attr_english_pct": {
+    "brand": 45.8,
+    "color": 42.8,
+    "fabric_type": 0.4,
+    "finish_type": 4.2,
+    "material": 13.1,
+    "pattern": 0.4,
+    "style": 40.7
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     28
+    ],
+    [
+     "amazon.de",
+     21
+    ],
+    [
+     "amazon.co.uk",
+     20
+    ],
+    [
+     "amazon.es",
+     20
+    ],
+    [
+     "amazon.it",
+     16
+    ]
+   ],
+   "rejected_reason": "hardware"
+  },
+  "CABINET": {
+   "listings": 229,
+   "unique_item_ids": 229,
+   "english_name_pct": 65.9,
+   "main_image_pct": 100.0,
+   "other_images_pct": 98.7,
+   "spin_count": 138,
+   "model_3d_count": 137,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 75.1,
+    "color": 89.5,
+    "color_code": 55.0,
+    "style": 79.5,
+    "fabric_type": 2.6,
+    "finish_type": 14.8,
+    "item_shape": 23.1,
+    "pattern": 6.6,
+    "item_dimensions": 98.3,
+    "item_keywords": 93.9,
+    "bullet_point": 93.4,
+    "node": 92.6
+   },
+   "attr_english_pct": {
+    "brand": 55.5,
+    "color": 52.4,
+    "fabric_type": 1.7,
+    "finish_type": 12.2,
+    "item_shape": 18.3,
+    "material": 46.7,
+    "pattern": 6.6,
+    "style": 46.7
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     55
+    ],
+    [
+     "amazon.com",
+     46
+    ],
+    [
+     "amazon.de",
+     28
+    ],
+    [
+     "amazon.es",
+     23
+    ],
+    [
+     "amazon.it",
+     19
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "BED": {
+   "listings": 221,
+   "unique_item_ids": 221,
+   "english_name_pct": 94.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 96.8,
+   "spin_count": 161,
+   "model_3d_count": 140,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 81.0,
+    "color": 91.4,
+    "color_code": 0.9,
+    "style": 71.9,
+    "fabric_type": 32.6,
+    "finish_type": 2.7,
+    "item_shape": 9.5,
+    "pattern": 5.4,
+    "item_dimensions": 95.0,
+    "item_keywords": 86.0,
+    "bullet_point": 88.7,
+    "node": 98.2
+   },
+   "attr_english_pct": {
+    "brand": 93.7,
+    "color": 86.0,
+    "fabric_type": 30.8,
+    "finish_type": 2.7,
+    "item_shape": 8.1,
+    "material": 77.4,
+    "pattern": 5.0,
+    "style": 66.5
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     169
+    ],
+    [
+     "amazon.in",
+     30
+    ],
+    [
+     "amazon.com.mx",
+     7
+    ],
+    [
+     "amazon.ca",
+     6
+    ],
+    [
+     "amazon.co.uk",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "DESK": {
+   "listings": 180,
+   "unique_item_ids": 180,
+   "english_name_pct": 77.2,
+   "main_image_pct": 100.0,
+   "other_images_pct": 93.3,
+   "spin_count": 137,
+   "model_3d_count": 145,
+   "attr_any_pct": {
+    "brand": 99.4,
+    "material": 81.1,
+    "color": 93.3,
+    "color_code": 80.0,
+    "style": 73.3,
+    "fabric_type": 2.2,
+    "finish_type": 3.3,
+    "item_shape": 50.6,
+    "pattern": 8.3,
+    "item_dimensions": 94.4,
+    "item_keywords": 93.9,
+    "bullet_point": 92.2,
+    "node": 95.6
+   },
+   "attr_english_pct": {
+    "brand": 71.1,
+    "color": 68.9,
+    "fabric_type": 2.2,
+    "finish_type": 3.3,
+    "item_shape": 41.1,
+    "material": 61.1,
+    "pattern": 7.8,
+    "style": 54.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     77
+    ],
+    [
+     "amazon.co.uk",
+     46
+    ],
+    [
+     "amazon.it",
+     15
+    ],
+    [
+     "amazon.de",
+     12
+    ],
+    [
+     "amazon.es",
+     11
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "HOME_LIGHTING_AND_LAMPS": {
+   "listings": 146,
+   "unique_item_ids": 145,
+   "english_name_pct": 65.8,
+   "main_image_pct": 100.0,
+   "other_images_pct": 85.6,
+   "spin_count": 15,
+   "model_3d_count": 3,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 24.0,
+    "color": 58.9,
+    "color_code": 0.0,
+    "style": 36.3,
+    "fabric_type": 0.0,
+    "finish_type": 2.7,
+    "item_shape": 8.2,
+    "pattern": 0.0,
+    "item_dimensions": 62.3,
+    "item_keywords": 47.3,
+    "bullet_point": 57.5,
+    "node": 96.6
+   },
+   "attr_english_pct": {
+    "brand": 65.1,
+    "color": 44.5,
+    "finish_type": 2.7,
+    "item_shape": 3.4,
+    "material": 21.2,
+    "style": 24.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     47
+    ],
+    [
+     "amazon.in",
+     26
+    ],
+    [
+     "amazon.com.mx",
+     14
+    ],
+    [
+     "amazon.ca",
+     10
+    ],
+    [
+     "amazon.fr",
+     9
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "CLOCK": {
+   "listings": 125,
+   "unique_item_ids": 125,
+   "english_name_pct": 88.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 6,
+   "model_3d_count": 8,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 73.6,
+    "color": 93.6,
+    "color_code": 0.0,
+    "style": 13.6,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 1.6,
+    "pattern": 59.2,
+    "item_dimensions": 96.8,
+    "item_keywords": 96.8,
+    "bullet_point": 96.8,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 82.4,
+    "color": 80.0,
+    "item_shape": 1.6,
+    "material": 72.8,
+    "pattern": 59.2,
+    "style": 6.4
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     85
+    ],
+    [
+     "amazon.de",
+     7
+    ],
+    [
+     "amazon.com",
+     7
+    ],
+    [
+     "amazon.es",
+     6
+    ],
+    [
+     "amazon.co.uk",
+     4
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "FURNITURE": {
+   "listings": 123,
+   "unique_item_ids": 123,
+   "english_name_pct": 94.3,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 11,
+   "model_3d_count": 15,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 91.9,
+    "color": 96.7,
+    "color_code": 2.4,
+    "style": 88.6,
+    "fabric_type": 4.9,
+    "finish_type": 13.8,
+    "item_shape": 17.9,
+    "pattern": 0.0,
+    "item_dimensions": 95.9,
+    "item_keywords": 95.9,
+    "bullet_point": 96.7,
+    "node": 87.8
+   },
+   "attr_english_pct": {
+    "brand": 94.3,
+    "color": 91.9,
+    "fabric_type": 4.1,
+    "finish_type": 13.8,
+    "item_shape": 17.9,
+    "material": 91.9,
+    "style": 88.6
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     101
+    ],
+    [
+     "amazon.com",
+     13
+    ],
+    [
+     "amazon.com.mx",
+     5
+    ],
+    [
+     "amazon.co.uk",
+     2
+    ],
+    [
+     "amazon.es",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "STORAGE_BAG": {
+   "listings": 114,
+   "unique_item_ids": 114,
+   "english_name_pct": 48.2,
+   "main_image_pct": 100.0,
+   "other_images_pct": 98.2,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 33.3,
+    "color": 85.1,
+    "color_code": 51.8,
+    "style": 11.4,
+    "fabric_type": 8.8,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 63.2,
+    "item_keywords": 90.4,
+    "bullet_point": 91.2,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 32.5,
+    "color": 27.2,
+    "fabric_type": 7.0,
+    "material": 23.7,
+    "style": 7.9
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     18
+    ],
+    [
+     "amazon.de",
+     16
+    ],
+    [
+     "amazon.fr",
+     13
+    ],
+    [
+     "amazon.it",
+     13
+    ],
+    [
+     "amazon.se",
+     9
+    ]
+   ],
+   "rejected_reason": "mostly bags"
+  },
+  "HOME_MIRROR": {
+   "listings": 109,
+   "unique_item_ids": 109,
+   "english_name_pct": 98.2,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 109,
+   "model_3d_count": 109,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 72.5,
+    "color": 96.3,
+    "color_code": 0.0,
+    "style": 96.3,
+    "fabric_type": 0.0,
+    "finish_type": 35.8,
+    "item_shape": 61.5,
+    "pattern": 0.0,
+    "item_dimensions": 97.2,
+    "item_keywords": 99.1,
+    "bullet_point": 99.1,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 98.2,
+    "color": 94.5,
+    "finish_type": 35.8,
+    "item_shape": 61.5,
+    "material": 70.6,
+    "style": 94.5
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     106
+    ],
+    [
+     "amazon.fr",
+     2
+    ],
+    [
+     "amazon.co.uk",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "BENCH": {
+   "listings": 105,
+   "unique_item_ids": 105,
+   "english_name_pct": 70.5,
+   "main_image_pct": 100.0,
+   "other_images_pct": 89.5,
+   "spin_count": 37,
+   "model_3d_count": 39,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 71.4,
+    "color": 77.1,
+    "color_code": 4.8,
+    "style": 31.4,
+    "fabric_type": 0.0,
+    "finish_type": 4.8,
+    "item_shape": 3.8,
+    "pattern": 0.0,
+    "item_dimensions": 72.4,
+    "item_keywords": 87.6,
+    "bullet_point": 82.9,
+    "node": 97.1
+   },
+   "attr_english_pct": {
+    "brand": 69.5,
+    "color": 52.4,
+    "finish_type": 1.0,
+    "item_shape": 3.8,
+    "material": 51.4,
+    "style": 17.1
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     64
+    ],
+    [
+     "amazon.es",
+     9
+    ],
+    [
+     "amazon.fr",
+     9
+    ],
+    [
+     "amazon.de",
+     7
+    ],
+    [
+     "amazon.com.mx",
+     4
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "BED_FRAME": {
+   "listings": 103,
+   "unique_item_ids": 103,
+   "english_name_pct": 69.9,
+   "main_image_pct": 100.0,
+   "other_images_pct": 94.2,
+   "spin_count": 47,
+   "model_3d_count": 52,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 76.7,
+    "color": 95.1,
+    "color_code": 18.4,
+    "style": 75.7,
+    "fabric_type": 20.4,
+    "finish_type": 3.9,
+    "item_shape": 30.1,
+    "pattern": 4.9,
+    "item_dimensions": 92.2,
+    "item_keywords": 87.4,
+    "bullet_point": 85.4,
+    "node": 98.1
+   },
+   "attr_english_pct": {
+    "brand": 61.2,
+    "color": 58.3,
+    "fabric_type": 14.6,
+    "finish_type": 2.9,
+    "item_shape": 16.5,
+    "material": 51.5,
+    "pattern": 4.9,
+    "style": 43.7
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     42
+    ],
+    [
+     "amazon.de",
+     15
+    ],
+    [
+     "amazon.co.uk",
+     10
+    ],
+    [
+     "amazon.es",
+     9
+    ],
+    [
+     "amazon.in",
+     6
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "STORAGE_BOX": {
+   "listings": 102,
+   "unique_item_ids": 102,
+   "english_name_pct": 71.6,
+   "main_image_pct": 100.0,
+   "other_images_pct": 90.2,
+   "spin_count": 22,
+   "model_3d_count": 23,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 54.9,
+    "color": 75.5,
+    "color_code": 2.0,
+    "style": 39.2,
+    "fabric_type": 5.9,
+    "finish_type": 0.0,
+    "item_shape": 16.7,
+    "pattern": 1.0,
+    "item_dimensions": 95.1,
+    "item_keywords": 89.2,
+    "bullet_point": 88.2,
+    "node": 99.0
+   },
+   "attr_english_pct": {
+    "brand": 61.8,
+    "color": 51.0,
+    "fabric_type": 5.9,
+    "item_shape": 12.7,
+    "material": 40.2,
+    "pattern": 1.0,
+    "style": 30.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     27
+    ],
+    [
+     "amazon.in",
+     13
+    ],
+    [
+     "amazon.de",
+     11
+    ],
+    [
+     "amazon.co.uk",
+     10
+    ],
+    [
+     "amazon.com.au",
+     6
+    ]
+   ],
+   "rejected_reason": "mostly plastic bins"
+  },
+  "DRESSER": {
+   "listings": 96,
+   "unique_item_ids": 96,
+   "english_name_pct": 74.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 96.9,
+   "spin_count": 60,
+   "model_3d_count": 62,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 68.8,
+    "color": 97.9,
+    "color_code": 53.1,
+    "style": 75.0,
+    "fabric_type": 0.0,
+    "finish_type": 28.1,
+    "item_shape": 16.7,
+    "pattern": 2.1,
+    "item_dimensions": 94.8,
+    "item_keywords": 94.8,
+    "bullet_point": 90.6,
+    "node": 92.7
+   },
+   "attr_english_pct": {
+    "brand": 72.9,
+    "color": 70.8,
+    "finish_type": 27.1,
+    "item_shape": 16.7,
+    "material": 59.4,
+    "pattern": 2.1,
+    "style": 58.3
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     32
+    ],
+    [
+     "amazon.co.uk",
+     28
+    ],
+    [
+     "amazon.fr",
+     6
+    ],
+    [
+     "amazon.com.mx",
+     6
+    ],
+    [
+     "amazon.es",
+     4
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "BASKET": {
+   "listings": 89,
+   "unique_item_ids": 89,
+   "english_name_pct": 67.4,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 1,
+   "model_3d_count": 1,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 44.9,
+    "color": 89.9,
+    "color_code": 0.0,
+    "style": 28.1,
+    "fabric_type": 24.7,
+    "finish_type": 0.0,
+    "item_shape": 11.2,
+    "pattern": 0.0,
+    "item_dimensions": 88.8,
+    "item_keywords": 84.3,
+    "bullet_point": 88.8,
+    "node": 97.8
+   },
+   "attr_english_pct": {
+    "brand": 57.3,
+    "color": 51.7,
+    "fabric_type": 24.7,
+    "item_shape": 9.0,
+    "material": 33.7,
+    "style": 25.8
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     22
+    ],
+    [
+     "amazon.co.uk",
+     10
+    ],
+    [
+     "amazon.co.jp",
+     9
+    ],
+    [
+     "amazon.de",
+     7
+    ],
+    [
+     "amazon.es",
+     6
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "STRING_LIGHT": {
+   "listings": 79,
+   "unique_item_ids": 79,
+   "english_name_pct": 60.8,
+   "main_image_pct": 100.0,
+   "other_images_pct": 96.2,
+   "spin_count": 2,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 35.4,
+    "color": 89.9,
+    "color_code": 0.0,
+    "style": 45.6,
+    "fabric_type": 0.0,
+    "finish_type": 1.3,
+    "item_shape": 5.1,
+    "pattern": 0.0,
+    "item_dimensions": 94.9,
+    "item_keywords": 50.6,
+    "bullet_point": 51.9,
+    "node": 96.2
+   },
+   "attr_english_pct": {
+    "brand": 59.5,
+    "color": 49.4,
+    "finish_type": 1.3,
+    "item_shape": 5.1,
+    "material": 16.5,
+    "style": 22.8
+   },
+   "top_domains": [
+    [
+     "amazon.ca",
+     15
+    ],
+    [
+     "amazon.es",
+     14
+    ],
+    [
+     "amazon.com",
+     11
+    ],
+    [
+     "amazon.com.mx",
+     10
+    ],
+    [
+     "amazon.in",
+     8
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "BEAN_BAG_CHAIR": {
+   "listings": 73,
+   "unique_item_ids": 73,
+   "english_name_pct": 83.6,
+   "main_image_pct": 60.3,
+   "other_images_pct": 100.0,
+   "spin_count": 12,
+   "model_3d_count": 14,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 58.9,
+    "color": 90.4,
+    "color_code": 0.0,
+    "style": 58.9,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 63.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 84.9,
+    "bullet_point": 78.1,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 83.6,
+    "color": 79.5,
+    "item_shape": 63.0,
+    "material": 58.9,
+    "style": 58.9
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     46
+    ],
+    [
+     "amazon.com",
+     13
+    ],
+    [
+     "amazon.nl",
+     4
+    ],
+    [
+     "amazon.es",
+     2
+    ],
+    [
+     "amazon.de",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "CLOTHES_RACK": {
+   "listings": 73,
+   "unique_item_ids": 73,
+   "english_name_pct": 72.6,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 26,
+   "model_3d_count": 24,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 57.5,
+    "color": 89.0,
+    "color_code": 24.7,
+    "style": 45.2,
+    "fabric_type": 0.0,
+    "finish_type": 1.4,
+    "item_shape": 13.7,
+    "pattern": 1.4,
+    "item_dimensions": 95.9,
+    "item_keywords": 94.5,
+    "bullet_point": 94.5,
+    "node": 93.2
+   },
+   "attr_english_pct": {
+    "brand": 68.5,
+    "color": 64.4,
+    "finish_type": 1.4,
+    "item_shape": 9.6,
+    "material": 42.5,
+    "pattern": 1.4,
+    "style": 27.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     15
+    ],
+    [
+     "amazon.in",
+     14
+    ],
+    [
+     "amazon.co.uk",
+     9
+    ],
+    [
+     "amazon.de",
+     5
+    ],
+    [
+     "amazon.es",
+     5
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "TRASH_CAN": {
+   "listings": 73,
+   "unique_item_ids": 73,
+   "english_name_pct": 50.7,
+   "main_image_pct": 100.0,
+   "other_images_pct": 83.6,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 35.6,
+    "color": 75.3,
+    "color_code": 1.4,
+    "style": 74.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 5.5,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 83.6,
+    "bullet_point": 69.9,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 42.5,
+    "color": 32.9,
+    "material": 12.3,
+    "style": 30.1
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     12
+    ],
+    [
+     "amazon.it",
+     9
+    ],
+    [
+     "amazon.de",
+     7
+    ],
+    [
+     "amazon.es",
+     6
+    ],
+    [
+     "amazon.sg",
+     5
+    ]
+   ],
+   "rejected_reason": "utility"
+  },
+  "WINDOW_SHADE": {
+   "listings": 68,
+   "unique_item_ids": 68,
+   "english_name_pct": 32.4,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 79.4,
+    "color": 92.6,
+    "color_code": 0.0,
+    "style": 27.9,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 85.3,
+    "item_keywords": 100.0,
+    "bullet_point": 89.7,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 14.7,
+    "color": 14.7,
+    "material": 8.8,
+    "style": 2.9
+   },
+   "top_domains": [
+    [
+     "amazon.fr",
+     17
+    ],
+    [
+     "amazon.de",
+     12
+    ],
+    [
+     "amazon.es",
+     8
+    ],
+    [
+     "amazon.it",
+     7
+    ],
+    [
+     "amazon.co.uk",
+     6
+    ]
+   ],
+   "rejected_reason": "textile, out of scope"
+  },
+  "LAUNDRY_HAMPER": {
+   "listings": 63,
+   "unique_item_ids": 63,
+   "english_name_pct": 34.9,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 1,
+   "model_3d_count": 1,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 27.0,
+    "color": 79.4,
+    "color_code": 0.0,
+    "style": 20.6,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 61.9,
+    "item_keywords": 85.7,
+    "bullet_point": 63.5,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 30.2,
+    "color": 25.4,
+    "material": 14.3,
+    "style": 7.9
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     11
+    ],
+    [
+     "amazon.es",
+     8
+    ],
+    [
+     "amazon.nl",
+     8
+    ],
+    [
+     "amazon.se",
+     7
+    ],
+    [
+     "amazon.de",
+     5
+    ]
+   ],
+   "rejected_reason": "utility"
+  },
+  "HOME_LIGHTING_ACCESSORY": {
+   "listings": 56,
+   "unique_item_ids": 53,
+   "english_name_pct": 66.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 94.6,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 5.4,
+    "color": 37.5,
+    "color_code": 0.0,
+    "style": 23.2,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 3.6,
+    "pattern": 1.8,
+    "item_dimensions": 69.6,
+    "item_keywords": 26.8,
+    "bullet_point": 37.5,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 66.1,
+    "color": 19.6,
+    "material": 3.6,
+    "pattern": 1.8,
+    "style": 8.9
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     19
+    ],
+    [
+     "amazon.com",
+     9
+    ],
+    [
+     "amazon.es",
+     7
+    ],
+    [
+     "amazon.com.mx",
+     6
+    ],
+    [
+     "amazon.ca",
+     5
+    ]
+   ],
+   "rejected_reason": "parts / shades / cords"
+  },
+  "DRYING_RACK": {
+   "listings": 56,
+   "unique_item_ids": 56,
+   "english_name_pct": 50.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 44.6,
+    "color": 91.1,
+    "color_code": 0.0,
+    "style": 71.4,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 87.5,
+    "bullet_point": 80.4,
+    "node": 98.2
+   },
+   "attr_english_pct": {
+    "brand": 41.1,
+    "color": 37.5,
+    "material": 17.9,
+    "style": 25.0
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     9
+    ],
+    [
+     "amazon.co.jp",
+     6
+    ],
+    [
+     "amazon.com.au",
+     6
+    ],
+    [
+     "amazon.nl",
+     5
+    ],
+    [
+     "amazon.de",
+     5
+    ]
+   ],
+   "rejected_reason": "utility"
+  },
+  "VASE": {
+   "listings": 55,
+   "unique_item_ids": 55,
+   "english_name_pct": 96.4,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 50,
+   "model_3d_count": 50,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 70.9,
+    "color": 54.5,
+    "color_code": 0.0,
+    "style": 16.4,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 41.8,
+    "pattern": 0.0,
+    "item_dimensions": 92.7,
+    "item_keywords": 100.0,
+    "bullet_point": 96.4,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 90.9,
+    "color": 45.5,
+    "item_shape": 41.8,
+    "material": 50.9,
+    "style": 16.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     50
+    ],
+    [
+     "amazon.de",
+     3
+    ],
+    [
+     "amazon.nl",
+     1
+    ],
+    [
+     "amazon.se",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "CANDLE": {
+   "listings": 42,
+   "unique_item_ids": 42,
+   "english_name_pct": 97.6,
+   "main_image_pct": 100.0,
+   "other_images_pct": 97.6,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 59.5,
+    "color": 69.0,
+    "color_code": 0.0,
+    "style": 28.6,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 9.5,
+    "item_dimensions": 92.9,
+    "item_keywords": 81.0,
+    "bullet_point": 90.5,
+    "node": 97.6
+   },
+   "attr_english_pct": {
+    "brand": 97.6,
+    "color": 66.7,
+    "material": 59.5,
+    "pattern": 9.5,
+    "style": 26.2
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     27
+    ],
+    [
+     "amazon.com",
+     7
+    ],
+    [
+     "amazon.sg",
+     3
+    ],
+    [
+     "amazon.sa",
+     1
+    ],
+    [
+     "primenow.amazon.com",
+     1
+    ]
+   ],
+   "rejected_reason": "consumable"
+  },
+  "JEWELRY_STORAGE": {
+   "listings": 27,
+   "unique_item_ids": 27,
+   "english_name_pct": 77.8,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 1,
+   "model_3d_count": 1,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 63.0,
+    "color": 85.2,
+    "color_code": 0.0,
+    "style": 18.5,
+    "fabric_type": 3.7,
+    "finish_type": 3.7,
+    "item_shape": 25.9,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 92.6,
+    "bullet_point": 96.3,
+    "node": 96.3
+   },
+   "attr_english_pct": {
+    "brand": 74.1,
+    "color": 70.4,
+    "fabric_type": 3.7,
+    "finish_type": 3.7,
+    "item_shape": 25.9,
+    "material": 55.6,
+    "style": 7.4
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     13
+    ],
+    [
+     "amazon.ae",
+     2
+    ],
+    [
+     "amazon.es",
+     2
+    ],
+    [
+     "amazon.com",
+     2
+    ],
+    [
+     "amazon.com.mx",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "STORAGE_RACK": {
+   "listings": 26,
+   "unique_item_ids": 26,
+   "english_name_pct": 50.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 96.2,
+   "spin_count": 5,
+   "model_3d_count": 5,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 50.0,
+    "color": 57.7,
+    "color_code": 0.0,
+    "style": 42.3,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 7.7,
+    "item_dimensions": 84.6,
+    "item_keywords": 76.9,
+    "bullet_point": 84.6,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 38.5,
+    "color": 34.6,
+    "material": 15.4,
+    "pattern": 7.7,
+    "style": 15.4
+   },
+   "top_domains": [
+    [
+     "amazon.es",
+     5
+    ],
+    [
+     "amazon.in",
+     4
+    ],
+    [
+     "amazon.de",
+     4
+    ],
+    [
+     "amazon.com.au",
+     3
+    ],
+    [
+     "amazon.nl",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "STORAGE_DRAWER": {
+   "listings": 21,
+   "unique_item_ids": 19,
+   "english_name_pct": 42.9,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 4,
+   "model_3d_count": 4,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 28.6,
+    "color": 100.0,
+    "color_code": 33.3,
+    "style": 47.6,
+    "fabric_type": 4.8,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 95.2,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 38.1,
+    "color": 38.1,
+    "fabric_type": 4.8,
+    "material": 9.5,
+    "style": 9.5
+   },
+   "top_domains": [
+    [
+     "amazon.co.jp",
+     4
+    ],
+    [
+     "amazon.it",
+     3
+    ],
+    [
+     "amazon.ca",
+     3
+    ],
+    [
+     "amazon.com.au",
+     2
+    ],
+    [
+     "amazon.es",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "CURTAIN": {
+   "listings": 17,
+   "unique_item_ids": 17,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 17,
+   "model_3d_count": 17,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 100.0,
+    "color": 100.0,
+    "color_code": 0.0,
+    "style": 100.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 100.0,
+    "material": 100.0,
+    "style": 100.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     17
+    ]
+   ],
+   "rejected_reason": "textile, out of scope for a furniture demo"
+  },
+  "MATTRESS": {
+   "listings": 17,
+   "unique_item_ids": 17,
+   "english_name_pct": 23.5,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 17,
+   "model_3d_count": 17,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 100.0,
+    "color": 5.9,
+    "color_code": 0.0,
+    "style": 5.9,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 5.9,
+    "color": 5.9,
+    "material": 5.9,
+    "style": 5.9
+   },
+   "top_domains": [
+    [
+     "amazon.fr",
+     6
+    ],
+    [
+     "amazon.es",
+     4
+    ],
+    [
+     "amazon.it",
+     3
+    ],
+    [
+     "amazon.de",
+     3
+    ],
+    [
+     "amazon.com",
+     1
+    ]
+   ],
+   "rejected_reason": "no visible design language"
+  },
+  "AV_FURNITURE": {
+   "listings": 13,
+   "unique_item_ids": 13,
+   "english_name_pct": 61.5,
+   "main_image_pct": 100.0,
+   "other_images_pct": 76.9,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 0.0,
+    "color": 61.5,
+    "color_code": 0.0,
+    "style": 23.1,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 61.5,
+    "item_keywords": 76.9,
+    "bullet_point": 76.9,
+    "node": 84.6
+   },
+   "attr_english_pct": {
+    "brand": 61.5,
+    "color": 46.2,
+    "style": 23.1
+   },
+   "top_domains": [
+    [
+     "amazon.in",
+     2
+    ],
+    [
+     "amazon.com",
+     2
+    ],
+    [
+     "amazon.ca",
+     2
+    ],
+    [
+     "amazon.se",
+     1
+    ],
+    [
+     "amazon.com.tr",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "CANDLE_HOLDER": {
+   "listings": 12,
+   "unique_item_ids": 12,
+   "english_name_pct": 83.3,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 9,
+   "model_3d_count": 5,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 75.0,
+    "color": 75.0,
+    "color_code": 0.0,
+    "style": 33.3,
+    "fabric_type": 0.0,
+    "finish_type": 8.3,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 91.7,
+    "bullet_point": 83.3,
+    "node": 91.7
+   },
+   "attr_english_pct": {
+    "brand": 83.3,
+    "color": 66.7,
+    "finish_type": 8.3,
+    "material": 75.0,
+    "style": 25.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     9
+    ],
+    [
+     "amazon.ca",
+     1
+    ],
+    [
+     "amazon.es",
+     1
+    ],
+    [
+     "amazon.it",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "PICTURE_FRAME": {
+   "listings": 7,
+   "unique_item_ids": 7,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 7,
+   "model_3d_count": 7,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 14.3,
+    "color": 100.0,
+    "color_code": 0.0,
+    "style": 85.7,
+    "fabric_type": 0.0,
+    "finish_type": 42.9,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 0.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 100.0,
+    "finish_type": 42.9,
+    "material": 14.3,
+    "style": 71.4
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     7
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "AIR_MATTRESS": {
+   "listings": 7,
+   "unique_item_ids": 6,
+   "english_name_pct": 57.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 42.9,
+    "color": 57.1,
+    "color_code": 0.0,
+    "style": 14.3,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 57.1,
+    "bullet_point": 57.1,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 57.1,
+    "color": 42.9,
+    "material": 14.3
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     3
+    ],
+    [
+     "amazon.se",
+     1
+    ],
+    [
+     "amazon.fr",
+     1
+    ],
+    [
+     "amazon.pl",
+     1
+    ],
+    [
+     "amazon.com",
+     1
+    ]
+   ],
+   "rejected_reason": "no visible design language"
+  },
+  "BOOKEND": {
+   "listings": 7,
+   "unique_item_ids": 7,
+   "english_name_pct": 57.1,
+   "main_image_pct": 100.0,
+   "other_images_pct": 85.7,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 14.3,
+    "color": 57.1,
+    "color_code": 0.0,
+    "style": 42.9,
+    "fabric_type": 0.0,
+    "finish_type": 14.3,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 85.7,
+    "item_keywords": 85.7,
+    "bullet_point": 85.7,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 42.9,
+    "color": 42.9,
+    "finish_type": 14.3,
+    "material": 14.3,
+    "style": 28.6
+   },
+   "top_domains": [
+    [
+     "amazon.ca",
+     2
+    ],
+    [
+     "amazon.fr",
+     1
+    ],
+    [
+     "amazon.com",
+     1
+    ],
+    [
+     "amazon.de",
+     1
+    ],
+    [
+     "amazon.com.tr",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "FOUNTAIN": {
+   "listings": 6,
+   "unique_item_ids": 6,
+   "english_name_pct": 50.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 16.7,
+    "color": 66.7,
+    "color_code": 0.0,
+    "style": 83.3,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 83.3,
+    "bullet_point": 66.7,
+    "node": 66.7
+   },
+   "attr_english_pct": {
+    "brand": 33.3,
+    "color": 33.3,
+    "style": 33.3
+   },
+   "top_domains": [
+    [
+     "amazon.it",
+     2
+    ],
+    [
+     "amazon.es",
+     1
+    ],
+    [
+     "amazon.co.jp",
+     1
+    ],
+    [
+     "amazon.sg",
+     1
+    ],
+    [
+     "amazon.sa",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "RUG_PAD": {
+   "listings": 6,
+   "unique_item_ids": 6,
+   "english_name_pct": 33.3,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 16.7,
+    "color": 66.7,
+    "color_code": 0.0,
+    "style": 66.7,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 100.0,
+    "pattern": 100.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 33.3,
+    "item_shape": 33.3,
+    "pattern": 33.3
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     2
+    ],
+    [
+     "amazon.it",
+     2
+    ],
+    [
+     "amazon.fr",
+     1
+    ],
+    [
+     "amazon.es",
+     1
+    ]
+   ],
+   "rejected_reason": "under-rug pad"
+  },
+  "MEDIA_STORAGE": {
+   "listings": 6,
+   "unique_item_ids": 6,
+   "english_name_pct": 83.3,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 16.7,
+    "color": 50.0,
+    "color_code": 0.0,
+    "style": 50.0,
+    "fabric_type": 16.7,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 66.7,
+    "item_keywords": 100.0,
+    "bullet_point": 83.3,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 83.3,
+    "color": 50.0,
+    "style": 50.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     3
+    ],
+    [
+     "amazon.co.uk",
+     1
+    ],
+    [
+     "amazon.com.mx",
+     1
+    ],
+    [
+     "primenow.amazon.com",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "FURNITURE_LINER": {
+   "listings": 6,
+   "unique_item_ids": 6,
+   "english_name_pct": 83.3,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 50.0,
+    "color": 100.0,
+    "color_code": 0.0,
+    "style": 0.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 83.3,
+    "color": 83.3,
+    "material": 50.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     2
+    ],
+    [
+     "amazon.co.uk",
+     1
+    ],
+    [
+     "amazon.in",
+     1
+    ],
+    [
+     "amazon.fr",
+     1
+    ],
+    [
+     "amazon.com.au",
+     1
+    ]
+   ],
+   "rejected_reason": "liners"
+  },
+  "FIGURINE": {
+   "listings": 4,
+   "unique_item_ids": 4,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 75.0,
+   "spin_count": 1,
+   "model_3d_count": 1,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 75.0,
+    "color": 50.0,
+    "color_code": 0.0,
+    "style": 0.0,
+    "fabric_type": 25.0,
+    "finish_type": 0.0,
+    "item_shape": 25.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 50.0,
+    "fabric_type": 25.0,
+    "item_shape": 25.0,
+    "material": 75.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     2
+    ],
+    [
+     "amazon.in",
+     1
+    ],
+    [
+     "amazon.co.uk",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "ARTIFICIAL_TREE": {
+   "listings": 3,
+   "unique_item_ids": 3,
+   "english_name_pct": 33.3,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 0.0,
+    "color": 33.3,
+    "color_code": 0.0,
+    "style": 0.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 0.0,
+    "item_keywords": 100.0,
+    "bullet_point": 0.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 33.3
+   },
+   "top_domains": [
+    [
+     "amazon.es",
+     2
+    ],
+    [
+     "amazon.co.uk",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "ROOM_DIVIDER": {
+   "listings": 2,
+   "unique_item_ids": 2,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 0,
+   "model_3d_count": 0,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 0.0,
+    "color": 0.0,
+    "color_code": 0.0,
+    "style": 0.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 0.0,
+    "item_keywords": 100.0,
+    "bullet_point": 0.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0
+   },
+   "top_domains": [
+    [
+     "amazon.co.uk",
+     2
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "ARTIFICIAL_PLANT": {
+   "listings": 1,
+   "unique_item_ids": 1,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 1,
+   "model_3d_count": 1,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 0.0,
+    "color": 100.0,
+    "color_code": 0.0,
+    "style": 100.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 100.0,
+    "style": 100.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  },
+  "SCULPTURE": {
+   "listings": 1,
+   "unique_item_ids": 1,
+   "english_name_pct": 100.0,
+   "main_image_pct": 100.0,
+   "other_images_pct": 100.0,
+   "spin_count": 1,
+   "model_3d_count": 1,
+   "attr_any_pct": {
+    "brand": 100.0,
+    "material": 0.0,
+    "color": 100.0,
+    "color_code": 0.0,
+    "style": 0.0,
+    "fabric_type": 0.0,
+    "finish_type": 0.0,
+    "item_shape": 0.0,
+    "pattern": 0.0,
+    "item_dimensions": 100.0,
+    "item_keywords": 100.0,
+    "bullet_point": 100.0,
+    "node": 100.0
+   },
+   "attr_english_pct": {
+    "brand": 100.0,
+    "color": 100.0
+   },
+   "top_domains": [
+    [
+     "amazon.com",
+     1
+    ]
+   ],
+   "rejected_reason": null
+  }
+ },
+ "generic_subclassification": {
+  "HOME": {
+   "exclude/no_english_name": 2622,
+   "exclude/exclude_textile": 949,
+   "exclude/exclude_utility": 477,
+   "exclude/unmatched": 327,
+   "decor/wall_art": 250,
+   "decor/frame": 184,
+   "rugs/rug": 58,
+   "decor/decor_object": 56,
+   "storage/shelf": 51,
+   "seating/sofa": 47,
+   "decor/cushion": 41,
+   "beds/headboard_bed": 39,
+   "decor/mirror": 36,
+   "tables/table": 31,
+   "exclude/exclude_kitchen": 30,
+   "lighting/lighting": 22,
+   "seating/chair": 11,
+   "decor/vase_planter": 9,
+   "tables/desk": 9,
+   "decor/clock": 6,
+   "exclude/global_exclude": 5,
+   "storage/dresser_cabinet": 4
+  },
+  "HOME_FURNITURE_AND_DECOR": {
+   "exclude/no_english_name": 820,
+   "rugs/rug": 178,
+   "exclude/global_exclude": 163,
+   "exclude/exclude_utility": 140,
+   "seating/ottoman_stool": 134,
+   "seating/chair": 130,
+   "decor/clock": 106,
+   "storage/dresser_cabinet": 96,
+   "tables/table": 93,
+   "seating/sofa": 91,
+   "exclude/unmatched": 84,
+   "decor/frame": 63,
+   "exclude/exclude_textile": 40,
+   "storage/shelf": 37,
+   "tables/desk": 37,
+   "beds/headboard_bed": 15,
+   "seating/bench": 11,
+   "lighting/lighting": 9,
+   "decor/wall_art": 4,
+   "decor/mirror": 3,
+   "decor/vase_planter": 1
+  },
+  "HOME_BED_AND_BATH": {
+   "exclude/no_english_name": 1418,
+   "exclude/exclude_textile": 1322,
+   "exclude/unmatched": 123,
+   "decor/cushion": 104,
+   "beds/headboard_bed": 63,
+   "decor/decor_object": 16,
+   "exclude/exclude_utility": 11,
+   "rugs/rug": 10,
+   "tables/table": 7,
+   "exclude/exclude_kitchen": 5,
+   "storage/shelf": 2,
+   "lighting/lighting": 1
+  },
+  "OUTDOOR_LIVING": {
+   "exclude/unmatched": 183,
+   "exclude/no_english_name": 161,
+   "exclude/exclude_utility": 115,
+   "seating/chair": 50,
+   "seating/sofa": 26,
+   "lighting/lighting": 25,
+   "tables/table": 20,
+   "decor/vase_planter": 16,
+   "decor/decor_object": 9,
+   "seating/bench": 8,
+   "seating/ottoman_stool": 6,
+   "exclude/exclude_kitchen": 4,
+   "decor/cushion": 4,
+   "beds/headboard_bed": 3,
+   "exclude/exclude_textile": 2,
+   "storage/dresser_cabinet": 1,
+   "decor/clock": 1,
+   "decor/candle_holder": 1
+  },
+  "FURNITURE": {
+   "exclude/global_exclude": 60,
+   "storage/shelf": 18,
+   "seating/chair": 12,
+   "tables/table": 10,
+   "exclude/no_english_name": 7,
+   "exclude/exclude_textile": 3,
+   "seating/sofa": 3,
+   "seating/bench": 3,
+   "beds/headboard_bed": 3,
+   "exclude/exclude_utility": 2,
+   "decor/wall_art": 1,
+   "seating/ottoman_stool": 1
+  }
+ },
+ "generic_unmatched_samples": {
+  "OUTDOOR_LIVING": [
+   "Classic Accessories Classic Round Black Fire Pit Cover, black",
+   "Strathwood Rubber Scroll Stepping Stone, Set of 3",
+   "Strathwood Cantina Collection (Discontinued by Manufacturer)",
+   "Strathwood Falkner Dining Collection",
+   "Fiskars 9559 Favorite Things Gift Set",
+   "Strathwood Steel Hammock Stand, Dark Green, Large",
+   "Hen-Feathers Z101 Gardener Weeding Gift Set",
+   "Strathwood Copper Finish Hanging Bird Bath",
+   "AmazonBasics Gas Grill Cover",
+   "AmazonBasics 56-186-016701-PL Fire Pit Patio Cover, 30\", Grey",
+   "Strathwood Folding Garden Bistro Set, Blue",
+   "AmazonBasics Grill Patio Cover - Medium",
+   "Strathwood Honeycomb Watering Can",
+   "Strathwood Blake Lounge Collection",
+   "AmazonBasics Gas Grill BBQ Cover",
+   "'Strathw Handles Weather-Proof Polyrattan Sun Lounger, natural",
+   "Strathwood 8-Inch Pruner and 7-inch Floral Snipping Shears with Wood Handles",
+   "Strathwood Basics Cotton Fabric Hammock, Red, Orange, and Blue",
+   "Strathwood Watering Can with Antique Bronze Finish",
+   "AmazonBasics Black Riding Mower Cover - Large, Black (Renewed)",
+   "AmazonBasics Square Smoker Cover, X-Large",
+   "AmazonBasics Grill Barbecue Cover, Medium",
+   "Strathwood Mission Gazebo",
+   "Strathwood Aluminum Plant Roller with Java Black Finish",
+   "AmazonBasics 23.5 Inch Steel Lattice Fire Pit (Renewed)"
+  ],
+  "HOME_FURNITURE_AND_DECOR": [
+   "Pinzon Jonesport Office Furniture Collection",
+   "Amazon Brand - Movian 2-Door Display Unit, 86 x 40 x 197 cm, White",
+   "Strathwood Grosse Pointe Leather Furniture Collection",
+   "PB49-6NB-PWKLNLGN",
+   "Pinzon Bellevue Furniture Collection",
+   "Rivet Kaden Contemporary Collection",
+   "AmazonBasics Gel Foam Topper, 7cm",
+   "PB49-6NB-PWLNNPTL",
+   "Rivet Ian Mid-Century Modern Wood Collection",
+   "Stone & Beam Gould Contemporary Wood Collection",
+   "Pinzon Capitola Furniture Collection",
+   "Amazon Brand – Rivet Contemporary 29.5\"H, Natural",
+   "Stone & Beam Ariana Rustic Farmhouse Collection",
+   "Pinzon Griffen Furniture Collection",
+   "Rivet Shag Diamond Morrocan Mat",
+   "Pinzon Kips Bay Mahogany Bedroom Collection",
+   "Stone & Beam Larson Industrial Wood & Metal",
+   "Amazon Brand – Stone & Beam Dalton Seating Collection",
+   "Rivet Roxmere Modern Furniture",
+   "Amazon Brand - Solimo Camphor, 250 g",
+   "Pinzon Capitola Dining Collection",
+   "Pinzon Murdoch Dining Collection",
+   "AmazonBasics Wooden Jewelry/Watch Box with Solid Top",
+   "Stone & Beam Rustic 5' x 8', Ivory_I20I0526IVY000E10-Parent",
+   "Pinzon Hampden Furniture Collection"
+  ],
+  "HOME": [
+   "AmazonBasics 120ml Ultrasonic Ceramic Aromatherapy Essential Oil Diffuser with Wood Grain Finish Base, Flower Pattern",
+   "(Renewed) AmazonBasics Stainless Steel Dustbin, Black",
+   "AmazonBasics Bathroom Accessory Sets",
+   "AmazonBasics Ironing Board for Shirt Sleeves (Grey)",
+   "SHENGHUO Watch Band, Strap 0.6 inches (16 mm), Stainless Steel, Smart Watch Band, Strap, Watch Band, 0.7 inches (16 mm), 0.7 inches (20 mm), 0.9 inches (22 mm), 0.9 inches (24 mm), Replacement Strap, Stainless Steel Metal",
+   "Modern Puppy Eye Black",
+   "Eono Essentials Mesh Laundry Bags for Laundry, Blouses, Hosiery, Stockings, Underwear, Bras and Lingerie - Travel Laundry Bag",
+   "Full Circle Grunge Buster Grout and Tile Scrub Brush, Purple, 8 Count",
+   "AmazonBasics Wooden Jewelry/Watch Box with Glass Top - 2-Drawer, Walnut (Renewed)",
+   "UMI. Essentials Thermos Flask 1.0 L Stainless Steel Quick Press Cap 100% Leak Proof for Tea or Coffee Pressure Cap Keeps Drinks Cold for 24 Hours and 12 Hours Warm",
+   "SHENGHUO Watch Band, Strap 0.9 inches (23 mm), Stainless Steel, Smart Watch Band, Strap, Watch Band, 0.6 inches (16 mm), 0.7 inches (18 mm), 0.8 inches (20 mm), 0.9 inches (22 mm), 0.9 inches",
+   "AmazonBasics Four-Tiered Jewellery Tree Stand - White/Brass",
+   "Umi. 3D Non Glue Static Adhesive Window Glass Art Film Anti UV Cling Privacy Sticker for House Decoration (Tulip) (90cmx200cm)",
+   "Pike Street Fleece Cuddly Wrap, Brown, Set of 2",
+   "Ultimate Dreams King 2 inch Thick 4 Pound Density Gel Memory Foam Topper. Made in The USA",
+   "AmazonBasics Lint Roller, 60-Sheet, 1-Handle, 4-Pack Refills, Celadon Green",
+   "SHENGHUO Watch Band, Strap 0.9 inches (22 mm), Stainless Steel, Smart Watch Band, Strap, Watch Band, 0.6 inches (16 mm), 0.7 inches (18 mm), 0.8 inches (20 mm), 0.9 inches (22 mm), 0.9 inches",
+   "AmazonBasics Bamboo Bath Set",
+   "UMI by Amazon Vorhänge Verdunkelung Ösengardinen mit Schaumbeschichtung 245x140 cm Dunkelgrau 2er set",
+   "AmazonBasics Duster, 5 Pads, Blue&White",
+   "AmazonBasics Water Filter Cartridge, Brita Maxtra+ Compatible - 6 packs",
+   "Amazon Brand - Solimo Fabric Coat and Blazer Cover, Set of 6, Biege",
+   "Pinzon 100-Percent Stone Washed Cotton Diamond Matelasse Coverlet, Full/Queen, Taupe",
+   "AmazonBasics Portable Air Conditioner with Dehumidifier, 8000 BTU/H, Energy Class A, includes UK Plug",
+   "Amazon Brand - Solimo Foldable Storage Cubes, Set of 3, Black"
+  ],
+  "HOME_BED_AND_BATH": [
+   "AmazonBasics Lattice Cage Finial",
+   "Pinzon 50-by-60-Inch Microtec Throw",
+   "Amazon Brand - Rivet Cotton/Tencel",
+   "Rivet Cotton/Linen-Parent",
+   "Umi. Umi-T1202006 (T1351906)",
+   "S&B Printed Sateen",
+   "AmazonBasics Clear Acrylic Ball Finial",
+   "Modern Family S & B 300 Tencel-Parent",
+   "AmazonBasics Round Capped Finial",
+   "Rivet Printed Sateen-Parent",
+   "AmazonBasics Extendable Curved Shower Rod - 48\" to 72\", Nickel",
+   "Stone & Beam S&B Printed Sateen-PARENT",
+   "Stone & Beam Window-Treatments Navy Marbury 84",
+   "AmazonBasics Angora Fringed Throw",
+   "S&B 700 Supima",
+   "Rivet Printed Sateen-PARENT4",
+   "Rivet Window-Treatments Green Yoel 96",
+   "Amazon Brand - Solimo PVC Fridge Multipurpose Mat, Circles, Set of 6, Multicolor, Standard",
+   "Umi. Umi-T1202006 (T1501906)",
+   "Stone & Beam S&B 700 Supima-PARENT",
+   "Rivet Window-Treatments Linen Britta 84",
+   "AmazonBasics Oversized Embossed Coverlet",
+   "Stone & Beam Modern 3-D Thick & Thin Throw",
+   "Rivet Window-Treatments Linen Kavala Tassel 84",
+   "Amazon Brand - Rivet Washed Organic"
+  ]
+ },
+ "generic_sub_samples": {
+  "HOME:exclude/exclude_utility": [
+   "Arizona Desert Sand Horizon Photo with Wood Hanger",
+   "Amazon Brand - Solimo Plastic Hanger, Set of 48",
+   "Amazon Brand - Solimo Fabric Storage Box with Lid, Large, Beige and Brown",
+   "Amazon Brand - Solimo Printed Fabric Rectangular Storage Box, Large, Set of 6, Dark Grey"
+  ],
+  "HOME:exclude/no_english_name": [],
+  "HOME_FURNITURE_AND_DECOR:exclude/no_english_name": [],
+  "HOME_BED_AND_BATH:exclude/exclude_textile": [
+   "Stone & Beam Cotton Velvet Unlined Curtain",
+   "Amazon Brand - Solimo Room Darkening Blackout Door Curtain, 7 Feet (Grey)",
+   "AmazonBasics 100% Cotton Duvet Set, Bold Checks, 260 x 240 cm & 2 pillowcases of 65 X 65 cm",
+   "Pinzon Ultrasoft 180TC Fitted Sheets, Lilac 100 x 200 x 20 cm"
+  ],
+  "HOME_BED_AND_BATH:rugs/rug": [
+   "AmazonBasics Non-Slip Bathroom Bath Rug Mat with Textured Waves",
+   "AmazonBasics Banded Bathroom Bath Rug Mat - 20 x 31 Inch, Grey",
+   "AmazonBasics Non-Slip Rubber Bathroom Bath Rug Mat with Crosshatch Texture",
+   "AmazonBasics Performance Bath Rug"
+  ],
+  "HOME_BED_AND_BATH:exclude/no_english_name": [],
+  "HOME_FURNITURE_AND_DECOR:decor/clock": [
+   "Amazon Brand - Solimo 12-inch Wall Clock - Radha- Krishna (Silent Movement, Black Frame)",
+   "Amazon Brand - Solimo 12-inch Wall Clock - Desginer (Silent Movement, Black Frame), SC-1029",
+   "Amazon Brand - Solimo 12-inch Wall Clock - Desginer (Silent Movement, Black Frame), SC-1037",
+   "Amazon Brand - Solimo 12-inch Wall Clock - Desginer (Silent Movement, Black Frame), SC-1009"
+  ],
+  "HOME:beds/headboard_bed": [
+   "Pinzon Bed in a Bag, Black/White Ikat",
+   "Pinzon Hotel Banded 100-Percent Egyptian Cotton Sateen Full Bed Skirt, Bourdeaux",
+   "UMI Essentials Washable Bed Protector with Tucks - Incontinence Pad - Toilet Training Sleep Mat, Blue (86x132c",
+   "UMI. Essentials Washable Bed Protector with Tucks - Incontinence Pad - Toilet Training Sleep Mat, Blue - Pack "
+  ],
+  "HOME_FURNITURE_AND_DECOR:exclude/exclude_textile": [
+   "AmazonBasics Foldable Mattress Foundation/Box Spring with Steel Slats, Queen",
+   "AmazonBasics Cooling Gel Infused Latex-Feel Mattress - Firm Support - CertiPUR-US Certified - 12 inch, Queen",
+   "AmazonBasics Mattress Foundation, Smart Box Spring, Tool-Free Easy Assembly - 7-Inch, California King",
+   "AmazonBasics Conscious Series Cool-Touch Rayon Bamboo Mattress Topper, 150 x 200 cm"
+  ],
+  "HOME_FURNITURE_AND_DECOR:seating/sofa": [
+   "Amazon Brand – Rivet Brooker Down-Filled Mid-Century Love Seat, 65\"W, Quarry",
+   "Amazon Brand – Stone & Beam Leila Tufted Sofa, 88\" W, Sandstone",
+   "Pinzon Bailey Contemporary Sofa, Pecan",
+   "Stone & Beam Chaise Hoffman Down-Filled Sectional Sofa, 87.5\" W, Ecru"
+  ],
+  "HOME_FURNITURE_AND_DECOR:rugs/rug": [
+   "Amazon Brand – Stone & Beam Floral Wool Area Rug, 5 x 8 Foot, Blue",
+   "Stone & Beam Contemporary Mode Tone Wool Rug",
+   "Amazon Brand - Movian Arda, Rectangular area rug, Geometric pattern",
+   "Amazon Brand – Stone & Beam Modern Multi-Colored Stripe Area Rug, 5 x 8 Foot, Sun Multi"
+  ],
+  "HOME:decor/cushion": [
+   "Pinzon Feather And Down Pillow Collection",
+   "iPedic Quilted Classic Memory Foam Pillow, King",
+   "Pike Street 233-Thread Count Quilted Feather/Down Jumbo Pillow, Set of 2",
+   "Pinzon Feather and Down 2-Pack Pillow"
+  ],
+  "HOME_FURNITURE_AND_DECOR:seating/ottoman_stool": [
+   "Amazon Brand – Stone & Beam Leila Leather Ottoman, 34\"W, Saddle",
+   "Stone & Beam Blaine Modern Ottoman, Fabric, 36.2\" W, Navy Blue (Renewed)",
+   "Rivet Andrews Contemporary Top-Grain Leather Ottoman, 30\"W, Brown (Renewed)",
+   "Rivet Modern Upholstered Cube Ottoman"
+  ],
+  "HOME_FURNITURE_AND_DECOR:storage/dresser_cabinet": [
+   "Pinzon Geary Glass-Front TV Stand, White/Cosmo",
+   "AmazonBasics Classic Wood Entertainment TV Stand with Storage Console",
+   "Amazon Brand – Rivet Modern Media Cabinet, 47\"W, Gray",
+   "Amazon Brand – Ravenna Home Westly Corner Glass Storage TV Media Entertainment Cabinet Stand, 52\"W, White"
+  ],
+  "HOME_FURNITURE_AND_DECOR:decor/frame": [
+   "Amazon Brand - Solimo Photo Frames, Tabletop (1 pc - 8x12 inch), Rosewood Color",
+   "Amazon Brand - Solimo Collage Photo Frames, Set of 12,Wall Hanging (6 pcs - 4x6 inch, 6 pcs - 5x7 inch), Black",
+   "Amazon Brand - Solimo Collage Photo Frames, Set of 8, Black",
+   "Amazon Brand - Solimo Collage Photo Frames, Set of 3, Tabletop (2 pcs - 4x6 inch, 1 pc - 6x8 inch), Black & Si"
+  ],
+  "HOME:exclude/exclude_textile": [
+   "Pinzon Permaloft Zip-Off Waterproof Mattress Pad, California King",
+   "Pinzon Kids Printed Multi Dots Twin XL Sheet Set",
+   "Pinzon 400-Thread-Count Pleated Hem Sheet Set - Full",
+   "(Renewed) AmazonBasics Adjustable 1\" Curtain Rod with Square Finials and Brackets, 72\" to 144\", Nickel"
+  ],
+  "OUTDOOR_LIVING:exclude/exclude_utility": [
+   "AmazonBasics Havana Bronze, Commercial, Propane 46,000 BTU, Outdoor Patio Heater with Wheels, Havana Bronze & ",
+   "Strathwood Set of 3 Iron Hose Stakes with Green Patina Finish",
+   "AmazonBasics Garden Tool Collection - 3-Way Rear Trigger Nozzle",
+   "Strathwood Basics Iron Hose Bucket with Brushed Copper Finish"
+  ],
+  "HOME_FURNITURE_AND_DECOR:exclude/global_exclude": [
+   "Amazon Brand – Stone & Beam Andover Slipcover Right-Facing Sofa-Chaise Sectional, 126\"W, Linen Fabric",
+   "Smoky Teal Swatch, Stone & Beam 25020071-04",
+   "Amazon Brand – Stone & Beam Candice Slipcover Dining Room Kitchen Chair, 30.5\"H, Tan",
+   "Moss Swatch, Rivet 099446408082"
+  ],
+  "FURNITURE:storage/shelf": [
+   "(Renewed) Amazon Brand - Solimo Floating Wall Shelf, Set of 4 (Matte Finish, Walnut)",
+   "Amazon Brand - Solimo Floating Wall Shelf, Set of 4 (Matte Finish, Wenge)",
+   "Amazon Brand - Solimo W-Shaped Floating Wall Shelf (Matte Finish, Wenge)",
+   "Amazon Brand - Solimo W-Shaped Floating Wall Shelf (Matte Finish, Mahogany)"
+  ],
+  "HOME_FURNITURE_AND_DECOR:tables/table": [
+   "Rivet Adwin Coffee Table",
+   "Amazon Brand – Ravenna Home Wheeler Farmhouse 3-Shelf Wood Storage TV Console Table Stand, 54\"W, Dark Cherry",
+   "Amazon Brand – Rivet Modern Serving Cart 33.88\"H, Bronze and Walnut",
+   "Amazon Brand - Movian Mille-Feuille Cofffee Table"
+  ],
+  "HOME:tables/table": [
+   "Eono by Amazon - 6-piece PVC table mat, non-slip and waterproof, washable, environmentally friendly insulating",
+   "Urban Living Sapota Décor Table Top (vases, bookends)",
+   "Umi. Artist Table Easel with Aluminium Display Easel 20 * 60.9 cm",
+   "UMI by Amazon Round Table Cloths Washable Recycled Cotton Fabric Water Resistant Table Cloth Round Table Cloth"
+  ],
+  "HOME_FURNITURE_AND_DECOR:seating/chair": [
+   "Urban Living AMZ420100BLANCO Linon Living Room Chair",
+   "Amazon Brand – Ravenna Home Tamarack Rocker Recliner, 34\"W, Leather, Dark Roast",
+   "Amazon Brand – Stone & Beam Marin Leather Studded Chair, 33\"W, Driftwood",
+   "Stone & Beam Larkin Swivel Chair"
+  ],
+  "HOME_FURNITURE_AND_DECOR:lighting/lighting": [
+   "Amazon Brand – Stone & Beam Contemporary Interlocking Rings Wool Runner Rug, 2' 3\" x 7' 6\", Light Blue",
+   "AmazonCommercial, 1000LM+1000LM, Foldable LED Work Light, 120V, 10W+10W, 4000K, Cool White, 50,000H, ETL",
+   "Amazon Brand - Solimo 11.25-inch Wooden Wall Clock (Silent Movement, Light Brown Frame)",
+   "AmazonCommercial, 2800LM, Super Bright LED Work Light, 120V, 28W, 5000K, Daylight, 50000H, ETL"
+  ],
+  "HOME:decor/wall_art": [
+   "Stone & Beam Modern 9-Piece Mural of Balloons and Eiffel Tower on Wood",
+   "Stone & Beam Living Oliver Gal 20124_Canv_XHD_NLC Wall Art",
+   "Rivet Black on White Blueprint of 1899 Typewriter",
+   "Eono by Amazon - Stretched Canvas 40cm x 30cm Set of 2 Blank 100% Cotton"
+  ],
+  "HOME_FURNITURE_AND_DECOR:storage/shelf": [
+   "Amazon Brand Movian MULTIBOX 6 Bookcase 73.7 x 33.1 x 108.2 cm White",
+   "Movian GW-TOPIX Coat rack panel 3773",
+   "AmazonBasics Standing Metal Coat and Hat Rack - Black",
+   "Amazon Brand - Movian 1-Door, 2-Shelf Bookcase, 80 x 111 x 35 cm, High Gloss White"
+  ],
+  "HOME_BED_AND_BATH:decor/cushion": [
+   "Rivet Throw-Pillows Navy Toledo 18X18",
+   "Stone & Beam Casual Woven Square Throw Pillow",
+   "Amazon Brand - Solimo 3-Piece Medium-Sized Cushion Set (16 x16 Inches), Cheery Yellow",
+   "Stone & Beam Throw-Pillows Antique Red SD-Parrot Key Outdoor"
+  ],
+  "HOME_BED_AND_BATH:exclude/exclude_kitchen": [
+   "I Love You To The Moon And Back Mug Kids Mummy Daddy His Hers Valentines Mum Dad Gift Mug Cup",
+   "AmazonBasics Bath Tub Neck Pillow with Suction Cups",
+   "Family Bear Fathers Mothers Day Gift Cups Mugs Mummy Daddy Sister Brother Mum Dad 4 Pack",
+   "Just Married Mugs Twinpack Wedding Bride Groom His Hers Cups Pack Of Two"
+  ],
+  "HOME:storage/shelf": [
+   "AmazonBasics Double Rail Bamboo Easel Garment Rack - Natural",
+   "AmazonBasics Easy Assemble Shoe Rack - 2-Tier, Rose Gold (Renewed)",
+   "AmazonBasics Hanging Closet Shelf - 6-Tier, Heather Grey (Renewed)",
+   "Amazon Brand - Solimo Plastic Multipurpose Modular Drawer, 4 Racks, Yellow"
+  ],
+  "OUTDOOR_LIVING:exclude/no_english_name": [],
+  "HOME:rugs/rug": [
+   "Pinzon Luxury Loop 17-By-24-Inch Bath Rug, Plum",
+   "Pinzon Luxury Reversible 17-By-24-Inch Bath Rug, Espresso",
+   "Pinzon Luxury Loop 30-By-50-Inch Cotton Bath Rug, Spice",
+   "Pinzon Luxury Loop Bath Rug"
+  ],
+  "OUTDOOR_LIVING:exclude/unmatched": [
+   "Classic Accessories Classic Round Black Fire Pit Cover, black",
+   "Strathwood Rubber Scroll Stepping Stone, Set of 3",
+   "Strathwood Cantina Collection (Discontinued by Manufacturer)",
+   "Strathwood Falkner Dining Collection"
+  ],
+  "HOME:decor/frame": [
+   "Rivet Vintage Book Art Peace 18 x 24, Black Frame-P",
+   "Rivet Pink Blossoms at the Villa on Wood in Black Frame",
+   "Amazon Brand – Rivet Mid Century Modern Decorative Chalkboard - 24.5 x 36.5 Inch, Dark Gold Frame",
+   "Amazon Brand – Stone & Beam Contemporary Cracked Glass Geometric Mosaic II with Maple Frame- 20 x 16 x 2, Blue"
+  ],
+  "HOME:seating/sofa": [
+   "UMI By Amazon Luxurious Velvet Decorative Cushion Covers with Soft Pom Pom for Home, Sofa, Couch, Chair 2pc Pa",
+   "UMI By Amazon Luxurious Printed Decorative Square 4pc Pack Cotton Cushion/Pillow Covers for Home, Sofa, Couch,",
+   "UMI By Amazon Luxurious Velvet Decorative Cushion Covers with Soft Pom Pom for Home, Sofa, Couch, Chair 2pc Pa",
+   "UMI By Amazon Luxurious Velvet Decorative Cushion Covers with Soft Pom Pom for Home, Sofa, Couch, Chair 2pc Pa"
+  ],
+  "HOME:seating/chair": [
+   "Amazon Brand – Rivet Vintage Blue Yellow and Green Chairs in White Wood Frame Wall Art, 12\" x 12\"",
+   "Amazon Brand – Rivet Vintage Blue Yellow and Green Chairs in Gold Wood Frame Wall Art, 12\" x 12\"",
+   "Amazon Brand – Rivet Vintage Blue Yellow and Green Chairs in Black Wood Frame Wall Art, 30\" x 30\"",
+   "Amazon Brand – Rivet Vintage Blue Yellow and Green Chairs in White Wood Frame Wall Art, 30\" x 30\""
+  ],
+  "HOME_BED_AND_BATH:exclude/exclude_utility": [
+   "AmazonBasics Head or Rod Hanging Shower Caddy",
+   "Amazon Brand – Stone & Beam Reversible Plaid Canvas Storage Organizer Tote Set - Set of 3, Black / White",
+   "Stone & Beam Transitional Chunky Cable Knit Throw",
+   "AmazonBasics Bathtub Caddy with Extendable Arms - White"
+  ],
+  "HOME:exclude/exclude_kitchen": [
+   "AmazonBasics Stainless Steel Soap Dish",
+   "AmazonBasics Combo Plastic Cutlery",
+   "EONO Easy to Carry Lunch Bag with ice Pack",
+   "Eono Corner Shower Caddy Suction Cup, Organizer Storage Bathroom Shelves No Drilling, Shower Caddy with Rustpr"
+  ],
+  "OUTDOOR_LIVING:seating/sofa": [
+   "Strathwood Camano Sectional Furniture Collection",
+   "Strathwood Falkner Sectional Loveseat Olefin Cushions",
+   "Strathwood Anderson Hardwood Sectional, Corner Chair",
+   "Strathwood Chaise Cushon, Boxwood with Bluegrass Headrest"
+  ],
+  "HOME_FURNITURE_AND_DECOR:exclude/unmatched": [
+   "Pinzon Jonesport Office Furniture Collection",
+   "Amazon Brand - Movian 2-Door Display Unit, 86 x 40 x 197 cm, White",
+   "Strathwood Grosse Pointe Leather Furniture Collection",
+   "PB49-6NB-PWKLNLGN"
+  ],
+  "HOME:exclude/unmatched": [
+   "AmazonBasics 120ml Ultrasonic Ceramic Aromatherapy Essential Oil Diffuser with Wood Grain Finish Base, Flower ",
+   "(Renewed) AmazonBasics Stainless Steel Dustbin, Black",
+   "AmazonBasics Bathroom Accessory Sets",
+   "AmazonBasics Ironing Board for Shirt Sleeves (Grey)"
+  ],
+  "HOME_BED_AND_BATH:beds/headboard_bed": [
+   "AmazonBasics 7-Piece Bed-in-A-Bag - Full/Queen, Navy Simple Plaid (Renewed)",
+   "AmazonBasics 7-Piece Bed-in-A-Bag, Full/Queen, Industrial Grey (Renewed)",
+   "Umi. Bed linen set made from 100% linen, green, 135 x 200 cm and 1 x 80 cm",
+   "AmazonBasics 5-Piece Bed-In-A-Bag"
+  ],
+  "OUTDOOR_LIVING:seating/chair": [
+   "AmazonBasics 3-Piece Patio Bistro Rocking Chair Set with Tempered Glass Side Table and Cushions, Black (Renewe",
+   "Strathwood Griffen Outdoor Weatherproof Resin Modular Corner Chair",
+   "Strathwood Etro Arc Lounge Set of 2",
+   "Strathwood Garden Furniture - St. Thomas Cast Aluminium Swivel Dining Armchairs Set of 2"
+  ],
+  "FURNITURE:exclude/exclude_textile": [
+   "AmazonBasics Extra Comfort 7-Zone Mattress with Memory Foam Layer, Medium (H3) - King",
+   "Amazon Brand - Solimo 5-inch King Dual Comfort Foam Mattress (White, 78x72x5 Inches)",
+   "Amazon Brand - Solimo 5-inch Queen Dual Comfort Foam Mattress (White, 78x60x5 Inches)"
+  ],
+  "HOME:decor/mirror": [
+   "Amazon Brand – Rivet Round Glass Hanging Wall Mirror, 30 Inch Height, Silver Finish",
+   "Amazon Brand – Stone & Beam Sunburst Lines Hanging Wall Mirror Decor, 20 Inch Height, Antique Gold Finish",
+   "Amazon Brand – Stone & Beam Square Rustic Wood Frame Hanging Wall Mirror, 25.75 Inch Height, Natural",
+   "Amazon Brand – Stone & Beam Vintage Farmhouse Wooden Arched Mantel Mirror, 36.25\"H, Whitewash"
+  ],
+  "FURNITURE:decor/wall_art": [
+   "AmazonBasics Foldable Canvas Storage Cube 4 Piece STRBOXGRY-P"
+  ],
+  "HOME:decor/decor_object": [
+   "Umi. Laundry Box, Folding Laundry Basket, 23.8 gal (90 L)",
+   "UMI. 3D Static Frosted Window Film Decorative Pebble Pattern Self Adhesive Windows Films Christmas Decoration ",
+   "AmazonBasics Toilet Bowl Brush and Holder",
+   "Amazon Brand - Solimo Foldable Ironing Board with Multi Function Tray, Large"
+  ],
+  "FURNITURE:exclude/global_exclude": [
+   "Amazon Brand - Solimo XXL Bean Bag Cover Without Beans (Purple)",
+   "AmazonBrand - Amazon Brand - Solimo Jaunty Yellow XL Bean Bag Cover Without Beans",
+   "Amazon Brand - Solimo XL Bean Bag Cover Without Beans (Red and Black)",
+   "Amazon Brand - Solimo XXL Bean Bag Cover Without Beans (Red and Black)"
+  ],
+  "HOME_FURNITURE_AND_DECOR:exclude/exclude_utility": [
+   "Amazon Brand - Solimo Wall Sticker for Living Room (Lovebirds, Ideal Size on Wall: 170 x 93 cm)",
+   "Amazon Brand - Solimo DIY 2 in 1 Photo Album and Scrapbook, 25 x 16 cm, Forever Love",
+   "Amazon Brand - Solimo DIY 2 in 1 Printed Photo Album and Scrapbook, 25 x 16 cm, Brother",
+   "Amazon Brand - Solimo Wall Sticker for Bedroom (Blooming Lilies, ideal size on wall , 175 cm X 120 cm),Multico"
+  ],
+  "HOME_BED_AND_BATH:exclude/unmatched": [
+   "AmazonBasics Lattice Cage Finial",
+   "Pinzon 50-by-60-Inch Microtec Throw",
+   "Amazon Brand - Rivet Cotton/Tencel",
+   "Rivet Cotton/Linen-Parent"
+  ],
+  "HOME:lighting/lighting": [
+   "AmazonBasics Collapsible Fabric Storage Cubes with Oval Grommets - 6-Pack, Light Grey",
+   "AmazonBasics 200ml Ultrasonic Aromatherapy Essential Oil Diffuser with Bluetooth Speaker, Light Grey Wood Fini",
+   "Amazon Brand – Rivet Modern Glass Diamond Candle Holder Lantern Terrarium Decor - 6.25 Inch, Gold-Finished Tri",
+   "AmazonBasics 100ml Ultrasonic Aromatherapy Essential Oil Diffuser, Classic Wood Grain Finish Base, Includes Ti"
+  ],
+  "OUTDOOR_LIVING:seating/bench": [
+   "Strathwood Gibranta All-Weather Hardwood 2-Seater Bench",
+   "Strathwood Decorative Arched Garden Trellis with Bench",
+   "AmazonBasics 3-Cube Storage Bench",
+   "Strathwood Kapur Hardwood Potting Bench"
+  ],
+  "HOME:decor/vase_planter": [
+   "Amazon Brand – Rivet Mid-Century Ceramic Planter with Stand, 18.9\"H, White",
+   "Amazon Brand – Rivet Surrey Modern Ceramic Planter Pot with Wood Plant Stand, 13.6\"H, White",
+   "Amazon Brand – Rivet Surrey Modern Ceramic Planter Pot with Wood Plant Stand, 17\"H, White",
+   "Amazon Brand – Rivet Mid-Century Modern Stoneware Indoor Hanging Planter Flower Pot with Rope, 6.8\"H, White an"
+  ],
+  "HOME_FURNITURE_AND_DECOR:beds/headboard_bed": [
+   "Amazon Brand – Rivet Industry French Metal Bed",
+   "Pinzon Walthum Queen Bed",
+   "AmazonBasics Martha Traditional Style Bookcase Headboard - Full/Queen, Wood",
+   "Rivet Hillmoor Mid-Century Queen Bed"
+  ],
+  "HOME:tables/desk": [
+   "[Amazon Brand] Eono Smartphone Stand Holder: Desktop Charging Smartphone Mobile Phone, Smartphone, iPhone Desk",
+   "UMI.by Amazon - Imitation Bamboo 5X7 Inch (13X18 CM) Photo Frame,PS Foam Environmental Protection Picture Fram",
+   "FITUEYES Desktop Stand, Wood Monitor Stand, Desk Top Shelf, Keyboard Storage, Computer Stand, Width 21.3 inche",
+   "UMI.by Amazon - Brown Imitation Wood Grain Effect Modern Minimalist European Style 5X7 Inch （13X18 CM）Photo Fr"
+  ],
+  "OUTDOOR_LIVING:lighting/lighting": [
+   "Lidco L200 Electric Patio Party Lights, 7 Light Bamboo",
+   "Lidco L2000 Electric Patio Party Lights, 10 Light Chili Pepper Set",
+   "Strathwood Snowball Solar String of Lights with Remote Control, 12-Pack",
+   "Lidco L2025 Electric Patio Lights, 10 Light Sunflower Set"
+  ],
+  "HOME_FURNITURE_AND_DECOR:seating/bench": [
+   "Pinzon TV Bench, Natural",
+   "Alkove - Hayes - Modern Corner Bench with Padded Seat",
+   "Movian GW-SCALEA Shoe bench 3762",
+   "Amazon brand - Movian Knight storage bench."
+  ],
+  "FURNITURE:seating/chair": [
+   "Amazon Brand - Solimo Serpens Single Seater Leartherette Recliner",
+   "Amazon Brand - Solimo Biela Single Seater Fabric Recliner",
+   "Camping Chair",
+   "Amazon Brand - Solimo Virgo Solid Sheesham Wood 4 seater Dining Table with Chairs (Teak Finish)"
+  ],
+  "HOME_FURNITURE_AND_DECOR:tables/desk": [
+   "Amazon Brand - Movian Desk, 170 x 74.5 x 80 cm, Dark Oak",
+   "Amazon Brand – Stone & Beam Contemporary Desk, 47.2\"W, Wood with High-Gloss White Accents",
+   "Amazon Brand - Movian 4-Drawer Desk, 110 x 74 x 60 cm, Light Oak",
+   "Amazon Brand - Movian 4-Drawer, 1-Door Desk, 139 x 74 x 60 cm, Light Oak"
+  ],
+  "OUTDOOR_LIVING:exclude/exclude_kitchen": [
+   "AmazonBasics Kettle Grill Cover (Renewed)",
+   "Classic Accessories 73422 Veranda Kettle Grill Cover",
+   "Classic Accessories 55 – 315 – 010401 – 00 Kettle Grill, Black",
+   "Classic Accessories 55 – 178 015101 Hammer Drill Ravenna Kettle Grill Cover, Taupe"
+  ],
+  "HOME_BED_AND_BATH:tables/table": [
+   "Amazon Brand - Solimo PVC Design Dining Table Cover",
+   "Amazon Brand - Solimo PVC Transparent Dining Table Cover, White",
+   "Amazon Brand - Solimo PVC Transparent Dining Table Cover",
+   "Amazon Brand - Solimo PVC Transparent Dining Table Cover, Silver"
+  ],
+  "OUTDOOR_LIVING:decor/vase_planter": [
+   "Strathwood 12-Inch, 15-Inch, and 18-Inch Planters, Set of 3",
+   "AmazonBasics Recycled Wood Rectangular Garden Planter - 27.5” x 9.6” x 33” (Renewed)",
+   "AmazonBasics Hanging Planter, Square - Grey/Copper (3-Pack)",
+   "Strathwood Bike-Shaped Iron Garden Planter with Green Patina Finish"
+  ],
+  "FURNITURE:tables/table": [
+   "2L Lifestyle Newbury Wood Kitchen Cart, Small, Espresso",
+   "Civet Home Rolling Kitchen Cart, Espresso",
+   "Taylor + Logan Industrial Rustic Wood Grain Kitchen Bar Cart with Wire Rack Bottom",
+   "Amazon Brand - Solimo Wanderer Multi-Purpose Laptop Table (Wenge)"
+  ],
+  "OUTDOOR_LIVING:tables/table": [
+   "Strathwood Large Wood Table with Storage Bag",
+   "Classic Accessories 55 599 011501 Patio Durable Cover for Rectangular Table, Khaki, 142.24 x 96.52 x 55.88 cm)",
+   "Strathwood Dining Table Furniture Cover, 72-Inch",
+   "Strathwood Falkner/Grand Isle 3-Piece Nesting Table Set"
+  ],
+  "OUTDOOR_LIVING:decor/cushion": [
+   "AmazonBasics Pillow Top Hammock, Grey and White",
+   "Strathwood Portable Hammock with Pillow and Storage Bag",
+   "Classic Accessories Evaporation Cooler Duct Insulator Pillow",
+   "Strathwood St. Croix Steel Swing with Canopy and Cushions"
+  ],
+  "HOME:decor/clock": [
+   "AmazonBasics 12\" Numbered Analog Wall Clock",
+   "Amazon Brand – Rivet Modern Minamalist Wood-Face Clock, 12\"H, Natural",
+   "Rivet Modern Brass Clock, 12\"H, Green",
+   "Amazon Brand – Rivet Modern Minamalist Wood-Face Clock, 12\"H, Walnut"
+  ],
+  "HOME_BED_AND_BATH:decor/decor_object": [
+   "AmazonBasics 2-Pack Velvet Fleece Decorative Throw Pillows - 18\" Square, Blush Pink",
+   "Amazon Brand – Rivet Modern Faux Fur Decorative Throw Pillow, Soft and Luxurious, 20\" x 20\", Ivory",
+   "AmazonBasics 2-Pack Linen Style Decorative Throw Pillows - 18\" Square, Navy Blue Geometric",
+   "Amazon Brand – Rivet Bohemian Stripe Decorative Pillow, 17\" x 17\", Dusk"
+  ],
+  "HOME_FURNITURE_AND_DECOR:decor/wall_art": [
+   "Contemporary Blue and White Mandala Print Wall Art on Canvas",
+   "Rivet Multi-Color Canvas Fingerprint Wall Art",
+   "Contemporary Blue and Tan Moroccan Tile Print Wall Art on Canvas",
+   "The Oliver Gal Artist Co. Nautical and Coastal Wall Art Canvas Prints 'Squid Copper' Home Décor, Bronze, Black"
+  ],
+  "OUTDOOR_LIVING:seating/ottoman_stool": [
+   "Strathwood Falkner Lounge Ottoman Cushion, Eggshell",
+   "Strathwood Falkner Lounge Ottoman",
+   "Strathwood Falkner Lounge Ottoman Foam Cushion, Neutral",
+   "Strathwood Teak High Bar Stool with Back, 2 pcs per carton box"
+  ],
+  "FURNITURE:seating/sofa": [
+   "High Folding Back Sofa",
+   "AmazonBasics Deep Lounge Sofa Patio Cover",
+   "Amazon Brand - Solimo Buda Fabric 1 seater Sofa (Blue)"
+  ],
+  "FURNITURE:exclude/exclude_utility": [
+   "(Renewed) Solimo Wall-Mounted Wall Shelf with Key Hook (Matte Finish, Walnut)",
+   "Amazon Brand - Solimo Wall-Mounted Wall Shelf with Key Hook (Matte Finish, Mahogany)"
+  ],
+  "OUTDOOR_LIVING:storage/dresser_cabinet": [
+   "Strathwood 4-Burner Gas Grill with Painted Cabinet and Side Burner"
+  ],
+  "HOME_BED_AND_BATH:lighting/lighting": [
+   "Amazon Brand – Stone & Beam Farmhouse Buffalo Check Plaid Decorative Throw Pillow, 20\" x 20\", Cover Only, Ligh"
+  ],
+  "OUTDOOR_LIVING:decor/decor_object": [
+   "Strathwood Decorative Aluminum Pheasant with Heather Patina Finish",
+   "Strathwood Set of 2 Decorative Dragonfly and Trowel Door Knockers, Cast Iron with White and Rust Finish",
+   "Strathwood Copper-Finish Plant Trays, Set of 3",
+   "Strathwood Decorative Iron Bird Bath with Java Black Finish"
+  ],
+  "HOME_FURNITURE_AND_DECOR:decor/vase_planter": [
+   "AmazonBasics square hanging planter"
+  ],
+  "HOME_FURNITURE_AND_DECOR:decor/mirror": [
+   "Amazon Brand – Rivet Jonathan Mid-Century Modern Mirror Wood Frame, 52\", Walnut",
+   "AmazonBasics 20\" x 28\" Rectangular Wall Mirror",
+   "AmazonBasics Rectangular Wall Mirror 60.9 x 91.4 cm"
+  ],
+  "FURNITURE:seating/bench": [
+   "HomePop Arlington Button Tufted Storage Bench - Light Gray",
+   "Amazon Brand - Solimo Karen Solid Sheesham Wood 4 Seater Dining Table with Chairs and Bench (Teak Finish)",
+   "Amazon Brand - Solimo Hove Solid Sheesham Wood 6 Seater Dining Table with Chairs and Bench (Teak Finish)"
+  ],
+  "FURNITURE:exclude/no_english_name": [],
+  "HOME:storage/dresser_cabinet": [
+   "AmazonBasics Wardrobe Storage Bag with Zipper - 2-Pack (Renewed)",
+   "AmazonBasics Wardrobe Storage Bag with Zipper (Renewed)",
+   "AmazonBasics Classic Wardrobe Cabinet/Portable Closet - 32-Inch, Cappuccino",
+   "AmazonBasics Wardrobe Storage Bag, 2-Pack"
+  ],
+  "OUTDOOR_LIVING:beds/headboard_bed": [
+   "MidWest Donovan Pet Beds, Double-Thick Orthopedic Dog Bed for Large Breed & Older Dogs",
+   "MidWest Donovan Pet Beds, Double-Thick Orthopedic Dog Bed for Large Breed & Older Dogs",
+   "Midwest Donovan Pet Beds, Double-Thick Orthopedic Dog Bed for Large Breed & Older Dogs"
+  ],
+  "HOME:exclude/global_exclude": [
+   "UMI by Amazon Wave Chair Slipcovers Washable Chaired Covers Dining Chair Covers Removable Dining Room Chair Co",
+   "UMI by Amazon Wave Solid Decorative Soft Washable Dining Room Chair Cover Removable Seat Cover Dining Chair El",
+   "UMI by Amazon Wave Solid Decorative Soft Washable Dining Room Chair Cover Removable Seat Cover Dining Chair El",
+   "UMI by Amazon Removable Chair Slipcover Washable Spandex Chair Covers Stretch Chair Covers Chair Seat Protecto"
+  ],
+  "FURNITURE:beds/headboard_bed": [
+   "Amazon Brand - Solimo Draco Solid Sheesham Wood King Bed (Teak Finish)",
+   "Bunk Bed",
+   "Amazon Brand - Solimo Trundle Solid Sheesham Wood Single Bed (Teak Finish)"
+  ],
+  "HOME_BED_AND_BATH:storage/shelf": [
+   "AmazonBasics Suction Shower 2-Tier Corner Shelf",
+   "AmazonBasics Suction Shower Shelf"
+  ],
+  "OUTDOOR_LIVING:exclude/exclude_textile": [
+   "Eono Red 2 Person Picnic Backpack Hamper Basket with Cooler Bag with Harness and Fleece Blanket",
+   "Classic Accessories Solid Premium Grill Cover for Patio Gas Barbecue Grill, Medium/Small Rose Tablecloth cm"
+  ],
+  "OUTDOOR_LIVING:decor/clock": [
+   "Strathwood 24-Inch Radio Controlled Indoor/Outdoor Clock with Thermometer and Humidity Gauge, Copper Finish"
+  ],
+  "FURNITURE:seating/ottoman_stool": [
+   "Amazon Brand - Solimo Andro Solid Sheesham Wood Coffee Table with 4 Stools (Mahogany Finish)"
+  ],
+  "OUTDOOR_LIVING:decor/candle_holder": [
+   "Strathwood Decorative Cast Iron Snail-Shaped Candle Holder with White and Rust Finish"
+  ]
+ },
+ "funnel": {
+  "candidate_listings": 12450,
+  "with_english_name": 10909,
+  "with_main_image": 10826,
+  "unique_item_id": 10810,
+  "unique_main_image_id": 9525,
+  "variant_families_brand_name_minus_color": 7395,
+  "families_with_more_than_one_member": 1151,
+  "after_max_2_variants_per_family": 8546,
+  "after_family_and_category_caps": 6440,
+  "domains_of_kept": [
+   [
+    "amazon.com",
+    6869
+   ],
+   [
+    "amazon.co.uk",
+    796
+   ],
+   [
+    "amazon.in",
+    794
+   ],
+   [
+    "amazon.de",
+    350
+   ],
+   [
+    "amazon.ca",
+    336
+   ],
+   [
+    "amazon.sg",
+    106
+   ],
+   [
+    "amazon.com.au",
+    100
+   ],
+   [
+    "amazon.ae",
+    86
+   ],
+   [
+    "amazon.co.jp",
+    28
+   ],
+   [
+    "amazon.sa",
+    27
+   ],
+   [
+    "primenow.amazon.com",
+    15
+   ],
+   [
+    "fresh.amazon.com",
+    12
+   ]
+  ]
+ },
+ "per_super_pre_cap": {
+  "seating": 3444,
+  "decor": 1886,
+  "lighting": 1104,
+  "tables": 1035,
+  "rugs": 898,
+  "storage": 729,
+  "beds": 429
+ },
+ "per_sub_pre_cap": {
+  "seating/chair": 1629,
+  "seating/sofa": 954,
+  "rugs/rug": 898,
+  "tables/table": 862,
+  "decor/wall_art": 535,
+  "lighting/light_fixture": 466,
+  "lighting/lamp": 457,
+  "seating/stool_seating": 341,
+  "seating/ottoman": 311,
+  "storage/shelf": 311,
+  "decor/pillow": 236,
+  "decor/planter": 234,
+  "decor/clock": 223,
+  "tables/desk": 173,
+  "decor/frame": 172,
+  "beds/headboard": 155,
+  "storage/cabinet": 147,
+  "seating/ottoman_stool": 123,
+  "beds/bed": 121,
+  "decor/cushion": 104,
+  "decor/home_mirror": 104,
+  "beds/headboard_bed": 102,
+  "storage/dresser_cabinet": 96,
+  "seating/bench": 85,
+  "lighting/home_lighting_and_lamps": 79,
+  "decor/decor_object": 76,
+  "storage/dresser": 71,
+  "decor/basket": 59,
+  "lighting/lighting": 56,
+  "decor/vase": 53,
+  "beds/bed_frame": 51,
+  "storage/clothes_rack": 51,
+  "lighting/string_light": 46,
+  "decor/mirror": 33,
+  "decor/vase_planter": 25,
+  "storage/jewelry_storage": 21,
+  "storage/storage_rack": 12,
+  "decor/candle_holder": 11,
+  "storage/storage_drawer": 9,
+  "storage/av_furniture": 8,
+  "decor/picture_frame": 5,
+  "decor/bookend": 4,
+  "decor/figurine": 4,
+  "decor/fountain": 3,
+  "storage/media_storage": 3,
+  "decor/room_divider": 2,
+  "decor/artificial_plant": 1,
+  "decor/sculpture": 1,
+  "decor/artificial_tree": 1,
+  "seating/bean_bag_chair": 1
+ },
+ "proposed_caps": {
+  "seating": 1800,
+  "tables": 900,
+  "beds": 500,
+  "storage": 700,
+  "lighting": 900,
+  "rugs": 600,
+  "decor": 1200
+ },
+ "per_super_after_cap_no_family_cap": {
+  "seating": 1800,
+  "tables": 900,
+  "beds": 429,
+  "storage": 700,
+  "lighting": 900,
+  "rugs": 600,
+  "decor": 1200
+ },
+ "per_super_after_family_cap": {
+  "seating": 2840,
+  "decor": 1754,
+  "lighting": 1087,
+  "tables": 1000,
+  "rugs": 825,
+  "storage": 686,
+  "beds": 354
+ },
+ "per_super_after_family_and_category_caps": {
+  "seating": 1800,
+  "tables": 900,
+  "beds": 354,
+  "storage": 686,
+  "lighting": 900,
+  "rugs": 600,
+  "decor": 1200
+ },
+ "furniture_pool_listings": 12450,
+ "furniture_color_standardized_present": 6456,
+ "top_style_values_en": [
+  [
+   "modern",
+   711
+  ],
+  [
+   "contemporary",
+   556
+  ],
+  [
+   "transitional",
+   480
+  ],
+  [
+   "mid-century modern",
+   199
+  ],
+  [
+   "industrial",
+   118
+  ],
+  [
+   "classic",
+   109
+  ],
+  [
+   "rustic",
+   105
+  ],
+  [
+   "traditional",
+   103
+  ],
+  [
+   "0",
+   98
+  ],
+  [
+   "abstract",
+   86
+  ],
+  [
+   "coffee table",
+   63
+  ],
+  [
+   "floor lamp",
+   51
+  ],
+  [
+   "beds",
+   47
+  ],
+  [
+   "bar stool",
+   47
+  ],
+  [
+   "antique",
+   47
+  ],
+  [
+   "counter stool",
+   47
+  ],
+  [
+   "headboards",
+   45
+  ],
+  [
+   "table lamp",
+   43
+  ],
+  [
+   "black",
+   32
+  ],
+  [
+   "bohemian",
+   31
+  ],
+  [
+   "farmhouse",
+   31
+  ],
+  [
+   "no nailheads",
+   31
+  ],
+  [
+   "side table",
+   30
+  ],
+  [
+   "nailheads",
+   29
+  ],
+  [
+   "chair",
+   28
+  ],
+  [
+   "white",
+   27
+  ],
+  [
+   "gold",
+   27
+  ],
+  [
+   "pendant",
+   27
+  ],
+  [
+   "area rug",
+   26
+  ],
+  [
+   "firm",
+   26
+  ],
+  [
+   "ottoman",
+   26
+  ],
+  [
+   "vintage",
+   26
+  ],
+  [
+   "standard",
+   25
+  ],
+  [
+   "console table",
+   25
+  ],
+  [
+   "2-pack",
+   24
+  ],
+  [
+   "nightstand",
+   24
+  ],
+  [
+   "glam",
+   23
+  ],
+  [
+   "sofa",
+   23
+  ],
+  [
+   "desk",
+   21
+  ],
+  [
+   "peaked",
+   20
+  ]
+ ],
+ "top_material_values_en": [
+  [
+   "wood",
+   999
+  ],
+  [
+   "stone",
+   711
+  ],
+  [
+   "metal",
+   484
+  ],
+  [
+   "plastic",
+   313
+  ],
+  [
+   "polyester",
+   312
+  ],
+  [
+   "leather",
+   291
+  ],
+  [
+   "wool",
+   279
+  ],
+  [
+   "canvas",
+   198
+  ],
+  [
+   "glass",
+   195
+  ],
+  [
+   "engineered wood",
+   165
+  ],
+  [
+   "cotton",
+   164
+  ],
+  [
+   "ceramic",
+   149
+  ],
+  [
+   "fabric",
+   127
+  ],
+  [
+   "polypropylene",
+   118
+  ],
+  [
+   "paper",
+   113
+  ],
+  [
+   "textile",
+   105
+  ],
+  [
+   "velvet",
+   94
+  ],
+  [
+   "stoneware",
+   84
+  ],
+  [
+   "aluminum",
+   82
+  ],
+  [
+   "steel",
+   76
+  ],
+  [
+   "pine",
+   75
+  ],
+  [
+   "linen",
+   74
+  ],
+  [
+   "mdf",
+   73
+  ],
+  [
+   "jute",
+   57
+  ],
+  [
+   "spun_polyester",
+   50
+  ],
+  [
+   "synthetic wood",
+   49
+  ],
+  [
+   "hardwood",
+   46
+  ],
+  [
+   "iron",
+   44
+  ],
+  [
+   "brass",
+   40
+  ],
+  [
+   "faux leather",
+   39
+  ],
+  [
+   "nylon",
+   35
+  ],
+  [
+   "oak",
+   34
+  ],
+  [
+   "silver",
+   32
+  ],
+  [
+   "velvet, hardwood frame, metal legs",
+   29
+  ],
+  [
+   "pewter",
+   28
+  ],
+  [
+   "acrylic",
+   28
+  ],
+  [
+   "alloy steel",
+   27
+  ],
+  [
+   "walnut",
+   24
+  ],
+  [
+   "wicker",
+   22
+  ],
+  [
+   "metal+glass",
+   22
+  ]
+ ],
+ "top_color_standardized_values": [
+  [
+   "black",
+   1152
+  ],
+  [
+   "beige",
+   1127
+  ],
+  [
+   "brown",
+   946
+  ],
+  [
+   "multi",
+   898
+  ],
+  [
+   "azul",
+   826
+  ],
+  [
+   "黑色",
+   823
+  ],
+  [
+   "灰色",
+   807
+  ],
+  [
+   "blue",
+   765
+  ],
+  [
+   "棕色",
+   629
+  ],
+  [
+   "米色",
+   600
+  ],
+  [
+   "grey",
+   502
+  ],
+  [
+   "שחור",
+   491
+  ],
+  [
+   "negro",
+   471
+  ],
+  [
+   "gris",
+   441
+  ],
+  [
+   "אפור",
+   439
+  ],
+  [
+   "כחול",
+   420
+  ],
+  [
+   "蓝色",
+   404
+  ],
+  [
+   "블랙",
+   396
+  ],
+  [
+   "cinza",
+   394
+  ],
+  [
+   "그레이",
+   390
+  ],
+  [
+   "preto",
+   386
+  ],
+  [
+   "藍色",
+   377
+  ],
+  [
+   "블루",
+   377
+  ],
+  [
+   "اسود",
+   370
+  ],
+  [
+   "חום",
+   363
+  ],
+  [
+   "marrón",
+   357
+  ],
+  [
+   "חום בהיר",
+   345
+  ],
+  [
+   "رمادي",
+   339
+  ],
+  [
+   "gray",
+   327
+  ],
+  [
+   "ازرق",
+   326
+  ]
+ ],
+ "pool_attribute_coverage": {
+  "n": 8546,
+  "brand_en_pct": 96.1,
+  "material_en_pct": 59.5,
+  "material_any_lang_pct": 68.4,
+  "material_stone_brand_leak_dropped": 459,
+  "material_bucket_counts": {
+   "None": 3465,
+   "wood": 1565,
+   "fabric": 944,
+   "metal": 768,
+   "other": 428,
+   "plastic": 422,
+   "leather": 337,
+   "stone_ceramic": 249,
+   "glass": 196,
+   "velvet": 100,
+   "rattan_wicker": 72
+  },
+  "color_en_pct": 82.6,
+  "color_standardized_pct": 53.1,
+  "color_standardized_distinct": 35,
+  "top_color_standardized": [
+   [
+    "black",
+    873
+   ],
+   [
+    "brown",
+    766
+   ],
+   [
+    "blue",
+    516
+   ],
+   [
+    "beige",
+    436
+   ],
+   [
+    "grey",
+    370
+   ],
+   [
+    "multi",
+    363
+   ],
+   [
+    "gray",
+    237
+   ],
+   [
+    "white",
+    225
+   ],
+   [
+    "ivory",
+    161
+   ],
+   [
+    "green",
+    128
+   ],
+   [
+    "red",
+    117
+   ],
+   [
+    "silver",
+    94
+   ],
+   [
+    "gold",
+    90
+   ],
+   [
+    "pink",
+    45
+   ],
+   [
+    "yellow",
+    40
+   ],
+   [
+    "purple",
+    19
+   ],
+   [
+    "orange",
+    18
+   ],
+   [
+    "clear",
+    9
+   ],
+   [
+    "multi-colored",
+    7
+   ],
+   [
+    "transparent",
+    3
+   ]
+  ],
+  "style_en_pct": 51.1,
+  "style_en_distinct": 724,
+  "style_vocab_pct": 25.5,
+  "style_vocab_counts": {
+   "contemporary_modern": 1107,
+   "transitional": 373,
+   "traditional_classic": 254,
+   "mid_century": 169,
+   "farmhouse_rustic": 124,
+   "industrial": 67,
+   "bohemian": 47,
+   "glam": 25,
+   "coastal": 7,
+   "scandinavian_minimal": 6
+  },
+  "interpretable_attr_count_hist": {
+   "0": 2076,
+   "1": 2898,
+   "2": 2608,
+   "3": 964
+  },
+  "top_style_en": [
+   [
+    "modern",
+    615
+   ],
+   [
+    "contemporary",
+    449
+   ],
+   [
+    "transitional",
+    373
+   ],
+   [
+    "mid-century modern",
+    161
+   ],
+   [
+    "traditional",
+    94
+   ],
+   [
+    "0",
+    88
+   ],
+   [
+    "rustic",
+    78
+   ],
+   [
+    "classic",
+    77
+   ],
+   [
+    "industrial",
+    66
+   ],
+   [
+    "coffee table",
+    56
+   ],
+   [
+    "abstract",
+    52
+   ],
+   [
+    "floor lamp",
+    51
+   ],
+   [
+    "table lamp",
+    42
+   ],
+   [
+    "antique",
+    36
+   ],
+   [
+    "bar stool",
+    35
+   ],
+   [
+    "counter stool",
+    32
+   ],
+   [
+    "bohemian",
+    30
+   ],
+   [
+    "farmhouse",
+    30
+   ],
+   [
+    "pendant",
+    27
+   ],
+   [
+    "chair",
+    26
+   ],
+   [
+    "firm",
+    26
+   ],
+   [
+    "ottoman",
+    26
+   ],
+   [
+    "vintage",
+    26
+   ],
+   [
+    "side table",
+    26
+   ]
+  ],
+  "distinct_brands": 77,
+  "top_brands": [
+   [
+    "Stone & Beam",
+    2350
+   ],
+   [
+    "Rivet",
+    2247
+   ],
+   [
+    "AmazonBasics",
+    900
+   ],
+   [
+    "Ravenna Home",
+    821
+   ],
+   [
+    "Amazon Brand - Solimo",
+    539
+   ],
+   [
+    "<none>",
+    334
+   ],
+   [
+    "Strathwood by Amazon.com",
+    319
+   ],
+   [
+    "Movian",
+    278
+   ],
+   [
+    "Pinzon by Amazon",
+    139
+   ],
+   [
+    "Amazon Basics",
+    97
+   ],
+   [
+    "Alkove",
+    78
+   ],
+   [
+    "UMI",
+    75
+   ],
+   [
+    "AmazonCommercial",
+    58
+   ],
+   [
+    "Eono",
+    29
+   ],
+   [
+    "Pinzon by Amazon.com",
+    22
+   ],
+   [
+    "ROSSINI",
+    20
+   ],
+   [
+    "Strathwood",
+    17
+   ],
+   [
+    "Vida Designs",
+    16
+   ],
+   [
+    "Phoenix Home",
+    15
+   ],
+   [
+    "Pinzon",
+    14
+   ]
+  ],
+  "top10_brand_share_pct": 93.9,
+  "has_3d_pct": 63.8,
+  "has_spin_pct": 67.2,
+  "median_other_images": 5
+ },
+ "attribute_taste_feasibility": {
+  "min_support": 30,
+  "pool_n": 8546,
+  "single_values_with_support": {
+   "material": 9,
+   "color": 13,
+   "style": 7,
+   "brand": 12
+  },
+  "visual_pairs_with_support": 42,
+  "visual_triples_with_support": 4,
+  "top_visual_pairs": [
+   [
+    "color=brown & material=wood",
+    344
+   ],
+   [
+    "material=wood & style=contemporary_modern",
+    293
+   ],
+   [
+    "material=fabric & style=contemporary_modern",
+    219
+   ],
+   [
+    "color=brown & style=contemporary_modern",
+    183
+   ],
+   [
+    "color=black & material=wood",
+    166
+   ],
+   [
+    "color=black & material=plastic",
+    163
+   ],
+   [
+    "material=fabric & style=transitional",
+    158
+   ],
+   [
+    "color=grey & material=wood",
+    154
+   ],
+   [
+    "color=black & material=metal",
+    143
+   ],
+   [
+    "color=blue & material=fabric",
+    110
+   ],
+   [
+    "color=grey & style=contemporary_modern",
+    108
+   ],
+   [
+    "color=beige & material=fabric",
+    101
+   ],
+   [
+    "color=beige & material=wood",
+    97
+   ],
+   [
+    "color=black & style=contemporary_modern",
+    94
+   ],
+   [
+    "material=metal & style=contemporary_modern",
+    86
+   ]
+  ],
+  "top_visual_triples": [
+   [
+    "color=brown & material=wood & style=contemporary_modern",
+    134
+   ],
+   [
+    "color=beige & material=fabric & style=contemporary_modern",
+    40
+   ],
+   [
+    "color=blue & material=fabric & style=contemporary_modern",
+    38
+   ],
+   [
+    "color=grey & material=wood & style=contemporary_modern",
+    31
+   ],
+   [
+    "color=black & material=wood & style=contemporary_modern",
+    29
+   ],
+   [
+    "color=brown & material=fabric & style=contemporary_modern",
+    24
+   ],
+   [
+    "color=beige & material=fabric & style=transitional",
+    22
+   ],
+   [
+    "color=grey & material=fabric & style=contemporary_modern",
+    21
+   ],
+   [
+    "color=grey & material=fabric & style=transitional",
+    20
+   ],
+   [
+    "color=grey & material=leather & style=contemporary_modern",
+    20
+   ]
+  ],
+  "items_with_any_visual_attr": 6463
+ },
+ "pool_attribute_coverage_by_super": {
+  "seating": {
+   "n": 2840,
+   "brand_en_pct": 97.0,
+   "material_en_pct": 58.0,
+   "material_any_lang_pct": 69.6,
+   "material_stone_brand_leak_dropped": 215,
+   "material_bucket_counts": {
+    "None": 1192,
+    "wood": 517,
+    "fabric": 388,
+    "leather": 324,
+    "metal": 189,
+    "velvet": 94,
+    "other": 67,
+    "plastic": 42,
+    "rattan_wicker": 23,
+    "stone_ceramic": 4
+   },
+   "color_en_pct": 88.5,
+   "color_standardized_pct": 61.7,
+   "color_standardized_distinct": 18,
+   "top_color_standardized": [
+    [
+     "blue",
+     282
+    ],
+    [
+     "brown",
+     276
+    ],
+    [
+     "black",
+     255
+    ],
+    [
+     "beige",
+     229
+    ],
+    [
+     "grey",
+     177
+    ],
+    [
+     "gray",
+     175
+    ],
+    [
+     "ivory",
+     77
+    ],
+    [
+     "white",
+     70
+    ]
+   ],
+   "style_en_pct": 43.3,
+   "style_en_distinct": 139,
+   "style_vocab_pct": 26.9,
+   "style_vocab_counts": {
+    "contemporary_modern": 252,
+    "transitional": 227,
+    "mid_century": 123,
+    "industrial": 54,
+    "farmhouse_rustic": 50,
+    "traditional_classic": 36,
+    "glam": 19,
+    "scandinavian_minimal": 2,
+    "coastal": 1
+   },
+   "interpretable_attr_count_hist": {
+    "0": 525,
+    "1": 983,
+    "2": 893,
+    "3": 439
+   },
+   "top_style_en": [
+    [
+     "transitional",
+     227
+    ],
+    [
+     "modern",
+     164
+    ],
+    [
+     "mid-century modern",
+     123
+    ],
+    [
+     "contemporary",
+     59
+    ],
+    [
+     "industrial",
+     54
+    ],
+    [
+     "rustic",
+     47
+    ],
+    [
+     "bar stool",
+     35
+    ],
+    [
+     "counter stool",
+     32
+    ]
+   ],
+   "distinct_brands": 35,
+   "top_brands": [
+    [
+     "Stone & Beam",
+     909
+    ],
+    [
+     "Rivet",
+     744
+    ],
+    [
+     "Ravenna Home",
+     280
+    ],
+    [
+     "AmazonBasics",
+     272
+    ],
+    [
+     "Strathwood by Amazon.com",
+     224
+    ],
+    [
+     "Amazon Brand - Solimo",
+     87
+    ],
+    [
+     "<none>",
+     85
+    ],
+    [
+     "Pinzon by Amazon",
+     49
+    ]
+   ],
+   "top10_brand_share_pct": 95.7,
+   "has_3d_pct": 73.1,
+   "has_spin_pct": 71.4,
+   "median_other_images": 5
+  },
+  "tables": {
+   "n": 1000,
+   "brand_en_pct": 91.7,
+   "material_en_pct": 67.9,
+   "material_any_lang_pct": 78.3,
+   "material_stone_brand_leak_dropped": 35,
+   "material_bucket_counts": {
+    "wood": 495,
+    "None": 321,
+    "metal": 113,
+    "other": 20,
+    "stone_ceramic": 14,
+    "glass": 14,
+    "plastic": 13,
+    "rattan_wicker": 6,
+    "fabric": 4
+   },
+   "color_en_pct": 79.3,
+   "color_standardized_pct": 47.9,
+   "color_standardized_distinct": 21,
+   "top_color_standardized": [
+    [
+     "brown",
+     241
+    ],
+    [
+     "black",
+     65
+    ],
+    [
+     "white",
+     40
+    ],
+    [
+     "beige",
+     31
+    ],
+    [
+     "gray",
+     30
+    ],
+    [
+     "grey",
+     19
+    ],
+    [
+     "blue",
+     15
+    ],
+    [
+     "gold",
+     10
+    ]
+   ],
+   "style_en_pct": 61.1,
+   "style_en_distinct": 136,
+   "style_vocab_pct": 26.5,
+   "style_vocab_counts": {
+    "contemporary_modern": 195,
+    "traditional_classic": 19,
+    "transitional": 17,
+    "industrial": 10,
+    "mid_century": 9,
+    "farmhouse_rustic": 8,
+    "bohemian": 4,
+    "scandinavian_minimal": 2,
+    "glam": 1
+   },
+   "interpretable_attr_count_hist": {
+    "0": 199,
+    "1": 344,
+    "2": 313,
+    "3": 144
+   },
+   "top_style_en": [
+    [
+     "modern",
+     134
+    ],
+    [
+     "coffee table",
+     56
+    ],
+    [
+     "contemporary",
+     48
+    ],
+    [
+     "side table",
+     26
+    ],
+    [
+     "console table",
+     24
+    ],
+    [
+     "desk",
+     19
+    ],
+    [
+     "nightstand",
+     18
+    ],
+    [
+     "0",
+     17
+    ]
+   ],
+   "distinct_brands": 34,
+   "top_brands": [
+    [
+     "Rivet",
+     177
+    ],
+    [
+     "Stone & Beam",
+     145
+    ],
+    [
+     "Ravenna Home",
+     144
+    ],
+    [
+     "Movian",
+     111
+    ],
+    [
+     "<none>",
+     83
+    ],
+    [
+     "AmazonBasics",
+     76
+    ],
+    [
+     "Amazon Brand - Solimo",
+     62
+    ],
+    [
+     "Strathwood by Amazon.com",
+     57
+    ]
+   ],
+   "top10_brand_share_pct": 91.4,
+   "has_3d_pct": 66.5,
+   "has_spin_pct": 67.7,
+   "median_other_images": 5
+  },
+  "beds": {
+   "n": 354,
+   "brand_en_pct": 97.2,
+   "material_en_pct": 64.1,
+   "material_any_lang_pct": 75.7,
+   "material_stone_brand_leak_dropped": 33,
+   "material_bucket_counts": {
+    "None": 127,
+    "wood": 115,
+    "fabric": 46,
+    "metal": 43,
+    "other": 14,
+    "leather": 5,
+    "velvet": 3,
+    "plastic": 1
+   },
+   "color_en_pct": 85.6,
+   "color_standardized_pct": 53.7,
+   "color_standardized_distinct": 16,
+   "top_color_standardized": [
+    [
+     "black",
+     55
+    ],
+    [
+     "brown",
+     49
+    ],
+    [
+     "gray",
+     22
+    ],
+    [
+     "beige",
+     17
+    ],
+    [
+     "blue",
+     13
+    ],
+    [
+     "grey",
+     7
+    ],
+    [
+     "ivory",
+     7
+    ],
+    [
+     "white",
+     6
+    ]
+   ],
+   "style_en_pct": 67.8,
+   "style_en_distinct": 65,
+   "style_vocab_pct": 24.6,
+   "style_vocab_counts": {
+    "contemporary_modern": 45,
+    "transitional": 21,
+    "traditional_classic": 17,
+    "mid_century": 2,
+    "farmhouse_rustic": 2
+   },
+   "interpretable_attr_count_hist": {
+    "0": 84,
+    "1": 94,
+    "2": 132,
+    "3": 44
+   },
+   "top_style_en": [
+    [
+     "modern",
+     29
+    ],
+    [
+     "headboards",
+     23
+    ],
+    [
+     "transitional",
+     21
+    ],
+    [
+     "contemporary",
+     16
+    ],
+    [
+     "classic",
+     12
+    ],
+    [
+     "beds",
+     10
+    ],
+    [
+     "headboard",
+     7
+    ],
+    [
+     "1-pack",
+     7
+    ]
+   ],
+   "distinct_brands": 17,
+   "top_brands": [
+    [
+     "Stone & Beam",
+     102
+    ],
+    [
+     "AmazonBasics",
+     83
+    ],
+    [
+     "Rivet",
+     41
+    ],
+    [
+     "Amazon Brand - Solimo",
+     37
+    ],
+    [
+     "Ravenna Home",
+     35
+    ],
+    [
+     "Pinzon by Amazon",
+     14
+    ],
+    [
+     "Movian",
+     11
+    ],
+    [
+     "<none>",
+     10
+    ]
+   ],
+   "top10_brand_share_pct": 96.3,
+   "has_3d_pct": 57.3,
+   "has_spin_pct": 61.6,
+   "median_other_images": 5
+  },
+  "storage": {
+   "n": 686,
+   "brand_en_pct": 91.1,
+   "material_en_pct": 56.9,
+   "material_any_lang_pct": 66.0,
+   "material_stone_brand_leak_dropped": 15,
+   "material_bucket_counts": {
+    "None": 296,
+    "wood": 254,
+    "plastic": 49,
+    "metal": 39,
+    "other": 23,
+    "fabric": 17,
+    "glass": 7,
+    "rattan_wicker": 1
+   },
+   "color_en_pct": 76.5,
+   "color_standardized_pct": 42.4,
+   "color_standardized_distinct": 19,
+   "top_color_standardized": [
+    [
+     "brown",
+     94
+    ],
+    [
+     "black",
+     73
+    ],
+    [
+     "beige",
+     26
+    ],
+    [
+     "white",
+     24
+    ],
+    [
+     "grey",
+     23
+    ],
+    [
+     "silver",
+     10
+    ],
+    [
+     "blue",
+     6
+    ],
+    [
+     "gray",
+     6
+    ]
+   ],
+   "style_en_pct": 52.5,
+   "style_en_distinct": 138,
+   "style_vocab_pct": 16.8,
+   "style_vocab_counts": {
+    "contemporary_modern": 87,
+    "traditional_classic": 12,
+    "farmhouse_rustic": 9,
+    "mid_century": 4,
+    "scandinavian_minimal": 1,
+    "glam": 1,
+    "industrial": 1
+   },
+   "interpretable_attr_count_hist": {
+    "0": 216,
+    "1": 241,
+    "2": 155,
+    "3": 74
+   },
+   "top_style_en": [
+    [
+     "modern",
+     48
+    ],
+    [
+     "contemporary",
+     39
+    ],
+    [
+     "shoe cabinet",
+     12
+    ],
+    [
+     "chest of drawers",
+     12
+    ],
+    [
+     "wardrobe",
+     9
+    ],
+    [
+     "tv stand",
+     8
+    ],
+    [
+     "dresser",
+     7
+    ],
+    [
+     "single",
+     7
+    ]
+   ],
+   "distinct_brands": 27,
+   "top_brands": [
+    [
+     "AmazonBasics",
+     176
+    ],
+    [
+     "Amazon Brand - Solimo",
+     116
+    ],
+    [
+     "Movian",
+     110
+    ],
+    [
+     "Rivet",
+     74
+    ],
+    [
+     "Stone & Beam",
+     68
+    ],
+    [
+     "<none>",
+     61
+    ],
+    [
+     "Ravenna Home",
+     17
+    ],
+    [
+     "Pinzon by Amazon",
+     11
+    ]
+   ],
+   "top10_brand_share_pct": 94.9,
+   "has_3d_pct": 43.1,
+   "has_spin_pct": 45.9,
+   "median_other_images": 5
+  },
+  "lighting": {
+   "n": 1087,
+   "brand_en_pct": 99.5,
+   "material_en_pct": 57.5,
+   "material_any_lang_pct": 58.6,
+   "material_stone_brand_leak_dropped": 7,
+   "material_bucket_counts": {
+    "None": 462,
+    "metal": 307,
+    "glass": 137,
+    "stone_ceramic": 76,
+    "plastic": 39,
+    "wood": 26,
+    "fabric": 24,
+    "other": 14,
+    "rattan_wicker": 2
+   },
+   "color_en_pct": 90.9,
+   "color_standardized_pct": 20.1,
+   "color_standardized_distinct": 18,
+   "top_color_standardized": [
+    [
+     "black",
+     64
+    ],
+    [
+     "white",
+     38
+    ],
+    [
+     "gold",
+     32
+    ],
+    [
+     "brown",
+     23
+    ],
+    [
+     "grey",
+     19
+    ],
+    [
+     "blue",
+     10
+    ],
+    [
+     "silver",
+     8
+    ],
+    [
+     "green",
+     5
+    ]
+   ],
+   "style_en_pct": 57.2,
+   "style_en_distinct": 143,
+   "style_vocab_pct": 19.6,
+   "style_vocab_counts": {
+    "contemporary_modern": 90,
+    "traditional_classic": 69,
+    "mid_century": 31,
+    "farmhouse_rustic": 11,
+    "coastal": 6,
+    "transitional": 2,
+    "industrial": 2,
+    "glam": 2
+   },
+   "interpretable_attr_count_hist": {
+    "0": 380,
+    "1": 398,
+    "2": 283,
+    "3": 26
+   },
+   "top_style_en": [
+    [
+     "modern",
+     79
+    ],
+    [
+     "floor lamp",
+     51
+    ],
+    [
+     "table lamp",
+     42
+    ],
+    [
+     "0",
+     37
+    ],
+    [
+     "classic",
+     36
+    ],
+    [
+     "mid-century modern",
+     28
+    ],
+    [
+     "pendant",
+     27
+    ],
+    [
+     "wall sconce",
+     16
+    ]
+   ],
+   "distinct_brands": 17,
+   "top_brands": [
+    [
+     "Stone & Beam",
+     338
+    ],
+    [
+     "Rivet",
+     291
+    ],
+    [
+     "Ravenna Home",
+     238
+    ],
+    [
+     "AmazonBasics",
+     117
+    ],
+    [
+     "AmazonCommercial",
+     37
+    ],
+    [
+     "Strathwood by Amazon.com",
+     15
+    ],
+    [
+     "LIDCO",
+     12
+    ],
+    [
+     "Amazon Brand - Solimo",
+     12
+    ]
+   ],
+   "top10_brand_share_pct": 98.4,
+   "has_3d_pct": 45.4,
+   "has_spin_pct": 71.5,
+   "median_other_images": 5
+  },
+  "rugs": {
+   "n": 825,
+   "brand_en_pct": 98.9,
+   "material_en_pct": 66.2,
+   "material_any_lang_pct": 81.7,
+   "material_stone_brand_leak_dropped": 120,
+   "material_bucket_counts": {
+    "fabric": 374,
+    "None": 279,
+    "plastic": 96,
+    "rattan_wicker": 40,
+    "other": 23,
+    "metal": 7,
+    "stone_ceramic": 4,
+    "leather": 2
+   },
+   "color_en_pct": 73.3,
+   "color_standardized_pct": 59.8,
+   "color_standardized_distinct": 16,
+   "top_color_standardized": [
+    [
+     "blue",
+     100
+    ],
+    [
+     "beige",
+     88
+    ],
+    [
+     "grey",
+     82
+    ],
+    [
+     "ivory",
+     52
+    ],
+    [
+     "multi",
+     49
+    ],
+    [
+     "red",
+     30
+    ],
+    [
+     "brown",
+     26
+    ],
+    [
+     "green",
+     19
+    ]
+   ],
+   "style_en_pct": 71.2,
+   "style_en_distinct": 41,
+   "style_vocab_pct": 56.5,
+   "style_vocab_counts": {
+    "contemporary_modern": 258,
+    "transitional": 97,
+    "bohemian": 40,
+    "traditional_classic": 40,
+    "farmhouse_rustic": 30,
+    "scandinavian_minimal": 1
+   },
+   "interpretable_attr_count_hist": {
+    "0": 92,
+    "1": 221,
+    "2": 324,
+    "3": 188
+   },
+   "top_style_en": [
+    [
+     "modern",
+     136
+    ],
+    [
+     "contemporary",
+     122
+    ],
+    [
+     "transitional",
+     97
+    ],
+    [
+     "traditional",
+     39
+    ],
+    [
+     "bohemian",
+     30
+    ],
+    [
+     "farmhouse",
+     26
+    ],
+    [
+     "area rug",
+     22
+    ],
+    [
+     "0",
+     18
+    ]
+   ],
+   "distinct_brands": 14,
+   "top_brands": [
+    [
+     "Stone & Beam",
+     318
+    ],
+    [
+     "Rivet",
+     309
+    ],
+    [
+     "Ravenna Home",
+     76
+    ],
+    [
+     "Amazon Basics",
+     46
+    ],
+    [
+     "Pinzon by Amazon",
+     20
+    ],
+    [
+     "Pinzon by Amazon.com",
+     17
+    ],
+    [
+     "Movian",
+     13
+    ],
+    [
+     "<none>",
+     9
+    ]
+   ],
+   "top10_brand_share_pct": 99.4,
+   "has_3d_pct": 86.5,
+   "has_spin_pct": 85.0,
+   "median_other_images": 4
+  },
+  "decor": {
+   "n": 1754,
+   "brand_en_pct": 95.4,
+   "material_en_pct": 55.1,
+   "material_any_lang_pct": 60.1,
+   "material_stone_brand_leak_dropped": 34,
+   "material_bucket_counts": {
+    "None": 788,
+    "other": 267,
+    "plastic": 182,
+    "wood": 158,
+    "stone_ceramic": 151,
+    "fabric": 91,
+    "metal": 70,
+    "glass": 38,
+    "leather": 6,
+    "velvet": 3
+   },
+   "color_en_pct": 75.8,
+   "color_standardized_pct": 63.5,
+   "color_standardized_distinct": 23,
+   "top_color_standardized": [
+    [
+     "black",
+     355
+    ],
+    [
+     "multi",
+     301
+    ],
+    [
+     "blue",
+     90
+    ],
+    [
+     "brown",
+     57
+    ],
+    [
+     "grey",
+     43
+    ],
+    [
+     "beige",
+     41
+    ],
+    [
+     "gold",
+     38
+    ],
+    [
+     "white",
+     36
+    ]
+   ],
+   "style_en_pct": 40.7,
+   "style_en_distinct": 176,
+   "style_vocab_pct": 15.3,
+   "style_vocab_counts": {
+    "contemporary_modern": 180,
+    "traditional_classic": 61,
+    "farmhouse_rustic": 14,
+    "transitional": 9,
+    "bohemian": 3,
+    "glam": 2
+   },
+   "interpretable_attr_count_hist": {
+    "0": 580,
+    "1": 617,
+    "2": 508,
+    "3": 49
+   },
+   "top_style_en": [
+    [
+     "contemporary",
+     155
+    ],
+    [
+     "abstract",
+     52
+    ],
+    [
+     "antique",
+     25
+    ],
+    [
+     "modern",
+     25
+    ],
+    [
+     "2-pack",
+     18
+    ],
+    [
+     "gold",
+     13
+    ],
+    [
+     "vintage",
+     13
+    ],
+    [
+     "black",
+     12
+    ]
+   ],
+   "distinct_brands": 25,
+   "top_brands": [
+    [
+     "Rivet",
+     611
+    ],
+    [
+     "Stone & Beam",
+     470
+    ],
+    [
+     "Amazon Brand - Solimo",
+     225
+    ],
+    [
+     "AmazonBasics",
+     168
+    ],
+    [
+     "<none>",
+     81
+    ],
+    [
+     "Amazon Basics",
+     44
+    ],
+    [
+     "UMI",
+     32
+    ],
+    [
+     "Ravenna Home",
+     31
+    ]
+   ],
+   "top10_brand_share_pct": 97.4,
+   "has_3d_pct": 57.1,
+   "has_spin_pct": 58.4,
+   "median_other_images": 4
+  }
+ },
+ "material_buckets": [
+  [
+   "rattan_wicker",
+   "rattan|wicker|cane|seagrass|jute|bamboo"
+  ],
+  [
+   "leather",
+   "leather"
+  ],
+  [
+   "velvet",
+   "velvet"
+  ],
+  [
+   "wood",
+   "wood|oak|walnut|pine|acacia|mango|teak|birch|beech|mdf|particle ?board|plywood|engineered|rubberwood|ash|elm|veneer"
+  ],
+  [
+   "metal",
+   "metal|steel|iron|alumin|brass|copper|chrome"
+  ],
+  [
+   "glass",
+   "glass"
+  ],
+  [
+   "stone_ceramic",
+   "marble|stone|ceramic|concrete|porcelain|terracotta|granite|resin"
+  ],
+  [
+   "plastic",
+   "plastic|polypropylene|acrylic|pvc|abs|polycarbonate"
+  ],
+  [
+   "fabric",
+   "fabric|polyester|cotton|linen|wool|textile|microfiber|chenille|boucle|nylon|viscose|upholster|polyethylene|olefin|sisal"
+  ]
+ ],
+ "style_vocab": [
+  [
+   "mid_century",
+   "mid[- ]?century"
+  ],
+  [
+   "industrial",
+   "industrial"
+  ],
+  [
+   "farmhouse_rustic",
+   "farmhouse|rustic|cottage|country"
+  ],
+  [
+   "traditional_classic",
+   "traditional|classic|antique|victorian|vintage|french"
+  ],
+  [
+   "bohemian",
+   "bohemian|boho|global|moroccan"
+  ],
+  [
+   "glam",
+   "glam|art deco|deco|luxe"
+  ],
+  [
+   "coastal",
+   "coastal|nautical|beach"
+  ],
+  [
+   "scandinavian_minimal",
+   "scandinavian|nordic|minimal"
+  ],
+  [
+   "transitional",
+   "transitional"
+  ],
+  [
+   "contemporary_modern",
+   "contemporary|modern"
+  ]
+ ],
+ "keyword_rules": [
+  [
+   "exclude_swatch",
+   "exclude",
+   "\\bswatch(es)?\\b"
+  ],
+  [
+   "exclude_textile",
+   "exclude",
+   "\\b(sheet sets?|fitted sheets?|flat sheets?|sheets|duvets?|comforters?|quilts?|bedspreads?|pillow ?cases?|shams?|towels?|wash ?cloths?|bath mats?|shower curtains?|blankets?|mattress(es)?|mattress toppers?|mattress protectors?|curtains?|drapes?|valances?|tablecloths?|placemats?|napkins?|slipcovers?|sofa covers?|chair covers?|aprons?|oven gloves?)\\b"
+  ],
+  [
+   "exclude_kitchen",
+   "exclude",
+   "\\b(mugs?|cups?|plates?|dinnerware|cookware|pans?|knife|knives|cutlery|flatware|glassware|tumblers?|kettles?|containers?|lunch|soap dish)\\b"
+  ],
+  [
+   "exclude_utility",
+   "exclude",
+   "\\b(hangers?|hooks?|bins?|trash|waste|hampers?|organi[sz]ers?|caddy|caddies|liners?|bulbs?|batter(y|ies)|adapters?|cables?|chargers?|mounts?|brackets?|hardware|screws?|wall plates?|switch plates?|door ?mats?|latch(es)?|storage box(es)?|pouch(es)?|airer|dryer|hose|nozzle|stakes?|umbrellas?|heaters?|tools?|photo albums?|scrapbooks?|wall stickers?|decals?)\\b"
+  ],
+  [
+   "sofa",
+   "seating",
+   "\\b(sofas?|couch(es)?|loveseats?|love seats?|sectionals?|futons?|settees?|chaises?)\\b"
+  ],
+  [
+   "ottoman_stool",
+   "seating",
+   "\\b(ottomans?|poufs?|pouffes?|footstools?|stools?)\\b"
+  ],
+  [
+   "bench",
+   "seating",
+   "\\bbench(es)?\\b"
+  ],
+  [
+   "chair",
+   "seating",
+   "\\b(chairs?|armchairs?|recliners?|rockers?|seats?|lounge sets?|dining sets?)\\b"
+  ],
+  [
+   "headboard_bed",
+   "beds",
+   "\\b(headboards?|bed ?frames?|platform beds?|bunk beds?|daybeds?|beds?)\\b"
+  ],
+  [
+   "desk",
+   "tables",
+   "\\bdesks?\\b"
+  ],
+  [
+   "table",
+   "tables",
+   "\\b(tables?|nightstands?|night stands?|bedside|carts?|trolley)\\b"
+  ],
+  [
+   "dresser_cabinet",
+   "storage",
+   "\\b(dressers?|chest of drawers|cabinets?|sideboards?|buffets?|credenzas?|armoires?|wardrobes?|cupboards?|tv stands?|media consoles?|consoles?)\\b"
+  ],
+  [
+   "shelf",
+   "storage",
+   "\\b(shelf|shelves|shelving|bookcases?|bookshelf|bookshelves|etageres?|racks?)\\b"
+  ],
+  [
+   "lighting",
+   "lighting",
+   "\\b(lamps?|lights?|lighting|chandeliers?|pendants?|sconces?|lanterns?|fixtures?)\\b"
+  ],
+  [
+   "rug",
+   "rugs",
+   "\\b(rugs?|carpets?|runners?)\\b"
+  ],
+  [
+   "mirror",
+   "decor",
+   "\\bmirrors?\\b"
+  ],
+  [
+   "vase_planter",
+   "decor",
+   "\\b(vases?|planters?|plant pots?|flower pots?|pots?)\\b"
+  ],
+  [
+   "wall_art",
+   "decor",
+   "\\b(wall art|canvas|prints?|posters?|paintings?|wall decor|wall sculptures?|tapestr(y|ies)|murals?|blueprints?)\\b"
+  ],
+  [
+   "clock",
+   "decor",
+   "\\bclocks?\\b"
+  ],
+  [
+   "candle_holder",
+   "decor",
+   "\\b(candle holders?|candleholders?|candlesticks?)\\b"
+  ],
+  [
+   "frame",
+   "decor",
+   "\\b(picture frames?|photo frames?|frames?)\\b"
+  ],
+  [
+   "decor_object",
+   "decor",
+   "\\b(sculptures?|figurines?|statues?|decorative|bookends?|trays?|baskets?|bowls?)\\b"
+  ],
+  [
+   "cushion",
+   "decor",
+   "\\b(throw[- ]pillows?|cushions?|pillows?)\\b"
+  ]
+ ]
+}

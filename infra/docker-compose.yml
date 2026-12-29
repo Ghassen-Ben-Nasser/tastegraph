@@ -1,0 +1,102 @@
+# Tastegraph local stack: Postgres 16 + pgvector, MinIO (S3-compatible), API, web.
+# Usage (from repo root): make up   |   docker compose -f infra/docker-compose.yml up -d
+# Credentials below are local-development defaults only; override via a git-ignored .env.
+name: tastegraph
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tastegraph}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tastegraph}
+      POSTGRES_DB: ${POSTGRES_DB:-tastegraph}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tastegraph}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tastegraph-dev-secret}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/api/Dockerfile
+    environment:
+      # Names match services/api (db/engine.py, alembic/env.py, __main__.py).
+      TASTEGRAPH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tastegraph}:${POSTGRES_PASSWORD:-tastegraph}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      TASTEGRAPH_S3_ENDPOINT_URL: http://minio:9000
+      TASTEGRAPH_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-tastegraph}
+      TASTEGRAPH_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-tastegraph-dev-secret}
+      TASTEGRAPH_S3_BUCKET: ${S3_BUCKET:-tastegraph-images}
+      TASTEGRAPH_API_HOST: 0.0.0.0
+      TASTEGRAPH_API_PORT: "8000"
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/v1/health', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web/Dockerfile
+      args:
+        # NEXT_PUBLIC_* values are inlined by `next build`, so they must be build args, not
+        # runtime env. The browser calls the API on the host port, hence localhost.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  miniodata:

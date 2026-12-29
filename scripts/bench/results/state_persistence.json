@@ -1,0 +1,25 @@
+{
+  "script": "scripts/bench/state_persistence_bench.py",
+  "database_host": "localhost:55434/tastegraph",
+  "python": "3.12.5",
+  "numpy": "2.6.0",
+  "machine": "arm64",
+  "results": [
+    {
+      "d": 64,
+      "json_text_bytes": 44822,
+      "pg_column_size": 44904,
+      "writes": 200,
+      "write_txn_ms_p50": 2.64,
+      "write_txn_ms_p95": 9.32
+    },
+    {
+      "d": 128,
+      "json_text_bytes": 176581,
+      "pg_column_size": 176660,
+      "writes": 200,
+      "write_txn_ms_p50": 6.16,
+      "write_txn_ms_p95": 11.49
+    }
+  ]
+}

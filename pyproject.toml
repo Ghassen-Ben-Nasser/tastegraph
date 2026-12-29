@@ -1,0 +1,135 @@
+# Tastegraph uv workspace root (virtual: not itself a distributable package).
+[project]
+name = "tastegraph-workspace"
+version = "0.1.0"
+description = "Tastegraph monorepo workspace root (Python 3.12, uv)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tastegraph-ml",
+    "tastegraph-eval",
+    "tastegraph-api",
+    "tastegraph-pipeline",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.115",
+    "httpx>=0.27",
+    "pre-commit>=4.0",
+    "scipy-stubs>=1.14",
+    "pyyaml>=6.0",
+    "types-pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[tool.uv.workspace]
+members = [
+    "packages/ml",
+    "packages/eval",
+    "services/api",
+    "services/pipeline",
+]
+
+[tool.uv.sources]
+tastegraph-ml = { workspace = true }
+tastegraph-eval = { workspace = true }
+tastegraph-api = { workspace = true }
+tastegraph-pipeline = { workspace = true }
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = [
+    "packages/ml/src",
+    "packages/eval/src",
+    "services/api/src",
+    "services/pipeline/src",
+]
+extend-exclude = ["data", "node_modules", ".next", "apps", "packages/api-client"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "B",       # bugbear
+    "UP",      # pyupgrade
+    "SIM",     # simplify
+    "N",       # pep8-naming
+    "RUF",     # ruff-specific
+    "PL",      # pylint subset
+    "NPY",     # numpy
+    "PT",      # pytest style
+    "S",       # bandit (security)
+]
+ignore = [
+    "PLR0913",  # many args are normal for math functions
+    "PLR2004",  # magic values in comparisons
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["PLR2004", "S101"]
+# One-off survey / benchmark scripts: long linear main() functions and seeded test-data RNGs.
+"scripts/**" = ["PLR0912", "PLR0915", "S311"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["tastegraph_ml", "tastegraph_eval", "tastegraph_api", "tastegraph_pipeline"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+pretty = true
+mypy_path = [
+    "packages/ml/src",
+    "packages/eval/src",
+    "services/api/src",
+    "services/pipeline/src",
+]
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# The pipeline is not under the --strict gate (brief section 2.7); keep it checked but lenient.
+module = ["tastegraph_pipeline", "tastegraph_pipeline.*"]
+strict = false
+disallow_untyped_defs = false
+
+# ---------------------------------------------------------------- coverage (root run)
+# Gate: >= 85% line+branch coverage over the library packages (brief section 2.7). Enforced by
+# `make test-py` and CI via `pytest --cov=tastegraph_ml --cov=tastegraph_eval`.
+[tool.coverage.run]
+source = ["tastegraph_ml", "tastegraph_eval"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.$",
+    "raise NotImplementedError",
+]
+
+# ---------------------------------------------------------------- pytest (root run)
+[tool.pytest.ini_options]
+testpaths = [
+    "packages/ml/tests",
+    "packages/eval/tests",
+    "services/api/tests",
+    "services/pipeline/tests",
+]
+addopts = "-ra --strict-markers --import-mode=importlib"

@@ -1,0 +1,29 @@
+[project]
+name = "tastegraph-pipeline"
+version = "0.1.0"
+description = "Tastegraph offline pipeline: ingest, clean, embed, project, load (Typer CLI)."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Heavy ML deps (torch, transformers, open_clip, umap-learn) are added in Phase 1 when the
+# embedding step is implemented.
+dependencies = [
+    "tastegraph-ml",
+    "typer>=0.12",
+]
+
+[project.scripts]
+tastegraph-pipeline = "tastegraph_pipeline.cli:app"
+
+[tool.uv.sources]
+tastegraph-ml = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tastegraph_pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"

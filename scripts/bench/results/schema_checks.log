@@ -1,0 +1,20 @@
+ok   insert 300 items x 2 embedding spaces (dims 8 and 5)
+ok   partial HNSW indexes: python name == SQL name: ix_embeddings_hnsw_d025b7a2588b, ix_embeddings_hnsw_fd00c17faebd
+ok   ensure_hnsw_index is idempotent
+ok   knn_statement(8) uses its partial HNSW index (enable_seqscan=off): Limit  (cost=4.01..8.02 rows=1 width=40) | ->  Index Scan using ix_embeddings_hnsw_d025b7a2588b on embeddings  (cost=4.01..8.02 rows=1 width=40)
+ok   dim mismatch rejected: rejected (CheckViolationError)
+ok   duplicate (item, model, version) rejected: rejected (UniqueViolationError)
+ok   session + state + 2 events inserted via ORM
+ok   UPDATE on events rejected: rejected (RestrictViolationError)
+ok   reused idempotency key rejected: rejected (UniqueViolationError)
+ok   mode/kind mismatch rejected: rejected (CheckViolationError)
+ok   unknown kind rejected: rejected (CheckViolationError)
+ok   undo with a mode rejected: rejected (CheckViolationError)
+ok   unmute_facet accepted (mode NULL)
+ok   undo accepted (mode NULL)
+ok   served accepted (mode = served mode)
+ok   served without a mode rejected: rejected (CheckViolationError)
+ok   interaction kind with a NULL mode rejected: rejected (CheckViolationError)
+ok   optimistic concurrency: stale write rejected: StaleDataError
+ok   strategy_states.version == 2 after one successful write: version=2
+ok   session delete cascades to events: remaining events=0

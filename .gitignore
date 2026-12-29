@@ -1,0 +1,58 @@
+# --- data (raw downloads and derived artifacts are never committed)
+data/raw/
+data/derived/
+*.tar
+*.tar.gz
+*.zip
+
+# --- model caches
+.cache/
+.hf_cache/
+hf_cache/
+huggingface/
+models/cache/
+*.safetensors
+*.pt
+*.onnx
+
+# --- python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# --- node / web
+node_modules/
+.next/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+playwright-report/
+test-results/
+.pnpm-store/
+
+# --- env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+.claude/settings.local.json
+
+# --- os / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

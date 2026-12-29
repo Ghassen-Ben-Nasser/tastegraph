@@ -1,0 +1,36 @@
+[project]
+name = "tastegraph-eval"
+version = "0.1.0"
+description = "Tastegraph evaluation harness: simulated designers, metrics, report generation."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tastegraph-ml",
+    "numpy>=2.0",
+    "scipy>=1.13",
+]
+
+[project.scripts]
+tastegraph-eval = "tastegraph_eval.__main__:main"
+
+[tool.uv.sources]
+tastegraph-ml = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tastegraph_eval"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"
+
+[tool.coverage.run]
+source = ["tastegraph_eval"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true

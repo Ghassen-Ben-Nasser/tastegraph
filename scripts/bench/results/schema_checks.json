@@ -1,0 +1,105 @@
+{
+  "script": "scripts/bench/schema_checks.py",
+  "checks": [
+    {
+      "check": "insert 300 items x 2 embedding spaces (dims 8 and 5)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "partial HNSW indexes: python name == SQL name",
+      "ok": true,
+      "detail": "ix_embeddings_hnsw_d025b7a2588b, ix_embeddings_hnsw_fd00c17faebd"
+    },
+    {
+      "check": "ensure_hnsw_index is idempotent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "knn_statement(8) uses its partial HNSW index (enable_seqscan=off)",
+      "ok": true,
+      "detail": "Limit  (cost=4.01..8.02 rows=1 width=40) | ->  Index Scan using ix_embeddings_hnsw_d025b7a2588b on embeddings  (cost=4.01..8.02 rows=1 width=40)"
+    },
+    {
+      "check": "dim mismatch rejected",
+      "ok": true,
+      "detail": "rejected (CheckViolationError)"
+    },
+    {
+      "check": "duplicate (item, model, version) rejected",
+      "ok": true,
+      "detail": "rejected (UniqueViolationError)"
+    },
+    {
+      "check": "session + state + 2 events inserted via ORM",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "UPDATE on events rejected",
+      "ok": true,
+      "detail": "rejected (RestrictViolationError)"
+    },
+    {
+      "check": "reused idempotency key rejected",
+      "ok": true,
+      "detail": "rejected (UniqueViolationError)"
+    },
+    {
+      "check": "mode/kind mismatch rejected",
+      "ok": true,
+      "detail": "rejected (CheckViolationError)"
+    },
+    {
+      "check": "unknown kind rejected",
+      "ok": true,
+      "detail": "rejected (CheckViolationError)"
+    },
+    {
+      "check": "undo with a mode rejected",
+      "ok": true,
+      "detail": "rejected (CheckViolationError)"
+    },
+    {
+      "check": "unmute_facet accepted (mode NULL)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "undo accepted (mode NULL)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "served accepted (mode = served mode)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "served without a mode rejected",
+      "ok": true,
+      "detail": "rejected (CheckViolationError)"
+    },
+    {
+      "check": "interaction kind with a NULL mode rejected",
+      "ok": true,
+      "detail": "rejected (CheckViolationError)"
+    },
+    {
+      "check": "optimistic concurrency: stale write rejected",
+      "ok": true,
+      "detail": "StaleDataError"
+    },
+    {
+      "check": "strategy_states.version == 2 after one successful write",
+      "ok": true,
+      "detail": "version=2"
+    },
+    {
+      "check": "session delete cascades to events",
+      "ok": true,
+      "detail": "remaining events=0"
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+# ADR-0005: Session, strategy-state and event persistence
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Implements:** `services/api/alembic/versions/0001_initial.py`, `services/api/src/tastegraph_api/db/`, `docs/api/openapi.yaml`, `packages/ml/src/tastegraph_ml/replay.py`
+- **Amended:** 2026-12-29 (Phase 0 review, before the interface freeze): `served` event and bit-for-bit replay (decision 1), `undo` applied by `update` (decision 7), facet edits on unknown facets are no-ops (decision 4). No migration was released before the amendment, so `0001_initial` was edited in place.
+
+## Context
+
+The brief requires:
+
+- server-persisted session state, so a refresh never loses progress (§1.2);
+- strategy state that is "serializable (persist per session in Postgres as JSONB/bytea with a schema version)" (§2.3);
+- an append-only `events` table (session_id, ts, mode, payload, strategy, latency_ms) as the instrumentation layer (§2.5);
+- an idempotency key on interaction POSTs, so a mobile double-tap does not double-count (§2.5);
+- optimistic concurrency on strategy state via a version column (§2.5);
+- a live strategy switch in Lab mode (§1.1.7);
+- embeddings for at least two models with different versions in pgvector with an HNSW index, re-embeddable without downtime (§2.2).
+
+Frozen orchestrator decisions that constrain this ADR:
+
+- Strategy state is a JSON-compatible dict with `schema_version`. Numpy arrays are encoded as `{"dtype","shape","b64"}`.
+- The numpy `Generator` (PCG64) state lives inside `State`, so `select_next` and `recommend` return a new state.
+- `update` is pure.
+
+The questions this ADR answers:
+
+1. How is state stored and versioned?
+2. How are concurrent writes handled?
+3. How is idempotency implemented?
+4. How does a strategy switch keep its evidence?
+5. What does a state-mutating `GET` mean?
+6. How does one `embeddings` table hold vectors of different dimensions behind HNSW?
+
+## Options considered
+
+### A. State storage format
+
+| Option | Pros | Cons |
+|---|---|---|
+| **A1. JSONB document (arrays as base64 inside it)** | Matches the frozen `to_dict` format exactly. It can be read with `psql` and `jsonb_path_query` for debugging and Lab. One column, one codec. | Base64 adds 4/3 size overhead. JSONB is rewritten whole on each update. Random float bytes do not compress (see Measurements). |
+| A2. `bytea` (msgpack / npz) | Smallest on disk, no base64. | Opaque in SQL. A second codec next to the frozen JSON one. Harder to debug. |
+| A3. Normalised tables (posterior mean rows, facet rows) | Queryable. | Every strategy has a different shape. Couples the DB schema to ML internals and needs a migration per model change. |
+| A4. No stored state: rebuild from events every request | A single source of truth. | O(events) per request. Bayes Laplace refits per replayed event would break the 120 ms p95 budget as sessions grow. |
+
+### B. Concurrency control
+
+| Option | Pros | Cons |
+|---|---|---|
+| **B1. Optimistic: `version int`, `UPDATE … WHERE version = :expected`** | No locks held across Python compute. The conflict is visible to the client (409 + current version). Maps to SQLAlchemy `version_id_col`. | A conflict needs a retry. |
+| B2. Pessimistic `SELECT … FOR UPDATE` | Never conflicts. | Holds a row lock during strategy compute. A stuck request blocks the session. Hides races instead of surfacing them. |
+| B3. Last-write-wins | Trivial. | Silently loses an interaction on a double-submit or a second tab. Breaks the "never double-count / never lose" requirement. |
+
+### C. Idempotency
+
+| Option | Pros | Cons |
+|---|---|---|
+| **C1. `UNIQUE (session_id, idempotency_key)` on `events` + `request_hash`** | The event row *is* the idempotency record. It is atomic with the state update in one transaction. Nothing extra to expire. | Keys live as long as the event (fine: one per interaction). |
+| C2. Separate idempotency table / Redis with TTL | Generic; can cache full responses. | A second store (or a second table to keep consistent). Redis is not otherwise needed. |
+
+### D. Strategy switch (Lab)
+
+| Option | Pros | Cons |
+|---|---|---|
+| **D1. One state row per (session, strategy) + `last_event_id` watermark. On switch, catch up by replaying events with `seq > state.event_count` (`last_event_id` is informational), or replay all events into a fresh `init_state(catalog, session.seed)`.** | Switching never loses evidence. Switching back is cheap. Every strategy sees the same evidence, which makes the live comparison fair. | Replay cost is O(events) once per switch. That is acceptable for a session of ~20–60 interactions, and it is measured in Phase 2. |
+| D2. A single state row, converted between strategies | Simple. | States are not convertible between strategies. Evidence would be lost. |
+
+### E. Embeddings with different dimensions + HNSW
+
+pgvector builds HNSW only over a fixed-dimension column. SigLIP-family and DINOv2 models, plus the held-out evaluation model, may differ in dimension. Even when they match, the indexes must not mix spaces.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **E1. One `embeddings` table with a dimensionless `vector` column + one partial expression HNSW index per (model, model_version): `USING hnsw ((vec::vector(d)) vector_cosine_ops) WHERE model = … AND model_version = …`** | Matches the frozen single-table schema with `unique(item_id, model, model_version)`. Adding a model version is data (a backfill + one function call), not a migration. Each index covers only its own rows. Old and new versions coexist, so a re-embed has no downtime. | Queries must repeat the exact cast and predicate. `knn_statement()` encapsulates this, and the planner use was verified with `EXPLAIN`. A `CHECK (vector_dims(vec) = dim)` guards the data. |
+| E2. One table per model (`embeddings_siglip2`, `embeddings_dinov2`) with typed `vector(d)` | Simple typed indexes. | Contradicts the frozen schema. A new model needs a migration plus new ORM code. Cross-model queries need `UNION`s. |
+| E3. Pad every vector to the max dimension | One typed index. | Wrong cosine for padded spaces unless re-normalised. Mixes spaces in one graph. Wastes memory. |
+
+## Decision
+
+1. **A1 + A4 combined: JSONB snapshot plus event log as the source of truth; replay is bit-for-bit.** `strategy_states.state` is the frozen JSON dict (JSONB). `events` is the authoritative, append-only history, numbered `seq = 1, 2, 3, ...` per session without gaps. The snapshot is a cache of `fold(update, events)` and can always be rebuilt exactly, RNG position included, from `init_state(catalog, session.seed)` plus `tastegraph_ml.replay.replay` over the full log, given the same catalog / projection version. Three rules make that true (protocol contract in `packages/ml/src/tastegraph_ml/protocol.py`):
+   - **every** logged event goes through `Strategy.update` in `seq` order, including `undo` (decision 7) and `served`;
+   - `select_next` / `recommend` may only change the in-state RNG;
+   - whenever the API serves a selection or a page of recommendations, it appends a non-evidence **`served`** event (`call`, `mode`, `strategy`, `item_ids`, `k`, `diversity`) and persists `update(state, served)`, which sets the RNG to `RngState.for_served(seed, seq) = PCG64(SeedSequence([seed, SERVED_RNG_DOMAIN, seq]))`, a pure function of the session seed and the event position. The helpers `serve_selection` / `serve_recommendations` do this in one call. Because the re-key overwrites whatever the serving call drew, "select, then apply `served`" and "apply `served`" give the same state, which is what a replay computes. The row is appended on every serve, also when the pool is exhausted and `item_ids` is empty, so `Selection.served_seq` is never null and the persisted state never diverges from a replay.
+
+   `served` doubles as the impression log (what was shown, by which strategy, for analytics and the Lab timeline). The Hypothesis property test `test_replay_of_full_log_is_bit_for_bit` in `packages/ml/tests/test_replay.py` drives random sessions (selections in every mode, recommendations, evidence, edits, facet edits, undo) through the serve helpers and asserts that the replayed state's `to_dict()` equals the live state's, and that the next selection is identical. `schema_version` sits both in the column and inside the dict. Loading a state with an unknown `schema_version` triggers a rebuild from events rather than a hand-written upgrader. Hand-written upgraders are added only if replay becomes too slow.
+2. **B1 optimistic concurrency.** `strategy_states.version` starts at 1 and increments on every write (`version_id_col` in the ORM; Core writes use `WHERE version = :v`). Clients may send `expected_state_version`. A mismatch returns `409 urn:tastegraph:problem:version-conflict` with `current_state_version`. Without it, the server retries internal races up to 3 times before returning 409.
+3. **C1 idempotency in the event log.** `events` has `UNIQUE (session_id, idempotency_key)` and `request_hash = sha256(canonical JSON of the body)`. Per request, in one transaction:
+   1. look up the key;
+   2. if found with the same hash, return the original result (`200`, `Idempotency-Replayed: true`);
+   3. if found with a different hash, return `422 idempotency-key-reused`;
+   4. if not found, load the state, apply `update`, insert the event (a unique violation from a concurrent duplicate means `409 idempotency-in-flight`, and the client retries to get the replay), then update the state with `WHERE version = :v`, and commit.
+
+   The `Idempotency-Key` header is required on `POST …/events` and `PATCH …/profile`.
+4. **D1 per-strategy state rows** with PK `(session_id, strategy)` and a `last_event_id` watermark (the state itself also knows its `event_count`, which equals the `seq` of the last applied event). `sessions.strategy` names the active one. `PUT /v1/sessions/{id}/strategy` catches up an existing state with the log tail (`tastegraph_ml.replay.catch_up`): the tail query is always `WHERE session_id = :s AND seq > state.event_count ORDER BY seq`, never by the global `events.id`. `strategy_states.last_event_id` is informational only (it records the `events.id` of the last applied row for debugging and analytics joins) and must not be used to select the tail or replays the full log into a fresh `init_state(catalog, session.seed)` (`replay`), and reports `replayed_events`. The tail includes the `served` rows written while another strategy was active, so the result is deterministic. Facet ids are strategy-specific and not stable across strategies (`multifacet`'s `f2` does not exist in `random`, `popularity` or `rocchio_mmr`). The protocol therefore makes a facet edit (`mute_facet`, `unmute_facet`, `boost_facet`) that names an unknown facet a **no-op** inside `update` (it never raises), so any log replays into any strategy. For live `PATCH …/profile` edits, the API checks the facet id against the active strategy's `profile()` and answers 422 `unknown-facet` *before* appending, so a stored log never contains an edit that was invalid when it was made.
+5. **Pending selection makes `GET …/next` repeatable.** Serving a selection appends a `served` event and persists the re-keyed state (decision 1). The selection is also stored in `strategy_states.pending_selection` together with its `(mode, k)` and `served_seq`. A repeated `GET` with the same `(mode, k)` returns it unchanged, without calling the strategy and without another `served` row, so a refresh neither reshuffles cards nor inflates the impression log. Any accepted client event or edit clears it. Recommendations are memoised per `(n, diversity)` until the next client event or edit, with the same effect. `GET` is therefore *safe* from the client's point of view and idempotent in effect, although the server writes a log row and the RNG state the first time.
+6. **E1 partial HNSW indexes per embedding space**, created by the SQL function `tastegraph_ensure_embedding_hnsw(model, model_version, dim, m=16, ef_construction=64)` (migration 0001). Python mirrors are in `db/vector.py` (`ensure_hnsw_index`, `hnsw_index_name`, `knn_statement`). The pipeline calls the function after it backfills a model version. Whether online kNN actually goes through this index or through in-process numpy brute force is ADR-0003's measured decision. This schema supports both.
+7. **Edits and undo are events, applied with `update`.** Profile edits are stored in `events` with `mode IS NULL` and kinds `remove_item | mute_facet | unmute_facet | boost_facet | set_exploration | undo`. `undo {target_seq}` retracts an earlier evidence or edit event of the session (swipe deck "Undo last", the toast after "Remove", and un-remove). The state keeps its **observation list** (`InteractionLedger.history`: every evidence and edit event that is not undone, with its `seq`). `update(state, undo)` drops the target from that list and rebuilds every derived field from what remains; strategies with a posterior refit from the same list, which ADR-0004 does on every update anyway, so the result is exactly the state the session would have without the target. `served` and `undo` rows are not observations and cannot be undone (redo = send the original event again). The API validates an undo before appending it (the target is in the observation list; else 422 `invalid-undo`). Interactions are stored with `mode = kind ∈ {swipe, pair, grid, feed}`; `served` rows with `mode` = the served mode (`feed` for recommendations), a server-generated `idempotency_key` (`served:<request id>`) and `request_hash` over the request parameters. These rules are enforced by CHECK constraints (with explicit `mode IS NOT NULL` terms, because a CHECK that evaluates to NULL passes), and an `UPDATE` on `events` is rejected by a trigger (`trg_events_append_only`). `DELETE` stays allowed, for session deletion (FK cascade) and retention purges.
+8. **Sessions are anonymous.** `sessions.id` is a server-generated UUID. The `resume_token` (≥ 32 random bytes, returned once) is sent as `Authorization: Bearer`. Only its SHA-256 is stored (`resume_token_hash`, 32 bytes, CHECKed). `seed` is stored so that replays are deterministic.
+
+### Final schema (migration `0001_initial`)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `items` | `id text PK` (ABO item id), `title`, `category`, `product_type`, `brand`, `color`, `material`, `style`, `attributes jsonb`, `license`, `is_active` | Written by the pipeline. |
+| `item_images` | `id text PK`, `item_id FK`, `role main\|alternate`, `width`, `height`, `storage_key`, `variants jsonb`, `blur_data_url`, `phash bigint` | Unique partial index: one `main` per item. |
+| `embeddings` | `id bigint identity PK`, `item_id FK`, `model`, `model_version`, `dim`, `vec vector`, `created_at` | `UNIQUE(item_id, model, model_version)`; `CHECK vector_dims(vec)=dim`; per-space partial HNSW (cosine). |
+| `projections` | `id`, `model`, `model_version`, `kind umap2d\|pca\|kmedoids`, `version`, `params jsonb`, `artifact jsonb` (e.g. PCA basis, `{dtype,shape,b64}`), `n_items`, `is_active` | Unique partial index: one active projection per (model, version, kind). |
+| `projection_points` | PK `(projection_id, item_id)`, `coords real[]`, `cluster`, `is_medoid` | UMAP xy, PCA coordinates, cluster labels and medoids, i.e. everything `CatalogView` needs. |
+| `sessions` | `id uuid PK`, `resume_token_hash bytea UNIQUE`, `strategy`, `embedding_model`, `embedding_model_version`, `seed`, `created_at`, `updated_at`, `last_seen_at` | |
+| `strategy_states` | PK `(session_id, strategy)`, `schema_version`, `version`, `state jsonb`, `last_event_id`, `pending_selection jsonb`, `updated_at` | `version ≥ 1`. |
+| `events` | `id bigint identity PK`, `session_id FK`, `seq` (`UNIQUE(session_id, seq)`), `ts`, `client_ts`, `mode`, `kind` (evidence, edits, `undo`, `served`), `payload jsonb`, `strategy`, `state_version`, `latency_ms`, `idempotency_key` (`UNIQUE(session_id, idempotency_key)`), `request_hash` | Append-only trigger; mode/kind CHECK. |
+
+**Additions beyond the frozen column list**, all additive, with reasons:
+
+- `strategy_states.last_event_id`: informational watermark for decision 4 (debugging/analytics joins). The catch-up tail is selected by `seq > state.event_count`, not by this column.
+- `strategy_states.pending_selection`: needed for decision 5.
+- `events.seq`: a gap-free per-session order for replay, undo targets and UI. `id` is global and may have gaps.
+- `events.request_hash`: needed for decision 3.
+- `events.client_ts` and `events.state_version`: for analytics and debugging.
+- `projection_points`: the frozen list says "projections (umap/pca per model version)". Per-item coordinates need a child table.
+- `sessions.seed` and `sessions.embedding_model_version`: needed for deterministic replay.
+
+The frozen "resume token" column is stored as its hash (`resume_token_hash`), never in plain text.
+
+## Consequences
+
+- **Positive**
+  - A refresh or resume is a single-row read.
+  - A double-tap is a no-op (one unique index).
+  - A Lab switch is lossless and fair across strategies.
+  - The event log doubles as the real-user analytics dataset (with impressions, via `served`) and as a regression fixture. Replaying a recorded session reproduces the stored state bit-for-bit, RNG position included (decision 1; property-tested in `packages/ml/tests/test_replay.py`).
+  - New embedding versions need no migration.
+- **Negative / risks**
+  - The log grows by one `served` row per served selection or recommendation page (roughly one per interaction). This is the price of exact replay and doubles as impression data. Replay cost is O(events) per Lab switch; measured in Phase 2.
+  - The observation list makes every state grow linearly with the number of evidence and edit events (size per event TBD (Phase 2)). An `undo` costs one rebuild from that list, O(events), measured in Phase 2.
+  - Write amplification. The whole JSONB state is rewritten on every event. At d = 128 with a full float64 covariance that is ~177 KB per write (measured below). Mitigations, in order, if the Phase 2 numbers require them:
+    1. do not persist the covariance at all. ADR-0004 refits from the full observation list on every update, so the **`bayes_bt` payload stores the observations (the ledger history), the posterior mean and, optionally, the upper-triangular Cholesky factor of the precision as a warm-start cache**. Phase 2 measures whether dropping the cache keeps `update` p95 within budget (`tastegraph_ml.serialization` already round-trips float64 arrays of any shape plus the RNG, which is all a Laplace posterior needs);
+    2. store the cached factor as float32 or as the packed upper triangle;
+    3. keep Bayes in PCA d ≤ 64;
+    4. move large arrays to `bytea`.
+
+    Any of these is a `schema_version` bump inside `packages/ml`, not a DB migration.
+  - Replays are only deterministic for a fixed catalog / projection version. A session must therefore pin `embedding_model_version`. A catalog rebuild invalidates old sessions' replay guarantee. This is acceptable for a demo and documented in the RUNBOOK.
+  - The state-mutating `GET …/next` must never be cached by intermediaries. The API sends `Cache-Control: no-store` on session endpoints.
+  - kNN queries must go through `knn_statement()`. A hand-written query without the cast silently falls back to a sequential scan.
+- **Follow-ups**
+  - The API agent implements the transaction recipe in decision 3 and adds tests for: replay, key-reuse 422, version 409, double-submit race, and strategy-switch replay equality.
+  - The ML agent confirms `to_dict()` / `from_dict()` and the `schema_version` contract.
+
+## Measurements
+
+All commands below were run on 2026-12-29, after the `served` / `undo` amendment of migration `0001_initial`, against a throwaway container, using the scripts committed in `scripts/bench/` (exact commands in `scripts/bench/README.md`; raw output in `scripts/bench/results/schema_checks.{json,log}` and `state_persistence.{json,log}`):
+
+```bash
+docker run -d --rm --name tg-fix-pg -e POSTGRES_USER=tastegraph -e POSTGRES_PASSWORD=tastegraph \
+  -e POSTGRES_DB=tastegraph -p 55434:5432 pgvector/pgvector:pg16
+docker exec tg-fix-pg psql -U tastegraph -d tastegraph -c "CREATE EXTENSION IF NOT EXISTS vector;"
+export TASTEGRAPH_DATABASE_URL=postgresql+asyncpg://tastegraph:tastegraph@localhost:55434/tastegraph
+uv run alembic -c services/api/alembic.ini upgrade head
+uv run alembic -c services/api/alembic.ini downgrade base
+uv run alembic -c services/api/alembic.ini upgrade head
+uv run alembic -c services/api/alembic.ini check
+uv run python -I scripts/bench/schema_checks.py --out scripts/bench/results/schema_checks.json > scripts/bench/results/schema_checks.log
+uv run python -I scripts/bench/state_persistence_bench.py --out scripts/bench/results/state_persistence.json > scripts/bench/results/state_persistence.log
+docker stop tg-fix-pg
+```
+
+Server: PostgreSQL 16.15 with extension `vector` 0.8.7 (`SHOW server_version`, `pg_extension`).
+
+1. **Migration round-trip:** upgrade → downgrade base → upgrade succeeded. `alembic check` printed `No new upgrade operations detected.`, so the ORM models and the migration agree.
+2. **Functional schema checks** (`schema_checks.py`): all 20 checks passed.
+   - Inserted 300 items in two embedding spaces with dims 8 and 5. Created two partial HNSW indexes through `ensure_hnsw_index`. The call is idempotent and the Python index name matches the SQL one.
+   - With `SET LOCAL enable_seqscan = off`, `EXPLAIN` of `knn_statement(8)` shows `Index Scan using ix_embeddings_hnsw_d025b7a2588b`, so the cast and predicate match the partial index. Index choice vs seq-scan at real catalog size is ADR-0003's measurement.
+   - Rejected: a dim mismatch (CheckViolation), a duplicate (item, model, version) (UniqueViolation), an `UPDATE events` (RestrictViolation from the trigger), a reused idempotency key (UniqueViolation), a mode/kind mismatch, an unknown kind, an `undo` with a non-NULL mode, a `served` row without a mode and a `swipe` row with a NULL mode (CheckViolation). The last two were accepted by the first version of the CHECK, because a CHECK that evaluates to NULL passes; the `mode IS NOT NULL` terms fix that.
+   - Accepted: `unmute_facet` and `undo` with `mode IS NULL`; `served` with `mode = 'pair'`.
+   - A stale ORM write to `strategy_states` raised `StaleDataError`, and `version` was 2 after one successful write.
+   - Deleting a session cascaded to its events.
+3. **State size and write cost** (`state_persistence_bench.py`). A synthetic Bayes-like state in the frozen envelope: mean (d) and a d×d float64 matrix encoded with `tastegraph_ml.encode_array`, plus the seed and the RNG dict. 200 sequential optimistic `UPDATE … WHERE version = :v` transactions over asyncpg to the local container (Apple M3 Pro):
+
+   | d | JSON text bytes | `pg_column_size(state)` | write txn p50 | write txn p95 |
+   |---|---|---|---|---|
+   | 64 | 44,822 | 44,904 | 2.64 ms | 9.32 ms |
+   | 128 | 176,581 | 176,660 | 6.16 ms | 11.49 ms |
+
+   `pg_column_size` is about the text size: base64 of random floats does not compress under TOAST. These are synthetic upper-bound shapes (a full covariance; decision-level mitigation 1 drops it), not real strategy states. The machine was not idle (other agents and downloads were running), so treat the latencies as noisy; earlier runs on the same day are superseded and not quoted. Phase 2 re-measures on a quiet machine and on the deployment target.
+   - Real per-strategy state sizes, including the observation list: **TBD (measured in Phase 2)**.
+   - End-to-end `POST …/events` latency: **TBD (measured in Phase 2/3)**, and it will be reported in `docs/perf.md`.
+   - Strategy-switch replay and undo rebuild time per event count: **TBD (Phase 2)**.
+
+## References
+
+- pgvector README: HNSW, `vector_cosine_ops`, "Indexing … expression indexing with partial indexes" for multiple dimensions in one column, the 2,000-dimension HNSW limit for `vector`. https://github.com/pgvector/pgvector
+- RFC 9457, Problem Details for HTTP APIs. https://www.rfc-editor.org/rfc/rfc9457
+- IETF draft `draft-ietf-httpapi-idempotency-key-header` (status codes for key reuse / in-flight). https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
+- SQLAlchemy 2 ORM "Configuring a Version Counter" (`version_id_col`). https://docs.sqlalchemy.org/en/20/orm/versioning.html
+- Martin Fowler, "Event Sourcing" (snapshot + log). https://martinfowler.com/eaaDev/EventSourcing.html

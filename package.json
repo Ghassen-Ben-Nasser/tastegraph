@@ -1,0 +1,17 @@
+{
+  "name": "tastegraph",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tastegraph monorepo (web app + generated API client). Python lives in the uv workspace.",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "api-client": "pnpm -C packages/api-client generate"
+  }
+}

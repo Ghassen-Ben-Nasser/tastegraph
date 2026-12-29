@@ -1,0 +1,1623 @@
+openapi: 3.1.0
+info:
+  title: Tastegraph API
+  version: 0.1.0-draft
+  summary: Visual furniture-aesthetic discovery engine — sessions, interactions, taste profiles.
+  description: |
+    Draft contract frozen in Phase 0 (Day 1). FastAPI generates the runtime OpenAPI document from
+    Pydantic v2 models; that generated document must stay structurally equivalent to this draft
+    (changes require an ADR amendment). The TypeScript client in `packages/api-client` is generated
+    from the runtime document with `openapi-typescript` + `openapi-fetch`.
+
+    Conventions
+    - All business endpoints are versioned under `/v1`. `/metrics` is unversioned (Prometheus).
+    - Errors use RFC 9457 `application/problem+json` (see `Problem`).
+    - Every response carries `X-Request-ID` (echoed from the request if supplied, else generated).
+    - Session-scoped endpoints require `Authorization: Bearer <resume_token>`; the token is returned
+      once by `POST /v1/sessions` and only its SHA-256 hash is stored server-side.
+    - Writes that change learner state (`POST .../events`, `PATCH .../profile`) take an
+      `Idempotency-Key` header and an optional `expected_state_version` for optimistic concurrency.
+    - Strategy names: `random`, `popularity`, `rocchio_mmr`, `bayes_bt`, `multifacet`, `hybrid`.
+    - All timestamps are RFC 3339 UTC. All ids of catalog items are ABO item ids (strings).
+  license:
+    name: MIT (source code); catalog data CC BY 4.0 (Amazon Berkeley Objects)
+    identifier: MIT
+servers:
+  - url: http://localhost:8000
+    description: Local development (docker compose)
+tags:
+  - name: sessions
+  - name: interaction
+  - name: profile
+  - name: recommendations
+  - name: lab
+  - name: catalog
+  - name: eval
+  - name: ops
+
+paths:
+  /v1/sessions:
+    post:
+      tags: [sessions]
+      operationId: createSession
+      summary: Create an anonymous discovery session.
+      description: |
+        Creates a session, initialises the selected strategy's state (`init_state(catalog, seed)`)
+        and returns a one-time `resume_token`. The client stores `{id, resume_token}` (e.g. in
+        localStorage) to resume after refresh. No sign-up is required.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSessionRequest' }
+            examples:
+              default:
+                value: { strategy: hybrid, embedding_model: siglip2-base }
+      responses:
+        '201':
+          description: Session created.
+          headers:
+            Location:
+              schema: { type: string }
+              example: /v1/sessions/2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionCreated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /v1/sessions/{session_id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      operationId: getSession
+      summary: Resume / inspect a session.
+      responses:
+        '200':
+          description: Session summary.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/next:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [interaction]
+      operationId: getNextItems
+      summary: Get the next items to show for an interaction mode.
+      description: |
+        Calls `select_next(state, mode, k)` through `tastegraph_ml.replay.serve_selection`. The
+        API appends a server-generated `served` event (see `ServedEvent`; impression log) in the
+        same transaction and persists `update(state, served)`, which re-keys the strategy RNG
+        from `(session seed, seq)`. Replaying the full log therefore reproduces the state
+        bit-for-bit (ADR-0005). The selection is also stored as the session's *pending
+        selection*: repeating the same request (same `mode` and `k`) before any new client event
+        returns the identical selection without calling the strategy or appending another
+        `served` row, so a page refresh is safe. Any accepted client event clears it.
+
+        The response carries `progress` (per-stage targets and counts) for the progress line.
+
+        `k` is passed to `select_next` unchanged and means, per mode: `swipe` = number of
+        upcoming cards (current + prefetch), `pair` = number of *pairs* (1..3; the response
+        holds `2k` items), `grid` = grid size (9 for 3x3), `feed` = page size.
+      parameters:
+        - name: mode
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/InteractionMode' }
+        - name: k
+          in: query
+          required: false
+          description: |
+            Defaults: swipe 3, pair 1, grid 9, feed 12. For `pair`, `k` counts pairs and must be
+            at most 3 (422 otherwise).
+          schema: { type: integer, minimum: 1, maximum: 48 }
+      responses:
+        '200':
+          description: Selected items with per-item reasoning.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Selection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/events:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [interaction]
+      operationId: postEvent
+      summary: Record an interaction (swipe / pair / grid / feed) and update the learner.
+      description: |
+        Appends the event to the append-only `events` table and applies `update(state, event)`
+        in the same transaction, guarded by the strategy state's `version`. Only the four
+        evidence kinds are accepted here; edits and `undo` go through `PATCH .../profile`, and
+        `served` rows are written by the server only.
+
+        Idempotency (`Idempotency-Key`, required):
+        - first request with a key → `201`, event stored;
+        - retry with the same key and the same body → `200` with the original result and
+          `Idempotency-Replayed: true` (a mobile double-tap is never double-counted);
+        - same key with a different body → `422` (`idempotency-key-reused`);
+        - same key while the first request is still in flight → `409` (`idempotency-in-flight`).
+
+        Concurrency: if `expected_state_version` is given and does not match the current state
+        version, the request fails with `409` (`version-conflict`) and the current version is
+        returned. Without it, the server retries internal races up to 3 times before `409`.
+
+        Optionally pass `next_mode` (+ `next_k`) to receive the following selection in the same
+        round trip (saves one request per swipe).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: next_mode
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/InteractionMode' }
+        - name: next_k
+          in: query
+          required: false
+          description: Same semantics and defaults as `k` on `GET .../next` (pairs for `pair`).
+          schema: { type: integer, minimum: 1, maximum: 48 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostEventRequest' }
+            examples:
+              swipe:
+                value:
+                  event: { kind: swipe, item_id: B07HKBQ2XN, verdict: like, dwell_ms: 1840 }
+                  selection_id: sel_01JH8Z3Q4M2V
+                  expected_state_version: 7
+              pair:
+                value:
+                  event: { kind: pair, left_id: B07HKBQ2XN, right_id: B075X4QK2M, outcome: both }
+                  expected_state_version: 12
+              grid:
+                value:
+                  event:
+                    kind: grid
+                    shown_ids: [B01, B02, B03, B04, B05, B06, B07, B08, B09]
+                    picked_ids: [B02, B07]
+                    dwell_ms: 6400
+              feed:
+                value:
+                  event: { kind: feed, item_id: B075X4QK2M, verdict: save }
+      responses:
+        '201':
+          description: Event accepted and applied.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventAccepted' }
+        '200':
+          description: Idempotent replay of a previously accepted event (no state change).
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true'] }
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/profile:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [profile]
+      operationId: getProfile
+      summary: Get the learned, inspectable taste profile.
+      responses:
+        '200':
+          description: Taste profile (`profile(state)`).
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TasteProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [profile]
+      operationId: editProfile
+      summary: Edit the profile (remove item, mute / unmute / boost facet, exploration, undo).
+      description: |
+        Applies 1..20 profile edits atomically. Each edit is stored as its own event
+        (`remove_item`, `mute_facet`, `unmute_facet`, `boost_facet`, `set_exploration`, `undo`;
+        `events.mode` is NULL) and applied with `update(state, event)` in order. Same idempotency
+        and concurrency rules as `POST .../events`. Returns the updated profile so the UI can
+        refresh recommendations immediately.
+
+        `undo` (`{kind: undo, target_seq}`) retracts an earlier evidence or edit event of the
+        session by its `seq` (from `EventAccepted.seq` / `ProfilePatchResponse.seqs`): the swipe
+        deck's "Undo last" and the toast after "Remove" both use it. It is applied with
+        `update(state, undo)` like any other event: the state keeps its observation list and
+        refits from it without the target (exact under ADR-0004). The server validates it first
+        (target is an earlier evidence or edit event that is not already undone; `served` and
+        `undo` rows cannot be undone; else 422 `invalid-undo`) and only then appends it. An
+        undone interaction's item becomes eligible for selection again. Redo = send the original
+        event again.
+
+        Facet ids are strategy-specific. In `tastegraph_ml` a facet edit naming an unknown facet
+        is a no-op (never an error), so any log replays into any strategy; for live edits the
+        API checks the id against the active strategy's profile and answers 422
+        `unknown-facet` before appending.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfilePatchRequest' }
+            examples:
+              muteAndExplore:
+                value:
+                  edits:
+                    - { kind: mute_facet, facet_id: f2 }
+                    - { kind: set_exploration, value: 0.6 }
+                  expected_state_version: 21
+      responses:
+        '200':
+          description: Edits applied (or idempotently replayed — see `Idempotency-Replayed`).
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true'] }
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfilePatchResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/recommendations:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [recommendations]
+      operationId: getRecommendations
+      summary: Ranked recommendations from the full catalog with diversity re-ranking.
+      description: |
+        Calls `recommend(state, n, diversity)` through
+        `tastegraph_ml.replay.serve_recommendations`, appends a `served` event (call
+        `recommend`, mode `feed`) and persists `update(state, served)`, like `GET .../next`.
+        Results are memoised per `(n, diversity)` until the next client event or edit, so
+        re-rendering the page neither reshuffles Thompson samples nor appends another `served`
+        row.
+      parameters:
+        - name: n
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 24 }
+        - name: diversity
+          in: query
+          required: false
+          description: 0 = pure relevance, 1 = maximum diversity (MMR / DPP trade-off).
+          schema: { type: number, minimum: 0, maximum: 1, default: 0.3 }
+      responses:
+        '200':
+          description: Recommendations.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recommendations' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/items/{item_id}/explanation:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [recommendations]
+      operationId: getExplanation
+      summary: Why is this item recommended? (nearest liked neighbours + facet)
+      responses:
+        '200':
+          description: Explanation.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Explanation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/lab:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [lab]
+      operationId: getLabState
+      summary: Evaluator view — strategy internals, last selection reasoning, latencies.
+      responses:
+        '200':
+          description: Lab state.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LabState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/sessions/{session_id}/strategy:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    put:
+      tags: [lab]
+      operationId: setStrategy
+      summary: Switch the session's active strategy live (Lab mode).
+      description: |
+        Idempotent. If the session already has a state for the target strategy it is caught up by
+        applying every event with `seq > state.event_count` in order (`tastegraph_ml.replay.catch_up`);
+        otherwise a fresh state is built with `init_state(catalog, session.seed)` and the whole
+        log is replayed (`tastegraph_ml.replay.replay`). Every kind is applied with `update`,
+        including `undo` and the `served` rows written while another strategy was active, so
+        switching back and forth never loses or double-counts evidence and replay is
+        deterministic (see ADR-0005). Facet edits naming facets the target strategy does not
+        have are no-ops by contract, because facet ids are strategy-specific.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetStrategyRequest' }
+            examples:
+              toBayes:
+                value: { strategy: bayes_bt }
+      responses:
+        '200':
+          description: Strategy switched (or already active).
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StrategySwitched' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/items/{item_id}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [catalog]
+      operationId: getItem
+      summary: Item detail.
+      security: []
+      responses:
+        '200':
+          description: Item.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/Cache-Control' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/catalog/map:
+    get:
+      tags: [catalog]
+      operationId: getCatalogMap
+      summary: Precomputed UMAP 2-D points for the whole catalog (columnar).
+      description: |
+        Columnar arrays (all the same length, index-aligned) keep the payload compact for
+        ~5k-10k points. Defaults to the active UMAP projection of the default embedding model.
+        Cacheable; supports `If-None-Match`.
+      security: []
+      parameters:
+        - name: embedding_model
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/EmbeddingModelName' }
+      responses:
+        '200':
+          description: Map points.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/Cache-Control' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogMap' }
+        '304':
+          description: Not modified.
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /v1/eval/report:
+    get:
+      tags: [eval]
+      operationId: getEvalReport
+      summary: The committed evaluation report (`docs/eval/report.json`) consumed by the Lab page.
+      security: []
+      responses:
+        '200':
+          description: Evaluation report.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/Cache-Control' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvalReport' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/health:
+    get:
+      tags: [ops]
+      operationId: health
+      summary: Liveness — the process is up (does not touch the database).
+      security: []
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /v1/ready:
+    get:
+      tags: [ops]
+      operationId: ready
+      summary: Readiness — database reachable, migrations at head, catalog loaded in memory.
+      security: []
+      responses:
+        '200':
+          description: Ready to serve traffic.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+        '503':
+          description: Not ready (body lists the failing checks).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+
+  /metrics:
+    get:
+      tags: [ops]
+      operationId: metrics
+      summary: Prometheus metrics (latency histograms per endpoint and per strategy).
+      security: []
+      responses:
+        '200':
+          description: Prometheus text exposition format.
+          content:
+            text/plain:
+              schema: { type: string }
+              example: |
+                # HELP tastegraph_http_request_duration_seconds HTTP request latency
+                # TYPE tastegraph_http_request_duration_seconds histogram
+                tastegraph_http_request_duration_seconds_bucket{route="/v1/sessions/{session_id}/next",method="GET",status="200",le="0.05"} 0
+                # HELP tastegraph_strategy_call_duration_seconds Strategy call latency
+                # TYPE tastegraph_strategy_call_duration_seconds histogram
+                tastegraph_strategy_call_duration_seconds_bucket{strategy="bayes_bt",call="select_next",le="0.05"} 0
+
+components:
+  securitySchemes:
+    sessionToken:
+      type: http
+      scheme: bearer
+      description: The `resume_token` returned once by `POST /v1/sessions`.
+
+  headers:
+    X-Request-ID:
+      description: Request correlation id (echoed if supplied by the client, else generated).
+      schema: { type: string, maxLength: 128 }
+      example: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    Cache-Control:
+      schema: { type: string }
+      example: public, max-age=3600
+    ETag:
+      schema: { type: string }
+      example: '"umap2d-siglip2-base-3f9a1c"'
+    Retry-After:
+      description: Seconds until the client may retry.
+      schema: { type: integer, minimum: 1 }
+
+  parameters:
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      example: 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10
+    ItemId:
+      name: item_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ItemId' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated unique key per logical action (UUIDv4/ULID recommended), unique per
+        session. Stored in `events.idempotency_key` (unique per session).
+      schema: { type: string, minLength: 1, maxLength: 255 }
+      example: 6f1d2c3b-9a8e-4f7d-b6c5-a4b3c2d1e0f9
+
+  responses:
+    BadRequest:
+      description: Malformed request (e.g. missing `Idempotency-Key`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: urn:tastegraph:problem:missing-idempotency-key
+            title: Missing Idempotency-Key header
+            status: 400
+            detail: POST /v1/sessions/{session_id}/events requires an Idempotency-Key header.
+            instance: /v1/sessions/2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10/events
+            request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    Unauthorized:
+      description: Missing or invalid session token.
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+          example: Bearer realm="tastegraph"
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: urn:tastegraph:problem:unauthorized
+            title: Invalid session token
+            status: 401
+            request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    NotFound:
+      description: Resource not found.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: urn:tastegraph:problem:not-found
+            title: Session not found
+            status: 404
+            request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    VersionConflict:
+      description: |
+        Optimistic-concurrency conflict on the strategy state, or the same Idempotency-Key is
+        still being processed. The client should refetch (`GET .../profile` or `.../next`) and
+        retry with the returned `current_state_version`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            versionConflict:
+              value:
+                type: urn:tastegraph:problem:version-conflict
+                title: State version conflict
+                status: 409
+                detail: Expected state version 7 but the current version is 8.
+                instance: /v1/sessions/2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10/events
+                request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+                current_state_version: 8
+            inFlight:
+              value:
+                type: urn:tastegraph:problem:idempotency-in-flight
+                title: Request with this Idempotency-Key is still in progress
+                status: 409
+                request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    ValidationError:
+      description: Request failed validation, or an Idempotency-Key was reused with a different body.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            validation:
+              value:
+                type: urn:tastegraph:problem:validation
+                title: Request validation failed
+                status: 422
+                request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+                errors:
+                  - loc: [body, event, verdict]
+                    msg: "Input should be 'like', 'dislike' or 'skip'"
+                    type: enum
+            keyReused:
+              value:
+                type: urn:tastegraph:problem:idempotency-key-reused
+                title: Idempotency-Key reused with a different request body
+                status: 422
+                request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: urn:tastegraph:problem:rate-limited
+            title: Too many requests
+            status: 429
+            request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+    Unavailable:
+      description: Dependency unavailable (database, catalog not loaded).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: urn:tastegraph:problem:unavailable
+            title: Service temporarily unavailable
+            status: 503
+            request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+
+  schemas:
+    # ------------------------------------------------------------------ errors
+    Problem:
+      type: object
+      description: RFC 9457 problem details, with Tastegraph extension members.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: '`urn:tastegraph:problem:<slug>` or `about:blank`.'
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        request_id: { type: string }
+        errors:
+          type: array
+          description: Field-level validation errors (422 only).
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                type: array
+                items: { oneOf: [{ type: string }, { type: integer }] }
+              msg: { type: string }
+              type: { type: string }
+        current_state_version:
+          type: integer
+          minimum: 1
+          description: Present on `version-conflict`.
+
+    # ----------------------------------------------------------------- enums
+    StrategyName:
+      type: string
+      enum: [random, popularity, rocchio_mmr, bayes_bt, multifacet, hybrid]
+    InteractionMode:
+      type: string
+      enum: [swipe, pair, grid, feed]
+    EmbeddingModelName:
+      type: string
+      description: |
+        Logical embedding-space name. The concrete Hugging Face model id and version are fixed in
+        ADR-0002 and reported in `EmbeddingSpace`. `hybrid` is the 1,536-d weighted
+        concatenation of the two (ADR-0002 decision 7; stored as `hybrid:siglip2+dinov2`).
+      enum: [siglip2-base, dinov2-base, hybrid]
+    ItemId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_-]+$'
+      example: B07HKBQ2XN
+    FacetId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      example: f1
+
+    # -------------------------------------------------------------- sessions
+    CreateSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        strategy:
+          $ref: '#/components/schemas/StrategyName'
+          description: Defaults to the server's default strategy.
+        embedding_model:
+          $ref: '#/components/schemas/EmbeddingModelName'
+        seed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: RNG seed; random if omitted. Stored so replays are deterministic.
+    EmbeddingSpace:
+      type: object
+      required: [name, model, model_version, dim]
+      properties:
+        name: { $ref: '#/components/schemas/EmbeddingModelName' }
+        model:
+          type: string
+          description: Hugging Face model id (verified in ADR-0002).
+        model_version:
+          type: string
+          description: Pinned revision / weights hash.
+        dim: { type: integer, minimum: 1 }
+      example:
+        name: siglip2-base
+        model: TBD (ADR-0002)
+        model_version: TBD (ADR-0002)
+        dim: 768
+    SessionStats:
+      type: object
+      required: [interactions_total, by_mode, edits_total]
+      properties:
+        interactions_total: { type: integer, minimum: 0 }
+        by_mode:
+          type: object
+          required: [swipe, pair, grid, feed]
+          properties:
+            swipe: { type: integer, minimum: 0 }
+            pair: { type: integer, minimum: 0 }
+            grid: { type: integer, minimum: 0 }
+            feed: { type: integer, minimum: 0 }
+        edits_total: { type: integer, minimum: 0 }
+    Session:
+      type: object
+      required:
+        [id, created_at, updated_at, strategy, embedding, state_version, schema_version, stats, suggested_mode, progress]
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        embedding: { $ref: '#/components/schemas/EmbeddingSpace' }
+        state_version:
+          type: integer
+          minimum: 1
+          description: Current `strategy_states.version` of the active strategy.
+        schema_version: { type: integer, minimum: 1 }
+        stats: { $ref: '#/components/schemas/SessionStats' }
+        suggested_mode:
+          $ref: '#/components/schemas/InteractionMode'
+          description: |
+            Stage hint for the UI, derived from `progress` (swipe until its target, then pair,
+            then grid, then feed). The UI may override it.
+        progress: { $ref: '#/components/schemas/StageProgress' }
+      example:
+        id: 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10
+        created_at: '2026-12-29T10:00:00Z'
+        updated_at: '2026-12-29T10:03:12Z'
+        strategy: hybrid
+        embedding: { name: siglip2-base, model: TBD (ADR-0002), model_version: TBD (ADR-0002), dim: 768 }
+        state_version: 9
+        schema_version: 1
+        stats: { interactions_total: 10, by_mode: { swipe: 10, pair: 0, grid: 0, feed: 0 }, edits_total: 0 }
+        suggested_mode: pair
+        progress:
+          current_stage: 2
+          stages:
+            - { stage: 1, mode: swipe, target: 10, completed: 10 }
+            - { stage: 2, mode: pair, target: 12, completed: 0 }
+            - { stage: 3, mode: grid, target: 1, completed: 0 }
+    SessionCreated:
+      type: object
+      required: [session, resume_token]
+      properties:
+        session: { $ref: '#/components/schemas/Session' }
+        resume_token:
+          type: string
+          description: "Shown once. Send as `Authorization: Bearer <token>` on session endpoints."
+          minLength: 32
+      example:
+        resume_token: tg_rt_3q2V8kZf0yJm1Q9xWcL7bN5aR4sT6uE2
+        session:
+          id: 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10
+          created_at: '2026-12-29T10:00:00Z'
+          updated_at: '2026-12-29T10:00:00Z'
+          strategy: hybrid
+          embedding: { name: siglip2-base, model: TBD (ADR-0002), model_version: TBD (ADR-0002), dim: 768 }
+          state_version: 1
+          schema_version: 1
+          stats: { interactions_total: 0, by_mode: { swipe: 0, pair: 0, grid: 0, feed: 0 }, edits_total: 0 }
+          suggested_mode: swipe
+          progress:
+            current_stage: 1
+            stages:
+              - { stage: 1, mode: swipe, target: 10, completed: 0 }
+              - { stage: 2, mode: pair, target: 12, completed: 0 }
+              - { stage: 3, mode: grid, target: 1, completed: 0 }
+
+    # ----------------------------------------------------------------- items
+    ImageVariant:
+      type: object
+      required: [format, width, height, url]
+      properties:
+        format: { type: string, enum: [avif, webp, jpeg] }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        url: { type: string, format: uri-reference }
+    ItemImage:
+      type: object
+      required: [url, width, height, alt, variants]
+      properties:
+        url:
+          type: string
+          format: uri-reference
+          description: Fallback URL (largest JPEG/WebP variant).
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        alt: { type: string, description: Alt text derived from the item title and category. }
+        blur_data_url:
+          type: [string, 'null']
+          description: Tiny base64 placeholder for blur-up.
+        variants:
+          type: array
+          items: { $ref: '#/components/schemas/ImageVariant' }
+    ItemSummary:
+      type: object
+      required: [id, title, category, image]
+      properties:
+        id: { $ref: '#/components/schemas/ItemId' }
+        title: { type: string }
+        category: { type: string, description: 'Normalised category (e.g. chair, table, sofa, lighting, storage, decor).' }
+        image: { $ref: '#/components/schemas/ItemImage' }
+      example:
+        id: B07HKBQ2XN
+        title: Mid-century walnut lounge chair
+        category: chair
+        image:
+          url: /images/B07HKBQ2XN/256.webp
+          width: 256
+          height: 256
+          alt: 'Chair: Mid-century walnut lounge chair'
+          blur_data_url: data:image/webp;base64,UklGRh4AAABXRUJQVlA4IBIAAAAwAQCdASoBAAEAAQAcJaQAA3AA/v3AgAA=
+          variants:
+            - { format: avif, width: 160, height: 160, url: /images/B07HKBQ2XN/160.avif }
+            - { format: webp, width: 256, height: 256, url: /images/B07HKBQ2XN/256.webp }
+    ItemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ItemSummary'
+        - type: object
+          required: [source, license, attribution]
+          properties:
+            product_type: { type: [string, 'null'] }
+            brand: { type: [string, 'null'] }
+            color: { type: [string, 'null'] }
+            material: { type: [string, 'null'] }
+            style: { type: [string, 'null'] }
+            attributes:
+              type: object
+              additionalProperties: true
+              description: Remaining normalised ABO metadata.
+            source: { type: string, enum: [abo] }
+            license: { type: string, example: CC BY 4.0 }
+            attribution:
+              type: string
+              example: Amazon Berkeley Objects (ABO) dataset, CC BY 4.0.
+
+    # ----------------------------------------------------------- selections
+    SelectionSlot:
+      type: string
+      description: |
+        Mirrors `tastegraph_ml.types.SelectionSlot`; the API copies `SelectedItem.slot` and
+        `facet_id` from the strategy output unchanged.
+        Why an item occupies its slot: `coverage` (diverse onboarding / k-medoids),
+        `uncertainty` (active learning, e.g. max EIG pair), `exploit` (best guess),
+        `explore` (exploration slot; shown in the UI as a subtle "wildcard" tag).
+      enum: [coverage, uncertainty, exploit, explore]
+    SelectedItem:
+      type: object
+      required: [item, slot, reasoning]
+      properties:
+        item: { $ref: '#/components/schemas/ItemSummary' }
+        slot: { $ref: '#/components/schemas/SelectionSlot' }
+        reasoning:
+          type: string
+          description: Human-readable reason produced by the strategy (shown in Lab mode).
+        score:
+          type: [number, 'null']
+          description: Strategy-specific selection score (e.g. expected information gain).
+        facet_id:
+          oneOf: [{ $ref: '#/components/schemas/FacetId' }, { type: 'null' }]
+    StageProgress:
+      type: object
+      description: |
+        Onboarding progress for the UI's progress line. Targets are server configuration
+        (`TASTEGRAPH_STAGE_TARGETS`; defaults: stage 1 swipe 10 interactions, stage 2 pair 12,
+        stage 3 grid at least 1 round), so the UI never hard-codes them. `completed` counts
+        accepted, not undone, evidence events of that mode.
+      required: [current_stage, stages]
+      properties:
+        current_stage:
+          type: integer
+          minimum: 1
+          maximum: 4
+          description: 1 swipe, 2 pair, 3 grid, 4 feed (onboarding done).
+        stages:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            required: [stage, mode, target, completed]
+            properties:
+              stage: { type: integer, minimum: 1, maximum: 3 }
+              mode: { $ref: '#/components/schemas/InteractionMode' }
+              target:
+                type: integer
+                minimum: 1
+                description: Minimum interactions (stage 3 counts grid rounds) before moving on.
+              completed: { type: integer, minimum: 0 }
+      example:
+        current_stage: 2
+        stages:
+          - { stage: 1, mode: swipe, target: 10, completed: 10 }
+          - { stage: 2, mode: pair, target: 12, completed: 3 }
+          - { stage: 3, mode: grid, target: 1, completed: 0 }
+    Selection:
+      type: object
+      required: [selection_id, mode, k, strategy, state_version, items, latency_ms, served_seq, progress]
+      properties:
+        selection_id:
+          type: string
+          description: Opaque id of this pending selection; echo it in the event for analytics.
+        mode: { $ref: '#/components/schemas/InteractionMode' }
+        k: { type: integer, minimum: 1 }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        state_version: { type: integer, minimum: 1 }
+        items:
+          type: array
+          description: |
+            Up to `k` items for `swipe` / `grid` / `feed`. For `pair`, up to `2k` items ordered
+            `[left_0, right_0, left_1, right_1, ...]` (always an even count). Fewer items are
+            returned when the unseen pool runs out.
+          items: { $ref: '#/components/schemas/SelectedItem' }
+        latency_ms:
+          type: number
+          minimum: 0
+          description: Server-side strategy latency for this selection.
+        served_seq:
+          type: integer
+          minimum: 1
+          description: |
+            `seq` of the `served` event logged for this selection (the same value on a pending
+            re-delivery). A `served` row is appended for every selection, also when the pool is
+            exhausted and `items` is empty, so the persisted RNG state always equals a replay
+            of the log (ADR-0005 decision 1).
+        progress: { $ref: '#/components/schemas/StageProgress' }
+      example:
+        selection_id: sel_01JH8Z3Q4M2V
+        mode: pair
+        k: 1
+        strategy: bayes_bt
+        state_version: 12
+        latency_ms: 0
+        served_seq: 23
+        progress:
+          current_stage: 2
+          stages:
+            - { stage: 1, mode: swipe, target: 10, completed: 10 }
+            - { stage: 2, mode: pair, target: 12, completed: 3 }
+            - { stage: 3, mode: grid, target: 1, completed: 0 }
+        items:
+          - item: { id: B07HKBQ2XN, title: Walnut lounge chair, category: chair, image: { url: /images/B07HKBQ2XN/256.webp, width: 256, height: 256, alt: 'Chair: Walnut lounge chair', variants: [] } }
+            slot: uncertainty
+            reasoning: Chosen to resolve uncertainty between facet 1 and facet 2.
+            score: 0
+            facet_id: f1
+          - item: { id: B075X4QK2M, title: Concrete side table, category: table, image: { url: /images/B075X4QK2M/256.webp, width: 256, height: 256, alt: 'Table: Concrete side table', variants: [] } }
+            slot: uncertainty
+            reasoning: Chosen to resolve uncertainty between facet 1 and facet 2.
+            score: 0
+            facet_id: f2
+
+    # --------------------------------------------------------------- events
+    DwellMs:
+      type: integer
+      minimum: 0
+      maximum: 3600000
+      description: Time the item(s) were visible before the decision (client-measured).
+    SwipeEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, item_id, verdict]
+      properties:
+        kind: { const: swipe }
+        item_id: { $ref: '#/components/schemas/ItemId' }
+        verdict: { type: string, enum: [like, dislike, skip] }
+        dwell_ms: { $ref: '#/components/schemas/DwellMs' }
+    PairEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, left_id, right_id, outcome]
+      properties:
+        kind: { const: pair }
+        left_id: { $ref: '#/components/schemas/ItemId' }
+        right_id: { $ref: '#/components/schemas/ItemId' }
+        outcome: { type: string, enum: [left, right, both, neither] }
+        dwell_ms: { $ref: '#/components/schemas/DwellMs' }
+    GridEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, shown_ids, picked_ids]
+      description: '`picked_ids` must be a subset of `shown_ids` (validated server-side).'
+      properties:
+        kind: { const: grid }
+        shown_ids:
+          type: array
+          minItems: 1
+          maxItems: 48
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ItemId' }
+        picked_ids:
+          type: array
+          maxItems: 48
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ItemId' }
+        dwell_ms: { $ref: '#/components/schemas/DwellMs' }
+    FeedEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, item_id, verdict]
+      properties:
+        kind: { const: feed }
+        item_id: { $ref: '#/components/schemas/ItemId' }
+        verdict: { type: string, enum: [like, dislike, save] }
+        dwell_ms: { $ref: '#/components/schemas/DwellMs' }
+    InteractionEvent:
+      description: Frozen interaction event kinds (stored with `events.mode == kind`).
+      oneOf:
+        - $ref: '#/components/schemas/SwipeEvent'
+        - $ref: '#/components/schemas/PairEvent'
+        - $ref: '#/components/schemas/GridEvent'
+        - $ref: '#/components/schemas/FeedEvent'
+      discriminator:
+        propertyName: kind
+        mapping:
+          swipe: '#/components/schemas/SwipeEvent'
+          pair: '#/components/schemas/PairEvent'
+          grid: '#/components/schemas/GridEvent'
+          feed: '#/components/schemas/FeedEvent'
+    RemoveItemEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, item_id]
+      description: Remove an item's evidence from the profile.
+      properties:
+        kind: { const: remove_item }
+        item_id: { $ref: '#/components/schemas/ItemId' }
+    MuteFacetEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, facet_id]
+      description: |
+        Stop recommending from a facet (keeps its boost). Reverse with `unmute_facet` or by
+        `undo` of this edit.
+      properties:
+        kind: { const: mute_facet }
+        facet_id: { $ref: '#/components/schemas/FacetId' }
+    UnmuteFacetEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, facet_id]
+      description: Resume recommending from a muted facet (no-op if it is not muted).
+      properties:
+        kind: { const: unmute_facet }
+        facet_id: { $ref: '#/components/schemas/FacetId' }
+    UndoEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, target_seq]
+      description: |
+        Retract the session's earlier evidence or edit event with this `seq`. Applied with
+        `update(state, undo)` (refit from the observation list). `served` and `undo` rows
+        cannot be undone.
+      properties:
+        kind: { const: undo }
+        target_seq: { type: integer, minimum: 1 }
+    BoostFacetEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, facet_id, factor]
+      properties:
+        kind: { const: boost_facet }
+        facet_id: { $ref: '#/components/schemas/FacetId' }
+        factor:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 4
+          description: |
+            Multiplies the facet's current boost (1 = no change). Does not unmute; use
+            `unmute_facet` for that.
+    SetExplorationEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind: { const: set_exploration }
+        value:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 0 = precision, 1 = exploration.
+    ProfileEdit:
+      description: Frozen profile-edit and undo event kinds (stored with `events.mode` NULL).
+      oneOf:
+        - $ref: '#/components/schemas/RemoveItemEdit'
+        - $ref: '#/components/schemas/MuteFacetEdit'
+        - $ref: '#/components/schemas/UnmuteFacetEdit'
+        - $ref: '#/components/schemas/BoostFacetEdit'
+        - $ref: '#/components/schemas/SetExplorationEdit'
+        - $ref: '#/components/schemas/UndoEdit'
+      discriminator:
+        propertyName: kind
+        mapping:
+          remove_item: '#/components/schemas/RemoveItemEdit'
+          mute_facet: '#/components/schemas/MuteFacetEdit'
+          unmute_facet: '#/components/schemas/UnmuteFacetEdit'
+          boost_facet: '#/components/schemas/BoostFacetEdit'
+          set_exploration: '#/components/schemas/SetExplorationEdit'
+          undo: '#/components/schemas/UndoEdit'
+    LogEventKind:
+      type: string
+      description: |
+        Every `events.kind` (mirrors `tastegraph_ml.EVENT_KINDS` and the DB `kind_valid` CHECK).
+        Evidence: swipe, pair, grid, feed (`events.mode == kind`). Edits and undo: `mode` NULL.
+        `served`: server-generated, `mode` = the served mode.
+      enum: [swipe, pair, grid, feed, remove_item, mute_facet, unmute_facet, boost_facet, set_exploration, undo, served]
+    ServedEvent:
+      type: object
+      readOnly: true
+      additionalProperties: false
+      description: |
+        Server-generated log payload (never accepted from clients), appended whenever the API
+        serves a selection (`GET .../next`, `next_mode` on `POST .../events`) or a page of
+        recommendations. It is the impression log for analytics, and replaying it re-keys the
+        strategy RNG to a pure function of `(session seed, seq)` so that a replay of the full
+        log reproduces the live state bit-for-bit (ADR-0005). Mirrors
+        `tastegraph_ml.types.ServedEvent`.
+      required: [kind, call, mode, strategy, item_ids, k, diversity]
+      properties:
+        kind: { const: served }
+        call: { type: string, enum: [select_next, recommend] }
+        mode: { $ref: '#/components/schemas/InteractionMode' }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        item_ids:
+          type: array
+          description: Served ids in display order (pairs flattened `l0, r0, l1, r1, ...`).
+          items: { $ref: '#/components/schemas/ItemId' }
+        k:
+          type: integer
+          minimum: 0
+          description: '`k` of `select_next` (pairs for `pair`) or `n` of `recommend`.'
+        diversity:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: '`diversity` of `recommend`; null for `select_next`.'
+      example:
+        kind: served
+        call: select_next
+        mode: pair
+        strategy: bayes_bt
+        item_ids: [B07HKBQ2XN, B075X4QK2M]
+        k: 1
+        diversity: null
+    PostEventRequest:
+      type: object
+      additionalProperties: false
+      required: [event]
+      properties:
+        event: { $ref: '#/components/schemas/InteractionEvent' }
+        selection_id:
+          type: string
+          description: The `Selection.selection_id` the event responds to (analytics; optional).
+        client_ts:
+          type: string
+          format: date-time
+          description: Client clock time of the interaction (stored as `events.client_ts`).
+        expected_state_version:
+          type: integer
+          minimum: 1
+          description: If given, the request fails with 409 unless it equals the current version.
+    EventAccepted:
+      type: object
+      required: [event_id, seq, kind, strategy, state_version, replayed, latency_ms]
+      properties:
+        event_id: { type: integer, minimum: 1 }
+        seq:
+          type: integer
+          minimum: 1
+          description: 1-based position of the event in the session log.
+        kind: { type: string, enum: [swipe, pair, grid, feed] }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        state_version:
+          type: integer
+          minimum: 1
+          description: Strategy state version after applying the event.
+        replayed:
+          type: boolean
+          description: True when this response is an idempotent replay.
+        latency_ms:
+          type: number
+          minimum: 0
+          description: Server-side `update()` latency (from the original request on replay).
+        next:
+          oneOf: [{ $ref: '#/components/schemas/Selection' }, { type: 'null' }]
+          description: Present when `next_mode` was requested.
+      example:
+        event_id: 4182
+        seq: 9
+        kind: swipe
+        strategy: hybrid
+        state_version: 10
+        replayed: false
+        latency_ms: 0
+        next: null
+
+    # -------------------------------------------------------------- profile
+    MapRegion:
+      type: object
+      required: [x, y, radius]
+      description: Facet region on the catalog UMAP map (same coordinates as `CatalogMap`).
+      properties:
+        x: { type: number }
+        y: { type: number }
+        radius: { type: number, minimum: 0 }
+    LabelCandidate:
+      type: object
+      required: [text, score]
+      properties:
+        text: { type: string }
+        score: { type: number }
+    Facet:
+      type: object
+      required:
+        [id, weight, confidence, supporting_interactions, representative_items, muted, boost, label, label_candidates]
+      properties:
+        id: { $ref: '#/components/schemas/FacetId' }
+        label:
+          type: [string, 'null']
+          description: |
+            Best-guess words for this facet from zero-shot text probes. A label only — it never
+            drives recommendations.
+        label_candidates:
+          type: array
+          items: { $ref: '#/components/schemas/LabelCandidate' }
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Share of positive evidence attributed to this facet.
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Derived from posterior variance and number of supporting interactions.
+        supporting_interactions: { type: integer, minimum: 0 }
+        representative_items:
+          type: array
+          items: { $ref: '#/components/schemas/ItemSummary' }
+        muted: { type: boolean }
+        boost: { type: number, exclusiveMinimum: 0 }
+        region:
+          oneOf: [{ $ref: '#/components/schemas/MapRegion' }, { type: 'null' }]
+    ItemReaction:
+      type: object
+      required: [item_id, reaction]
+      properties:
+        item_id: { $ref: '#/components/schemas/ItemId' }
+        reaction:
+          type: string
+          enum: [liked, disliked, saved, pair_won, pair_lost, grid_picked, grid_passed]
+    TasteProfile:
+      type: object
+      required:
+        [session_id, strategy, state_version, interaction_count, exploration, facets, reactions, removed_item_ids, label_disclaimer]
+      properties:
+        session_id: { type: string, format: uuid }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        state_version: { type: integer, minimum: 1 }
+        interaction_count: { type: integer, minimum: 0 }
+        exploration: { type: number, minimum: 0, maximum: 1 }
+        facets:
+          type: array
+          items: { $ref: '#/components/schemas/Facet' }
+        reactions:
+          type: array
+          description: Items the user reacted to (for plotting on the map).
+          items: { $ref: '#/components/schemas/ItemReaction' }
+        removed_item_ids:
+          type: array
+          items: { $ref: '#/components/schemas/ItemId' }
+        label_disclaimer:
+          type: string
+          example: Labels are our best guess at words for what you picked.
+      example:
+        session_id: 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10
+        strategy: multifacet
+        state_version: 21
+        interaction_count: 24
+        exploration: 0.3
+        facets:
+          - id: f1
+            label: warm walnut, mid-century
+            label_candidates: [{ text: mid-century, score: 0 }]
+            weight: 0.6
+            confidence: 0.5
+            supporting_interactions: 9
+            representative_items: []
+            muted: false
+            boost: 1
+            region: { x: 1.2, y: -3.4, radius: 0.8 }
+        reactions: [{ item_id: B07HKBQ2XN, reaction: liked }]
+        removed_item_ids: []
+        label_disclaimer: Labels are our best guess at words for what you picked.
+    ProfilePatchRequest:
+      type: object
+      additionalProperties: false
+      required: [edits]
+      properties:
+        edits:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ProfileEdit' }
+        expected_state_version: { type: integer, minimum: 1 }
+    ProfilePatchResponse:
+      type: object
+      required: [profile, event_ids, seqs, replayed]
+      properties:
+        profile: { $ref: '#/components/schemas/TasteProfile' }
+        event_ids:
+          type: array
+          items: { type: integer, minimum: 1 }
+        seqs:
+          type: array
+          description: Session `seq` of each applied edit, in request order (targets for `undo`).
+          items: { type: integer, minimum: 1 }
+        replayed: { type: boolean }
+
+    # ------------------------------------------------------- recommendations
+    ScoredItem:
+      type: object
+      required: [rank, item, score, slot, reasoning, because_item_ids]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        item: { $ref: '#/components/schemas/ItemSummary' }
+        score: { type: number }
+        slot: { type: string, enum: [exploit, explore] }
+        facet_id:
+          oneOf: [{ $ref: '#/components/schemas/FacetId' }, { type: 'null' }]
+        reasoning: { type: string }
+        because_item_ids:
+          type: array
+          maxItems: 3
+          description: Nearest liked neighbours (thumbnails for the "why" popover).
+          items: { $ref: '#/components/schemas/ItemId' }
+    Recommendations:
+      type: object
+      required: [strategy, state_version, n, diversity, items, latency_ms]
+      properties:
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        state_version: { type: integer, minimum: 1 }
+        n: { type: integer, minimum: 1 }
+        diversity: { type: number, minimum: 0, maximum: 1 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ScoredItem' }
+        latency_ms: { type: number, minimum: 0 }
+    NeighbourEvidence:
+      type: object
+      required: [item, similarity, reaction]
+      properties:
+        item: { $ref: '#/components/schemas/ItemSummary' }
+        similarity:
+          type: number
+          minimum: -1
+          maximum: 1
+          description: Cosine similarity in the session's embedding space.
+        reaction: { $ref: '#/components/schemas/ItemReaction/properties/reaction' }
+        event_seq: { type: integer, minimum: 1 }
+    Explanation:
+      type: object
+      required: [item, strategy, state_version, reasoning, because, embedding]
+      properties:
+        item: { $ref: '#/components/schemas/ItemSummary' }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        state_version: { type: integer, minimum: 1 }
+        score: { type: [number, 'null'] }
+        facet:
+          oneOf:
+            - type: object
+              required: [id]
+              properties:
+                id: { $ref: '#/components/schemas/FacetId' }
+                label: { type: [string, 'null'] }
+            - type: 'null'
+        reasoning:
+          type: string
+          example: Because you liked these 2 pieces.
+        because:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/NeighbourEvidence' }
+        embedding: { $ref: '#/components/schemas/EmbeddingSpace' }
+
+    # ------------------------------------------------------------------ lab
+    StrategyInfo:
+      type: object
+      required: [name, description]
+      properties:
+        name: { $ref: '#/components/schemas/StrategyName' }
+        description: { type: string }
+    LatencyStat:
+      type: object
+      required: [count, p50_ms, p95_ms]
+      properties:
+        count: { type: integer, minimum: 0 }
+        p50_ms: { type: [number, 'null'] }
+        p95_ms: { type: [number, 'null'] }
+    LatencySample:
+      type: object
+      required: [call, strategy, ms, ts]
+      properties:
+        call: { type: string, enum: [select_next, update, recommend, profile] }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        ms: { type: number, minimum: 0 }
+        ts: { type: string, format: date-time }
+    LabState:
+      type: object
+      required:
+        [session_id, strategy, available_strategies, embedding, state_version, schema_version, state_size_bytes, state_summary, last_selection, recent_latencies, latency_by_call]
+      properties:
+        session_id: { type: string, format: uuid }
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        available_strategies:
+          type: array
+          items: { $ref: '#/components/schemas/StrategyInfo' }
+        embedding: { $ref: '#/components/schemas/EmbeddingSpace' }
+        state_version: { type: integer, minimum: 1 }
+        schema_version: { type: integer, minimum: 1 }
+        state_size_bytes: { type: integer, minimum: 0 }
+        state_summary:
+          type: object
+          additionalProperties: true
+          description: |
+            Output of `Strategy.diagnostics(state)`: a strategy-specific, human-oriented summary
+            of the learner state (e.g. Rocchio taste vector norm; Bayes posterior mean norm, top
+            posterior variances, log-det covariance; multifacet K and per-facet weights). Never
+            the raw serialized state.
+        last_selection:
+          oneOf: [{ $ref: '#/components/schemas/Selection' }, { type: 'null' }]
+        recent_latencies:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/LatencySample' }
+        latency_by_call:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/LatencyStat' }
+    SetStrategyRequest:
+      type: object
+      additionalProperties: false
+      required: [strategy]
+      properties:
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+    StrategySwitched:
+      type: object
+      required: [session, previous_strategy, replayed_events]
+      properties:
+        session: { $ref: '#/components/schemas/Session' }
+        previous_strategy: { $ref: '#/components/schemas/StrategyName' }
+        replayed_events:
+          type: integer
+          minimum: 0
+          description: Number of events applied to bring the target strategy's state up to date.
+
+    # -------------------------------------------------------------- catalog
+    CatalogMap:
+      type: object
+      required: [embedding, projection_version, item_ids, x, y, cluster, category_index, categories]
+      properties:
+        embedding: { $ref: '#/components/schemas/EmbeddingSpace' }
+        projection_version: { type: string }
+        item_ids:
+          type: array
+          items: { $ref: '#/components/schemas/ItemId' }
+        x: { type: array, items: { type: number } }
+        y: { type: array, items: { type: number } }
+        cluster:
+          type: array
+          items: { type: integer, minimum: -1 }
+          description: k-medoids cluster per point (-1 if unassigned).
+        category_index:
+          type: array
+          items: { type: integer, minimum: 0 }
+          description: Index into `categories`.
+        categories:
+          type: array
+          items: { type: string }
+        thumbnail_url_template:
+          type: string
+          example: /images/{item_id}/160.webp
+      example:
+        embedding: { name: siglip2-base, model: TBD (ADR-0002), model_version: TBD (ADR-0002), dim: 768 }
+        projection_version: umap2d-n15-d0.1-seed0
+        item_ids: [B07HKBQ2XN, B075X4QK2M]
+        x: [1.2, -0.4]
+        y: [-3.4, 2.2]
+        cluster: [3, 7]
+        category_index: [0, 1]
+        categories: [chair, table]
+        thumbnail_url_template: /images/{item_id}/160.webp
+
+    # ----------------------------------------------------------------- eval
+    EvalReport:
+      type: object
+      required: [schema_version, generated_at, command]
+      additionalProperties: true
+      description: |
+        The evaluation harness output, served verbatim. Its detailed schema is owned by
+        `packages/eval` (frozen there); only the provenance fields are fixed here.
+      properties:
+        schema_version: { type: integer, minimum: 1 }
+        generated_at: { type: string, format: date-time }
+        command:
+          type: string
+          description: Exact command that produced the report.
+          example: make eval
+        git_sha: { type: [string, 'null'] }
+
+    # ------------------------------------------------------------------ ops
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string, example: 0.1.0 }
+    Readiness:
+      type: object
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        checks:
+          type: object
+          required: [database, migrations, catalog]
+          properties:
+            database: { type: string, enum: [ok, fail] }
+            migrations:
+              type: string
+              enum: [ok, fail]
+              description: Alembic revision equals head.
+            catalog:
+              type: string
+              enum: [ok, fail]
+              description: CatalogView for every enabled embedding space is loaded in memory.
+
+security:
+  - sessionToken: []
