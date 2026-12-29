@@ -24,8 +24,8 @@ down: ## Stop the local stack (volumes are kept)
 logs: ## Tail stack logs
 	$(COMPOSE) logs -f
 
-seed: ## Load cleaned catalog, embeddings and projections into Postgres
-	@echo "seed: TODO Phase 1 (tastegraph-pipeline ingest/embed/seed)"
+seed: ## Download ABO if missing, run the pipeline (cached), load Postgres + MinIO (SEED_LIMIT=1000)
+	./infra/scripts/seed.sh
 
 eval: ## Run the full evaluation harness (regenerates docs/eval/*)
 	@echo "eval: TODO Phase 2 (tastegraph-eval full run)"

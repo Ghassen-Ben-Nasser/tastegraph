@@ -1,0 +1,236 @@
+{
+  "landing_load_ms": 967,
+  "axe:landing": [],
+  "landing_tab": [
+    "a[Skip to content] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[Tastegraph] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "button[Start discovering] outline=solid/2px/rgb(255, 255, 255) shadow=none vis=true op=1",
+    "a[How it works] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[Amazon Berkeley Objects (ABO) dataset] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[CC BY 4.0] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1"
+  ],
+  "landing_fonts": [
+    "Albert Sans normal 100 900",
+    "Newsreader normal 200 800"
+  ],
+  "landing_h1_font": "Newsreader, \"Newsreader Fallback\", ui-serif, Georgia, serif 72px",
+  "salon": {
+    "label": "A selection of pieces from the catalog",
+    "imgs": 0,
+    "plinths": 0
+  },
+  "start_to_card_ms": 780,
+  "deck_focused": "swipe-deck",
+  "deck_img": [
+    {
+      "cur": "583761a58f1a6d29/256.avif",
+      "natural": "300x300",
+      "rendered": "302x302",
+      "dpr": 2,
+      "alt": "Wall art: Bicycle Explore Vintage Dictionary Print"
+    }
+  ],
+  "deck_header": "Tastegraph\n1\nBrowse\n2\nCompare\n3\nPick\nProfile\nSee recommendations",
+  "deck_text": "Right arrow: like. Left arrow: not for me. Down arrow: not sure. U: undo.\n\nWould you put this in a room?\n\n0 of about 10\n\nLike\nNot for me\nNot sure\n\nBicycle Explore Vintage Dictionary Print\n\nWall_art\n\n←\nNot for me\n↓\nNot sure\nLike\n→\nUndo\nU",
+  "axe:deck": [],
+  "card_box": {
+    "x": 540,
+    "y": 190,
+    "width": 360,
+    "height": 360
+  },
+  "drag": {
+    "snappedBackSame": "B077X8BY9D",
+    "afterPass": "B07Y33KVDM",
+    "committed": true
+  },
+  "focus_after_drag": "DIV swipe-deck",
+  "key_to_next_card_ms": 7,
+  "live_region_after_like": [
+    "polite:Liked. Next: Alan Casual Wood Media TV Console Table. 2 of about 10.",
+    "polite:"
+  ],
+  "undo_restores": {
+    "before": "B07Y33KVDM",
+    "now": "B07Y33KVDM"
+  },
+  "live_region_after_undo": [
+    "polite:Undone. Plastic Stackable Kids Chairs is back.",
+    "polite:"
+  ],
+  "deck_tab": [
+    "button[←Not for me] outline=solid/2px/rgb(75, 85, 82) shadow=none vis=true op=1",
+    "button[↓Not sure] outline=solid/2px/rgb(75, 85, 82) shadow=none vis=true op=1",
+    "button[Like→] outline=solid/2px/rgb(255, 255, 255) shadow=none vis=true op=1",
+    "button[UndoU] outline=solid/2px/rgb(75, 85, 82) shadow=none vis=true op=1",
+    "a[Amazon Berkeley Objects (ABO) dataset] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[CC BY 4.0] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "body[Skip to contentTastegraph1Browse2Compare] outline=none/3px/rgb(28, 36, 34) shadow=none vis=true op=1",
+    "a[Skip to content] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1"
+  ],
+  "count_progress": [
+    "2 of about 10",
+    "3 of about 10",
+    "4 of about 10"
+  ],
+  "recs_url": "http://localhost:53480/s/f4974aa9-a2f9-4653-bdb1-afa38a01edd1/recommendations",
+  "recs_count": 12,
+  "recs_img": [
+    {
+      "cur": "be060fd9ea1369ef/256.avif",
+      "natural": "280x280",
+      "rendered": "222x222",
+      "dpr": 2,
+      "alt": "Pillow: Classic Ticking Stripe Throw Pillow"
+    },
+    {
+      "cur": "28c7bb1224c59454/256.avif",
+      "natural": "280x280",
+      "rendered": "222x222",
+      "dpr": 2,
+      "alt": "Mirror: Rectangular Wall Mirror"
+    },
+    {
+      "cur": "c79e169c8f236ea9/256.avif",
+      "natural": "280x280",
+      "rendered": "222x222",
+      "dpr": 2,
+      "alt": "Chair: Reinhart Classic Upholstered Dining Chair"
+    },
+    {
+      "cur": "50f05d31fee0186a/256.avif",
+      "natural": "280x280",
+      "rendered": "222x222",
+      "dpr": 2,
+      "alt": "Lamp: Clear Table Lamp with LED Light Bulb"
+    },
+    {
+      "cur": "ca457f2e8685fb6d/256.avif",
+      "natural": "280x280",
+      "rendered": "222x222",
+      "dpr": 2,
+      "alt": "Lamp: Modern Desk Table Lamp with Light Bulb"
+    },
+    {
+      "cur": "c0315152ec8d34a8/256.avif",
+      "natural": "280x280",
+      "rendered": "222x222",
+      "dpr": 2,
+      "alt": "Rug: Vintage Damask Patterned Rug"
+    }
+  ],
+  "recs_text": "Recommended for you\n\nKeep reacting; every like and pass refines this list.\n\nClassic Ticking Stripe Throw Pillow\n\nPillow\n\nLike\nNot for me\nSave\nWhy this?\n\nRectangular Wall Mirror\n\nMirror\n\nLike\nNot for me\nSave\nWhy this?\n\nReinhart Classic Upholstered Dining Chair\n\nChair\n\nLike\nNot for me\nSave\nWhy this?\n\nClear Table Lamp with LED Light Bulb\n\nLamp\n\nLike\nNot for me\nSave\nWhy this?\nWildcard\n\nModern Desk Table Lamp with Light Bulb\n\nLamp\n\nLike\nNot for me\nSave\nWhy this?\n\nVintage Damask Patterned Rug\n\nRug\n\nLike\nNot for me\nSave\nWhy this?\n\nDamara Square-Shaped Large Faux-Leather Storage Ottoman\n\nOttoman\n\nLike\nNot for me\nSave\nWhy this?\n\nContemporary Area Rug\n\nRug\n\nLike\nNot for me\nSave\nWhy this?\nWildcard\n\nModern Vintage-Look Area Rug\n\nRug\n\nLike\nNot for me\nSave\nWhy this?\n\nWood Metal Round Nesting Side End Tables\n\nTable\n\nLike\nNot for me\nSave\nWhy this?\n\nWith Contoured Mesh Seat for Extra Breathability\n\nChair\n\nLike\nNot for me\nSave\nWhy this?\n\nHaraden Modern Patterned Upholstered Bench\n\nBench\n\nLike\nNot for me\nSave\nWhy this?\nShow 12 more",
+  "recs_focus_on_arrive": "BODY Skip to contentTastegraphKeep browsingRe",
+  "axe:recs": [],
+  "recs_tab": [
+    "a[Amazon Berkeley Objects (ABO) dataset] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[CC BY 4.0] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "li[Undo didn't save. The connection dropped] outline=none/0px/rgb(255, 255, 255) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0 vis=true op=1",
+    "button[Try again] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[CC BY 4.0] outline=none/3px/rgb(92, 102, 99) shadow=none vis=true op=1",
+    "li[Undo didn't save. The connection dropped] outline=none/0px/rgb(255, 255, 255) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0 vis=true op=1",
+    "button[Try again] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[CC BY 4.0] outline=none/3px/rgb(92, 102, 99) shadow=none vis=true op=1",
+    "li[Undo didn't save. The connection dropped] outline=none/0px/rgb(255, 255, 255) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0 vis=true op=1",
+    "button[Try again] outline=solid/2px/rgb(43, 103, 93) shadow=none vis=true op=1",
+    "a[CC BY 4.0] outline=none/3px/rgb(92, 102, 99) shadow=none vis=true op=1",
+    "li[Undo didn't save. The connection dropped] outline=none/0px/rgb(255, 255, 255) shadow=rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0 vis=true op=1"
+  ],
+  "why_text": "Because you liked these 3 pieces\n\nRectangular Wall Mirror",
+  "axe:recs-why-open": [],
+  "focus_after_escape": "Because you liked these 3 piec",
+  "after_like_text": "Recommended for you\n\nKeep reacting; every like and pass refines this list.\n\nClassic Ticking Stripe Throw Pillow\n\nPillow\n\nLike\nNot for me\nSave\nWhy this?\nLiked\n\nRectangular Wall Mirror\n\nMirror\n\nLike\nNot for me\nSave\nWhy this?\n\nReinhart Classic Upholstered Dining Chair\n\nChair\n\nLike\nNot for me\nSave\nWhy this?\n\nClear Table Lamp with LED Light Bulb\n\nLamp\n\nLike\nNot for me\nSave\nWhy this?\nWildcard\n\nModern De",
+  "console": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 405 (Method Not Allowed)",
+    "Failed to load resource: the server responded with a status of 405 (Method Not Allowed)",
+    "Failed to load resource: the server responded with a status of 405 (Method Not Allowed)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "failed_requests": [
+    "404 http://localhost:58480/v1/catalog/map",
+    "404 http://localhost:58480/v1/catalog/map",
+    "405 http://localhost:58480/v1/sessions/f4974aa9-a2f9-4653-bdb1-afa38a01edd1/profile",
+    "405 http://localhost:58480/v1/sessions/f4974aa9-a2f9-4653-bdb1-afa38a01edd1/profile",
+    "405 http://localhost:58480/v1/sessions/f4974aa9-a2f9-4653-bdb1-afa38a01edd1/profile",
+    "404 http://localhost:58480/v1/sessions/f4974aa9-a2f9-4653-bdb1-afa38a01edd1/items/B07RTZ4BX2/explanation"
+  ],
+  "zoom_hscroll": false,
+  "err_start_text": "Skip to content\nTastegraph\nTaste, without the adjectives.\n\nReact to pieces of furniture. Tastegraph learns what you're drawn to from your choices alone, then shows you a map of your taste that you can edit.\n\nStart discovering\n\nCouldn't start a session. The server didn't respond. Try again.\n\nHow it works\nHow it works\n\nThree short stages, then your profile. No sign-up, and no words needed.\n\n1\nBrowse\n\nReact to one piece at a time: like it, pass on it, or say you're not sure.\n\n2\nCompare\n\nChoose between two pieces side by side, or keep both.\n\n3\nPick\n\nPick any you love from a grid of nine, or none o",
+  "err_next_text": "Couldn't load the next pieces.\nThe server didn't respond. Your progress is saved.\nTry again",
+  "err_event_text": "Skip to content\nTastegraph\n1\nBrowse\n2\nCompare\n3\nPick\nProfile\nSee recommendations\n\nRight arrow: like. Left arrow: not for me. Down arrow: not sure. U: undo.\n\nWould you put this in a room?\n\n1 of about 10\n\nLike\nNot for me\nNot sure\n\nPlastic Stackable Kids Chairs\n\nChair\n\n←\nNot for me\n↓\nNot sure\nLike\n→\nUndo\nU\nLiked. Next: Plastic Stackable Kids Chairs. 1 of about 10.\n\nProduct images and metadata: Amazon Berkeley Objects (ABO) dataset, licensed under CC BY 4.0. Images may have been resized and filtered. Tastegraph is an independent demo and is not affiliated with the dataset's publishers. Typefaces: Albert Sans, Newsreader, JetBrains Mono (SIL OFL 1.1).",
+  "err_unknown_text": "Skip to content\nTastegraph\nThat session isn't available any more.\nStart a new one; it only takes a minute.\nStart discovering\n\nProduct images and metadata: Amazon Berkeley Objects (ABO) dataset, licensed under CC BY 4.0. Images may have been resized and filtered. Tastegraph is an independent demo and is not affiliated with the dataset's publishers. Typefaces: Albert Sans, Newsreader, JetBrains Mono (SIL OFL 1.1).",
+  "err_404_text": "Skip to content\n404\nThis page could not be found.\n\nProduct images and metadata: Amazon Berkeley Objects (ABO) dataset, licensed under CC BY 4.0. Images may have been resized and filtered. Tastegraph is an independent demo and is not affiliated with the dataset's publishers. Typefaces: Albert Sans, N",
+  "axe:m-landing": [],
+  "m_deck_img": [
+    {
+      "cur": "05415d74406d535f/256.avif",
+      "natural": "329x329",
+      "rendered": "302x302",
+      "dpr": 2.625,
+      "alt": "Sofa: Lyon Upholstered Sofa Couch"
+    }
+  ],
+  "m_targets": [
+    "Not for me 119x56@771",
+    "Not sure 119x56@771",
+    "Like 119x56@771",
+    "Undo 84x32@650",
+    "Starting… 0x0@0"
+  ],
+  "m_overlap": {
+    "barTop": 759,
+    "labelBottom": 586,
+    "undo": "650-682",
+    "ih": 839,
+    "scrollH": 1012
+  },
+  "axe:m-deck": [],
+  "m_recs_img": [
+    {
+      "cur": "28c7bb1224c59454/256.avif",
+      "natural": "185x185",
+      "rendered": "150x150",
+      "dpr": 2.625,
+      "alt": "Mirror: Rectangular Wall Mirror"
+    },
+    {
+      "cur": "be060fd9ea1369ef/256.avif",
+      "natural": "185x185",
+      "rendered": "150x150",
+      "dpr": 2.625,
+      "alt": "Pillow: Classic Ticking Stripe Throw Pillow"
+    },
+    {
+      "cur": "9940db16017c4b21/256.avif",
+      "natural": "185x185",
+      "rendered": "150x150",
+      "dpr": 2.625,
+      "alt": "Lamp: Classic Table Lamp with LED Light Bulb"
+    },
+    {
+      "cur": "29724a077db30c91/256.avif",
+      "natural": "185x185",
+      "rendered": "150x150",
+      "dpr": 2.625,
+      "alt": "Chair: Eddison Modern Slope Accent Chair"
+    },
+    {
+      "cur": "9968cd7d105d5173/256.avif",
+      "natural": "185x185",
+      "rendered": "150x150",
+      "dpr": 2.625,
+      "alt": "Mirror: Rectangular Wall Mirror"
+    },
+    {
+      "cur": "39a5ead5ca05615f/256.avif",
+      "natural": "185x185",
+      "rendered": "150x150",
+      "dpr": 2.625,
+      "alt": "Light fixture: Modern Pendant Light Fixture With Light Bulb"
+    }
+  ],
+  "axe:m-recs": [],
+  "n_hscroll": 320
+}

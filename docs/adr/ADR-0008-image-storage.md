@@ -113,3 +113,44 @@ If the investigation is infeasible (no range support, compressed archive, too ma
 - Vercel Blob pricing, lastUpdated 2026-12-16: https://vercel.com/docs/vercel-blob/usage-and-pricing
 - Amazon Berkeley Objects dataset: https://amazon-berkeley-objects.s3.amazonaws.com/index.html
 - ADR-0006 (offline vs request-time split), ADR-0009 (deployment target)
+
+## Originals investigation
+
+Phase 1 probe for decision D9, option (b). Run on 2026-12-29 from the dev machine. The tools are in `scripts/originals/` (standard library only, run with `python3 -I`; tests in `scripts/originals/tests/`). Every number below comes from the command listed next to it. The JSON outputs are in `data/derived/originals_index/` (gitignored).
+
+### Findings
+
+1. **The originals are also individual public S3 objects, so the tar header walk is not needed.**
+   - `curl -s "https://amazon-berkeley-objects.s3.amazonaws.com/?list-type=2&prefix=images/&delimiter=/"` shows that the bucket allows anonymous listing and has the prefixes `images/metadata/`, `images/original/` and `images/small/`.
+   - Every original is served at `images/original/<path>`, for example `HEAD .../images/original/00/00000529.jpg` → `200`, `Content-Length: 124906`, `Accept-Ranges: bytes`.
+   - The bucket's `images/README.md` says that `images/metadata/images.csv.gz` (`image_id,height,width,path`) gives the path "relative to the `images/original/` or `images/small/` directories", and that `height`/`width` are the **original's** dimensions.
+   - `curl` fetched `images/metadata/images.csv.gz` as a separate 6,430,535-byte object with 398,212 data rows (`gzip -dc | wc -l` = 398,213 with the header).
+2. **The tar supports byte ranges and is uncompressed, so the header walk works. It is just slow.**
+   - `curl -sI .../archives/abo-images-original.tar` → `Accept-Ranges: bytes`, `Content-Length: 118271436800`, `Content-Type: application/x-tar`. A `Range: bytes=0-1023` request returns `206` and a GNU-format header (`ustar  `) for `LICENSE-CC-BY-4.0.txt`.
+   - `python3 -I scripts/originals/index_tar.py --max-members 3000 --expected-members 398472` indexed 3,000 members: 2,996 files and 4 directories.
+     - 3,000 requests over one keep-alive connection, 1,536,000 bytes downloaded (headers only), 846.15 s, so **3.55 headers/s**, 0 retries.
+     - Those 3,000 members cover 0.764 % of the archive's bytes.
+   - The same walk with `--no-keepalive` and 200 members ran at **1.28 headers/s**.
+   - `curl -w` on ranged GETs measured ≈ 0.19 s TCP connect, ≈ 0.40 s TLS done and 0.59–0.73 s time to first byte. The walk is bound by per-request latency, not bandwidth.
+   - A walk cannot be parallelised, because each header's offset is only known once the previous header has been read. The member order is not sorted either: directory `00/` is followed by `1d/`, so a partial walk cannot be aimed at one subset.
+   - **Projected full walk:** about 398.5k members (398,212 images plus directories, licence and metadata; the exact count is unknown until a walk finishes) ÷ 3.55/s ≈ **112,389 s ≈ 31 h**, with ≈ 204 MB of header bytes (members × 512).
+   - Cross-check: the tar range `[data_offset, data_offset+size)` of `images/original/1d/1ddfe0d1.jpg` taken from the index and the per-object GET of the same path have the same SHA-256 (`facb5c63…`).
+3. **Download size for the catalog selection is about 3.06 GB, well under the 20 GB stop-and-ask limit.**
+   - `uv run python -I scripts/originals/proxy_selection.py` rebuilds the Phase 0 survey selection with the `tastegraph_pipeline.abo_rules` rules and caps, which gives **6,440** image ids, the same number as the survey.
+   - `python3 -I scripts/originals/fetch_selected.py --items …/proxy_selection.txt --dry-run --workers 16` sent one HEAD per image: 6,440 / 6,440 were found, **3,059,909,754 bytes (3.06 GB)** in total, a mean of ≈ 475 KB per image. The plan pass took 86.68 s.
+   - The real pipeline selection adds image-quality and embedding-dedupe filters, so its total should be at or below this figure. `fetch_selected.py` re-checks the budget on the real list before it downloads anything.
+4. **The originals are large enough to justify the 640 and 1024 px variants.**
+   - Long edge of the 6,440 originals, from `images.csv.gz`: median 2,560 px, p05 1,000 px, p95 2,560 px.
+   - 100 % are larger than 256 px, 97.0 % are ≥ 640 px and 89.7 % are ≥ 1,024 px.
+5. **Fetch throughput.**
+   - `fetch_selected.py --max-items 200 --workers 16` downloaded 200 originals: 75,060,946 bytes in 25.72 s, which is **2.92 MB/s**, with 0 retries. Each file's size matched its HEAD size.
+   - `file` identified a spot-checked download as a 2560×2560 baseline JPEG.
+   - A second run skipped all 200 files (resumable).
+   - **Projected full fetch:** 3.06 GB ÷ 2.92 MB/s ≈ 1,048 s ≈ **17.5 min**.
+
+### Recommendation: GO, through per-object fetch (not the tar walk)
+
+- **Adopt option (b).** Run `fetch_selected.py --source objects` on the pipeline's real selection. Expect about 3.06 GB and about 20 minutes of download (both measured or projected above). Then generate the 640/1024 px AVIF/WebP variants offline from the originals. Variant byte sizes and encode time are **TBD (pipeline thumbnail step, Phase 1/2)**.
+- **Keep the small set** as the default and fallback for `make seed`, so a fresh clone does not need a 3 GB download. The originals path is an opt-in pipeline step.
+- **Do not run the full tar walk.** It would take about 31 h for an index that the bucket listing and `images.csv.gz` already provide. `index_tar.py` (resumable with `--resume`, capped by `--max-members`) and `fetch_selected.py --source index` stay as a tested fallback, in case per-object access is ever withdrawn.
+- **Licence:** the same CC BY 4.0 dataset and attribution as the small set (ADR-0001). The originals go to `data/raw/abo_originals/` (gitignored) and are never committed.

@@ -1,0 +1,267 @@
+"""Pure-ASGI middleware: request ids + access log + metrics, rate limiting, body size limit.
+
+Order (outermost first), as installed by :func:`tastegraph_api.main.create_app`::
+
+    RequestContext  ->  CORS  ->  RateLimit  ->  BodyLimit  ->  FastAPI routing / handlers
+
+``RequestContext`` is outermost so that every response (429s, 413s, 500s and CORS preflights
+included) carries ``X-Request-ID`` and ``X-Content-Type-Options: nosniff`` and is timed; it
+also turns an unhandled exception into a 500 problem while the request id is still bound.
+``CORS`` wraps the limiter and the body limit so that a 429 / 413 is readable by the browser.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from tastegraph_api.logs import request_id_var, session_id_var, strategy_var
+from tastegraph_api.metrics import Metrics
+from tastegraph_api.problems import problem_response
+from tastegraph_api.ratelimit import TokenBucketLimiter
+
+__all__ = ["BodyLimitMiddleware", "RateLimitMiddleware", "RequestContextMiddleware", "client_key"]
+
+access_log = logging.getLogger("tastegraph.access")
+error_log = logging.getLogger("tastegraph.errors")
+
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_UNVERSIONED_EXEMPT = ("/metrics", "/v1/health", "/v1/ready")
+
+
+def _route_template(scope: Scope) -> str:
+    route = scope.get("route")
+    path = getattr(route, "path", None)
+    if isinstance(path, str):
+        return path
+    if scope.get("path", "").startswith("/media/"):
+        return "/media"
+    return "unmatched"
+
+
+class RequestContextMiddleware:
+    """Assign / echo ``X-Request-ID``, time the request, log it and record its histogram.
+
+    Session endpoints (``/v1/sessions/...``) get ``Cache-Control: no-store``: ``GET .../next``
+    and ``.../recommendations`` change server state and must never be cached (ADR-0005).
+    """
+
+    def __init__(self, app: ASGIApp, metrics: Metrics) -> None:
+        self.app = app
+        self.metrics = metrics
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        incoming = Headers(scope=scope).get("x-request-id", "")
+        request_id = incoming if _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
+        tokens = (
+            request_id_var.set(request_id),
+            session_id_var.set(None),
+            strategy_var.set(None),
+        )
+        path: str = scope.get("path", "")
+        no_store = path.startswith("/v1/sessions")
+        status = 500
+        started = False
+        start = time.perf_counter()
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal status, started
+            if message["type"] == "http.response.start":
+                started = True
+                status = int(message["status"])
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = request_id
+                headers["X-Content-Type-Options"] = "nosniff"
+                if no_store:
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception:
+            # Rendered here (not in Starlette's outer ServerErrorMiddleware) so that the 500
+            # body and the log line still carry the request id.
+            error_log.exception("unhandled error", extra={"path": path})
+            if started:
+                raise
+            response = problem_response(500, "internal", "Internal server error", instance=path)
+            await response(scope, receive, send_wrapper)
+        finally:
+            elapsed = time.perf_counter() - start
+            route = _route_template(scope)
+            method = scope.get("method", "")
+            self.metrics.http_duration.labels(
+                route=route, method=method, status=str(status)
+            ).observe(elapsed)
+            if route not in ("/metrics", "/v1/health"):
+                access_log.info(
+                    "request",
+                    extra={
+                        "method": method,
+                        "route": route,
+                        "path": path,
+                        "status": status,
+                        "duration_ms": round(elapsed * 1000, 3),
+                    },
+                )
+            request_id_var.reset(tokens[0])
+            session_id_var.reset(tokens[1])
+            strategy_var.reset(tokens[2])
+
+
+def client_key(scope: Scope, trusted_proxy_hops: int = 0) -> str:
+    """The rate-limit key of a request: the client address as seen by the last trusted proxy.
+
+    With ``trusted_proxy_hops = 0`` it is the TCP peer. Behind ``n`` proxies that each *append*
+    to ``X-Forwarded-For`` (nginx ``$proxy_add_x_forwarded_for``, Render, Fly, most load
+    balancers), the hop the outermost trusted proxy wrote is the ``n``-th from the **right**;
+    everything to its left is client-controlled and is never used (taking the leftmost hop
+    would let a client pick a fresh bucket per request). Missing / short headers fall back to
+    the peer address.
+    """
+    client: Any = scope.get("client")
+    peer = str(client[0]) if client else "unknown"
+    if trusted_proxy_hops <= 0:
+        return peer
+    forwarded = ",".join(Headers(scope=scope).getlist("x-forwarded-for"))
+    hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+    if len(hops) < trusted_proxy_hops:
+        return peer
+    return hops[-trusted_proxy_hops]
+
+
+class RateLimitMiddleware:
+    """Per-client token bucket; 429 problem+json with ``Retry-After`` when exhausted.
+
+    The key is :func:`client_key` (peer address, or the ``trusted_proxy_hops``-th
+    ``X-Forwarded-For`` hop from the right). ``POST /v1/sessions`` additionally draws from a
+    stricter ``session_limiter`` (anonymous session creation is the cheapest way to grow the
+    database). Health, readiness, metrics, media and CORS preflights are exempt.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        limiter: TokenBucketLimiter,
+        metrics: Metrics,
+        *,
+        trusted_proxy_hops: int = 0,
+        session_limiter: TokenBucketLimiter | None = None,
+        enabled: Callable[[], bool] = lambda: True,
+    ) -> None:
+        self.app = app
+        self.limiter = limiter
+        self.session_limiter = session_limiter
+        self.metrics = metrics
+        self.trusted_proxy_hops = trusted_proxy_hops
+        self.enabled = enabled
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path: str = scope.get("path", "")
+        if (
+            scope["type"] != "http"
+            or not self.enabled()
+            or scope.get("method") == "OPTIONS"
+            or path in _UNVERSIONED_EXEMPT
+            or path.startswith("/media/")
+        ):
+            await self.app(scope, receive, send)
+            return
+        key = client_key(scope, self.trusted_proxy_hops)
+        decision = self.limiter.hit(key)
+        if (
+            decision.allowed
+            and self.session_limiter is not None
+            and path == "/v1/sessions"
+            and scope.get("method") == "POST"
+        ):
+            decision = self.session_limiter.hit(key)
+        if decision.allowed:
+            await self.app(scope, receive, send)
+            return
+        self.metrics.rate_limited.inc()
+        response = problem_response(
+            429,
+            "rate-limited",
+            "Too many requests",
+            detail=f"Retry after {decision.retry_after_s} s.",
+            instance=path,
+            headers={"Retry-After": str(decision.retry_after_s)},
+        )
+        await response(scope, receive, send)
+
+
+_BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+class BodyLimitMiddleware:
+    """Reject request bodies larger than ``max_bytes`` with 413 before the app parses them.
+
+    A declared ``Content-Length`` above the limit is answered at once, without reading the body.
+    Otherwise (chunked or undeclared bodies) the body is buffered up to the limit and the
+    request is answered with 413 as soon as it passes it; a body within the limit is handed to
+    the app unchanged. Real payloads are a few KiB (an event names at most 48 ids), so the
+    buffer is small and Starlette never holds an oversized body in memory.
+    """
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = problem_response(
+            413,
+            "payload-too-large",
+            "Payload too large",
+            detail=f"Request bodies are limited to {self.max_bytes} bytes.",
+            instance=scope.get("path"),
+            headers={"Connection": "close"},
+        )
+        await response(scope, receive, send)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("method") not in _BODY_METHODS:
+            await self.app(scope, receive, send)
+            return
+        declared = Headers(scope=scope).get("content-length")
+        if declared is not None and (not declared.isdigit() or int(declared) > self.max_bytes):
+            await self._reject(scope, receive, send)
+            return
+        chunks: list[bytes] = []
+        size = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":  # http.disconnect: nothing left to serve
+                return
+            body: bytes = message.get("body", b"")
+            size += len(body)
+            if size > self.max_bytes:
+                await self._reject(scope, receive, send)
+                return
+            chunks.append(body)
+            if not message.get("more_body", False):
+                break
+        buffered: Message | None = {
+            "type": "http.request",
+            "body": b"".join(chunks),
+            "more_body": False,
+        }
+
+        async def replay() -> Message:
+            nonlocal buffered
+            if buffered is not None:
+                message, buffered = buffered, None
+                return message
+            return await receive()
+
+        await self.app(scope, replay, send)

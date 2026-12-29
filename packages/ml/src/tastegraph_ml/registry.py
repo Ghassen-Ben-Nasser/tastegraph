@@ -49,8 +49,11 @@ STRATEGY_NAMES: tuple[str, ...] = (
   ranked by that prior. After at least one like, ``recommend`` re-ranks by cosine similarity
   to the centroid of the liked embeddings, blended with the prior. It measures "dense regions
   plus the average of what you liked", not real-world popularity.
-* ``rocchio_mmr`` (model A), ``bayes_bt`` (model B), ``multifacet`` (model C) and ``hybrid``
-  — see ADR-0004 and the plan.
+  Implemented in :mod:`tastegraph_ml.strategies.popularity`.
+* ``rocchio_mmr`` — model A, a Rocchio taste vector with MMR re-ranking
+  (:mod:`tastegraph_ml.strategies.rocchio_mmr`).
+* ``bayes_bt`` (model B), ``multifacet`` (model C) and ``hybrid`` — see ADR-0004 and the plan
+  (Phase 2).
 """
 
 type StrategyFactory = Callable[..., Strategy[Any]]
@@ -112,6 +115,20 @@ def _ensure_builtins() -> None:
         )
 
         register("random", RandomStrategy, RandomState)
+    if "popularity" not in _REGISTRY:
+        from tastegraph_ml.strategies.popularity import (  # noqa: PLC0415 (cycle)
+            PopularityState,
+            PopularityStrategy,
+        )
+
+        register("popularity", PopularityStrategy, PopularityState)
+    if "rocchio_mmr" not in _REGISTRY:
+        from tastegraph_ml.strategies.rocchio_mmr import (  # noqa: PLC0415 (cycle)
+            RocchioMMRStrategy,
+            RocchioState,
+        )
+
+        register("rocchio_mmr", RocchioMMRStrategy, RocchioState)
 
 
 def available() -> tuple[str, ...]:

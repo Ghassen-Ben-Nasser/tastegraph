@@ -4,11 +4,23 @@ version = "0.1.0"
 description = "Tastegraph offline pipeline: ingest, clean, embed, project, load (Typer CLI)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# Heavy ML deps (torch, transformers, open_clip, umap-learn) are added in Phase 1 when the
-# embedding step is implemented.
+# torch / transformers / umap-learn are dependencies of the pipeline ONLY (ADR-0002, ADR-0006):
+# the API image installs `--package tastegraph-api` and never pulls them in.
 dependencies = [
     "tastegraph-ml",
     "typer>=0.12",
+    "numpy>=2.0",
+    "scipy>=1.13",
+    # Pillow >= 11.3 wheels ship native AVIF encode/decode (no pillow-avif plugin needed).
+    "pillow>=11.3",
+    "torch>=2.5",
+    "transformers>=4.49",  # first release with Siglip2Model
+    "umap-learn>=0.5.7",
+    # Stable numba caps numpy (<2.6 for 0.68); without this floor uv resolves an old numba
+    # *beta* with no numpy cap, which crashes on import under numpy 2.6 (np.row_stack removed).
+    "numba>=0.68",
+    "boto3>=1.35",
+    "psycopg[binary]>=3.2",
 ]
 
 [project.scripts]
@@ -27,3 +39,21 @@ packages = ["src/tastegraph_pipeline"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --import-mode=importlib"
+markers = [
+    "integration: needs a throwaway Postgres / MinIO container (env TG_TEST_DATABASE_URL / TG_TEST_S3_ENDPOINT)",
+    "model: downloads / runs the real SigLIP 2 model (env TG_TEST_MODELS=1)",
+]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+
+[tool.ruff.lint]
+# torch / transformers / umap / boto3 are imported lazily on purpose: the CLI, the ingest and
+# image stages and the unit tests must not pay the multi-second torch import.
+extend-per-file-ignores = { "src/**" = ["PLC0415"], "tests/**" = [
+    "PLC0415", # optional heavy imports inside opt-in tests
+    "N803",    # fake boto3 client mirrors boto3's CamelCase keyword names
+    "S310",    # urlopen of a local MinIO URL in the integration test
+    "S311",    # non-crypto RNG for shuffling test data
+    "S608",    # SQL built from fixed column names in tests
+] }

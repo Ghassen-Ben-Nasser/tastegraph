@@ -1,6 +1,7 @@
 # --- data (raw downloads and derived artifacts are never committed)
 data/raw/
 data/derived/
+data/media/
 *.tar
 *.tar.gz
 *.zip

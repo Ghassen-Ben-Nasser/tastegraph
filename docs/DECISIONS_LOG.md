@@ -79,3 +79,39 @@ comes from a command that was actually run (the command is included) or is marke
     `NEXT_PUBLIC_*` at build time.
   - Source code license: MIT (`LICENSE`). `packages/api-client/src/schema.d.ts` is generated from
     `docs/api/openapi.yaml`, so `tsc` checks the frozen contract.
+
+## 2026-12-29 — Phase 1 review fixes
+
+The full finding table, with the regression test for each fix, is in
+`docs/review/phase1-findings.md`.
+
+- **`popularity` prior is a cluster round robin (ML-1).** Before the first like, the old tie-break
+  served every item of the largest cluster first, so the baseline walked one cluster. It now
+  serves each cluster's most typical item, largest cluster first, then every cluster's second
+  item (ADR-0004 implementation notes).
+- **Pairs are relative evidence in `rocchio_mmr` (ML-2).** A strict left/right outcome adds
+  `c*(x_win - x_lose)` with `c = pair_weight_total = 1.0` and never counts as a like. Surprise:
+  with `beta = 1` and `gamma = 0.25`, the old ±0.5 split made a pair about 80 % "like the
+  winner". The state `SCHEMA_VERSION` is now 2, and the API rebuilds old snapshots from the log.
+- **Server key namespaces (C6, SEC-05).** Served keys are `served:<uuid4>:<seq>`, no longer built
+  from the client-suppliable request id. Client keys may not start with `served:` or `edit:`
+  (ADR-0005 amendment).
+- **`PATCH /v1/sessions/{id}/profile` is implemented (C2)**, a Phase 2 item brought forward
+  because the deck's "Undo" called it and every undo failed. The OpenAPI operation was already
+  in the frozen contract, so no contract change.
+- **Unknown sessions are 401 (SEC-07)**, the same as a wrong token.
+- **Proxy trust is a hop count (SEC-03).** `TASTEGRAPH_TRUSTED_PROXY_HOPS` (default 0) replaces
+  `TASTEGRAPH_TRUST_FORWARDED_FOR`. The old flag used the leftmost `X-Forwarded-For` entry,
+  which the client controls, so rotating it escaped the rate limit. uvicorn `proxy_headers` is
+  off.
+- **Request size and concurrency limits (SEC-02, SEC-04).** Bodies over `MAX_BODY_BYTES`
+  (64 KiB) are 413 before parsing; `POST /v1/sessions` has a stricter bucket (0.5/s, burst 30);
+  uvicorn `limit_concurrency` is 200.
+- **GET retry budget (C3).** State-serving GETs retry 7 times with jittered backoff. The
+  regression test (16 rounds of 3 POSTs + 5 GETs on one session) failed in 1 of 3 to 2 of 4 runs
+  with the old budget and no backoff, and passed 10 of 10 runs with the new one
+  (`uv run pytest services/api/tests/test_review_fixes.py -k c3`, run on 2026-12-29).
+- **Compose binds to 127.0.0.1 and pins images by digest (SEC-01).** `BIND_ADDR` overrides it.
+  MinIO is pinned to `RELEASE.2025-09-07T16-13-09Z`, the image already in the local cache.
+- **ABO archives are checked by SHA-256 (SEC-10).** The hashes in `infra/scripts/seed.sh` came
+  from `shasum -a 256` over the size-verified archives in `data/raw/abo` (8.5 s for 3.3 GB).

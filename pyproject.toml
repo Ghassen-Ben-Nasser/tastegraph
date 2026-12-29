@@ -133,3 +133,9 @@ testpaths = [
     "services/pipeline/tests",
 ]
 addopts = "-ra --strict-markers --import-mode=importlib"
+# Markers used by package test suites (mirrors services/pipeline/pyproject.toml; the root run
+# reads only this file).
+markers = [
+    "integration: needs a throwaway Postgres / MinIO container (env TG_TEST_DATABASE_URL / TG_TEST_S3_ENDPOINT)",
+    "model: downloads / runs the real SigLIP 2 model (env TG_TEST_MODELS=1)",
+]

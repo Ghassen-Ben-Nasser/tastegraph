@@ -1,18 +1,234 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-/* Placeholder tokens; the real palette and type scale come from docs/DESIGN.md. */
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Tastegraph tokens. Source of truth: docs/DESIGN.md sections 3 (type), 4 (colour), 6 (space,
+ * shape, elevation) and 8 (motion). Contrast for every pair is computed by
+ * `python3 -I docs/design/contrast.py`; change both together.
+ */
+
+@custom-variant lab (&:where([data-register="lab"], [data-register="lab"] *));
+
+@theme {
+  /* Gallery register (light) */
+  --color-wall: #e7eae6;
+  --color-plinth: #ffffff;
+  --color-shelf: #f3f5f2;
+  --color-ink: #1c2422;
+  --color-ink-2: #4b5552;
+  --color-ink-3: #5c6663;
+  --color-verdigris: #2b675d;
+  --color-verdigris-press: #20514a;
+  --color-verdigris-wash: #dce9e5;
+  --color-brass: #6a4f0e;
+  --color-brass-wash: #f3ecd8;
+  --color-error: #a1322b;
+  --color-error-wash: #f8e6e3;
+  --color-control-edge: #7a8380;
+  --color-hairline: #d3d7d3;
+  --color-scrim: #1c2422;
+
+  /* Lab register (dark) */
+  --color-lab-bg: #162024;
+  --color-lab-panel: #1f2a2f;
+  --color-lab-raised: #28353b;
+  --color-lab-ink: #e4eae7;
+  --color-lab-ink-2: #a5b2ae;
+  --color-lab-accent: #7fc8b9;
+  --color-lab-warn: #e8bc63;
+  --color-lab-error: #f2948a;
+  --color-lab-edge: #6b7b77;
+
+  /* Type: Bringhurst scale, rem so user zoom and font settings are respected. */
+  --font-sans: var(--font-albert-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --text-display: 3rem;
+  --text-display--line-height: 3.25rem;
+  --text-display--letter-spacing: -0.01em;
+  --text-title: 2.25rem;
+  --text-title--line-height: 2.625rem;
+  --text-h1: 2.25rem;
+  --text-h1--line-height: 2.625rem;
+  --text-h2: 1.5rem;
+  --text-h2--line-height: 1.875rem;
+  --text-facet: 1.5rem;
+  --text-facet--line-height: 1.875rem;
+  --text-h3: 1.125rem;
+  --text-h3--line-height: 1.625rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.625rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.125rem;
+  --text-lab: 0.875rem;
+  --text-lab--line-height: 1.25rem;
+  --text-lab-mono: 0.75rem;
+  --text-lab-mono--line-height: 1.125rem;
+
+  /* Shape: radius encodes the kind of object. */
+  --radius-plinth: 2px;
+  --radius-control: 6px;
+
+  /* Elevation: one shadow, floating layers only. */
+  --shadow-float: 0 1px 2px rgb(28 36 34 / 0.08), 0 12px 32px rgb(28 36 34 / 0.12);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-instant: 90ms;
+  --duration-quick: 160ms;
+  --duration-base: 240ms;
+  --duration-slow: 400ms;
 }
 
+/* Desktop steps of the display and title sizes (section 3.1). */
+@media (min-width: 64rem) {
+  :root {
+    --text-display: 4.5rem;
+    --text-display--line-height: 4.75rem;
+    --text-title: 3rem;
+    --text-title--line-height: 3.375rem;
+  }
+}
+
+/* shadcn/ui aliases, per register (section 4.4). */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, sans-serif;
+:root {
+  --radius: 6px;
+  --background: #e7eae6;
+  --foreground: #1c2422;
+  --card: #f3f5f2;
+  --card-foreground: #1c2422;
+  --popover: #ffffff;
+  --popover-foreground: #1c2422;
+  --primary: #2b675d;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f5f2;
+  --secondary-foreground: #1c2422;
+  --muted: #f3f5f2;
+  --muted-foreground: #5c6663;
+  --accent: #dce9e5;
+  --accent-foreground: #20514a;
+  --destructive: #a1322b;
+  --border: #d3d7d3;
+  --input: #7a8380;
+  --ring: #2b675d;
+}
+
+[data-register="lab"] {
+  --background: #162024;
+  --foreground: #e4eae7;
+  --card: #1f2a2f;
+  --card-foreground: #e4eae7;
+  --popover: #1f2a2f;
+  --popover-foreground: #e4eae7;
+  --primary: #7fc8b9;
+  --primary-foreground: #162024;
+  --secondary: #28353b;
+  --secondary-foreground: #e4eae7;
+  --muted: #28353b;
+  --muted-foreground: #a5b2ae;
+  --accent: #28353b;
+  --accent-foreground: #e4eae7;
+  --destructive: #f2948a;
+  --border: #6b7b77;
+  --input: #6b7b77;
+  --ring: #7fc8b9;
+}
+
+@layer base {
+  html {
+    background: var(--color-wall);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  /* Focus: 2px verdigris outline, 2px offset, :focus-visible only (section 11). */
+  :focus-visible {
+    outline: 2px solid var(--color-verdigris);
+    outline-offset: 2px;
+  }
+
+  [data-register="lab"] :focus-visible {
+    outline-color: var(--color-lab-accent);
+  }
+
+  ::selection {
+    background: var(--color-verdigris-wash);
+    color: var(--color-ink);
+  }
+
+  /* Hedged, machine-guessed words are set in italic serif (section 1). */
+  .hedge {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 400;
+  }
+}
+
+@layer utilities {
+  /* Plinth-scale focus ring for image buttons (pair, grid, recs tiles). */
+  .focus-plinth:focus-visible {
+    outline-width: 3px;
+    outline-offset: 3px;
+  }
+
+  /*
+   * The swipe deck's focusable surface wraps heading, card and buttons. Its ring would be a
+   * ~1100x560 form-field box (review UX-05), so the visible indicator moves onto the plinth.
+   */
+  .deck-surface:focus-visible {
+    outline: none;
+  }
+  .deck-surface:focus-visible .deck-stage {
+    outline: 3px solid var(--color-verdigris);
+    outline-offset: 6px;
+    border-radius: var(--radius-plinth);
+  }
+
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }

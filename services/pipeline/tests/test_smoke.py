@@ -9,7 +9,17 @@ runner = CliRunner()
 def test_help_lists_commands() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    for command in ("ingest", "embed", "seed", "version"):
+    for command in (
+        "ingest",
+        "images",
+        "embed",
+        "dedupe",
+        "project",
+        "load",
+        "seed",
+        "bench-embed",
+        "version",
+    ):
         assert command in result.output
 
 

@@ -7,3 +7,7 @@
 data
 .git
 coverage
+# Secrets never enter the build context (Next's standalone output would pick up .env files).
+**/.env
+**/.env.*
+!**/.env.example

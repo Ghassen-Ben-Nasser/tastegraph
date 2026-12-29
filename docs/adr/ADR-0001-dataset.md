@@ -106,7 +106,17 @@ python3 -I scripts/survey/stone_material_leak.py data/raw/abo/listings/metadata
 | → English name → main image → unique item_id → unique main image | 10,909 → 10,826 → 10,810 → 9,525 |
 | → at most 2 variants per family | 8,546 |
 | → proposed category caps | 6,440 |
-| Items left after image filtering | TBD (Phase 2) |
+| Items left after image filtering (whole capped catalog, `--limit 0`) | 6,440 decodable → 5,624 after the non-product filter (−71) and near-duplicate removal (−745) |
+| Phase 1 demo slice (`seed --limit 1000`, category-balanced) | 1,000 → 965 (−11 non-product, −24 near-duplicates), pipeline before the Phase 1 review fixes; the clean-clone4 gate run after them (2026-12-29): 1,000 → 976 (−6, −18) |
+
+The last two rows are Phase 1 pipeline measurements:
+
+- Commands: `uv run tastegraph-pipeline project --limit 0` and `make seed`.
+- Thresholds and per-stage numbers: [docs/data/pipeline_report.md](../data/pipeline_report.md).
+- Every main image in the selection decoded and was at least 128 px on its long edge, so the
+  image-quality filter removed 0 items. The losses come from the embedding-based filters.
+- 711 of the 745 near-duplicate removals share the brand of the item they duplicate. They are
+  mostly the same private-label product listed again under another size or colour.
 
 The full per-type tables are in [docs/data/abo_survey.md](../data/abo_survey.md).
 

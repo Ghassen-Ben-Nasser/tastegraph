@@ -1,0 +1,358 @@
+"""``/v1`` routes of the Phase 1 slice (contract: ``docs/api/openapi.yaml``)."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import uuid
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
+from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from prometheus_client import CONTENT_TYPE_LATEST
+from sqlalchemy import text
+
+from tastegraph_api import __version__
+from tastegraph_api import schemas as s
+from tastegraph_api.catalog_store import build_image
+from tastegraph_api.problems import PROBLEM_CONTENT_TYPE, ProblemError
+from tastegraph_api.runtime import Runtime
+
+__all__ = ["ops", "v1"]
+
+ATTRIBUTION = "Amazon Berkeley Objects (ABO) dataset, CC BY 4.0."
+
+_bearer = HTTPBearer(scheme_name="sessionToken", auto_error=False)
+
+v1 = APIRouter(prefix="/v1")
+ops = APIRouter()
+
+_PROBLEM_TEXT = {
+    400: "Malformed request (e.g. missing `Idempotency-Key`).",
+    401: "Missing or invalid session token.",
+    404: "Resource not found.",
+    409: "State version conflict or Idempotency-Key in flight.",
+    422: "Request failed validation, or an Idempotency-Key was reused with a different body.",
+    429: "Too many requests.",
+    503: "Dependency unavailable (database, catalog not loaded).",
+}
+
+
+def problems(*codes: int) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI ``responses`` entries for problem+json errors (schema ``Problem``)."""
+    return {
+        code: {
+            "description": _PROBLEM_TEXT[code],
+            "content": {PROBLEM_CONTENT_TYPE: {"schema": {"$ref": "#/components/schemas/Problem"}}},
+        }
+        for code in codes
+    }
+
+
+def runtime(request: Request) -> Runtime:
+    """The app's :class:`Runtime` (settings, engine, catalogs, service, metrics)."""
+    rt: Runtime = request.app.state.runtime
+    return rt
+
+
+def bearer_token(
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> str | None:
+    """The bearer token, if any (validated by the service against the stored hash)."""
+    return creds.credentials if creds else None
+
+
+RT = Annotated[Runtime, Depends(runtime)]
+Token = Annotated[str | None, Depends(bearer_token)]
+# Path ids are plain strings and parsed by hand: a malformed id is a resource that does not
+# exist (404), not a validation error, which keeps these operations' documented responses equal
+# to the draft (no 422).
+SessionIdPath = Annotated[str, Path(json_schema_extra={"format": "uuid"})]
+ItemIdPath = Annotated[str, Path()]
+_ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+NO_VALIDATION_ERROR_OPS = frozenset({"getSession", "getProfile", "getItem"})
+"""Operations whose only inputs are path ids (and the bearer token): they never return 422."""
+
+
+def _session_id(raw: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        raise ProblemError(404, "not-found", "Session not found") from None
+
+
+# ------------------------------------------------------------------------------ sessions
+
+
+@v1.post(
+    "/sessions",
+    tags=["sessions"],
+    operation_id="createSession",
+    summary="Create an anonymous discovery session.",
+    status_code=201,
+    response_model=s.SessionCreated,
+    responses=problems(422, 429, 503),
+)
+async def create_session(
+    rt: RT, response: Response, body: s.CreateSessionRequest | None = None
+) -> s.SessionCreated:
+    """Create a session, initialise the strategy state and return the one-time token."""
+    created = await rt.service.create_session(body or s.CreateSessionRequest())
+    response.headers["Location"] = f"/v1/sessions/{created.session.id}"
+    return created
+
+
+@v1.get(
+    "/sessions/{session_id}",
+    tags=["sessions"],
+    operation_id="getSession",
+    summary="Resume / inspect a session.",
+    response_model=s.Session,
+    responses=problems(401, 404, 429),
+)
+async def get_session(rt: RT, session_id: SessionIdPath, token: Token) -> s.Session:
+    """Session summary with stats and onboarding progress."""
+    return await rt.service.get_session(_session_id(session_id), token)
+
+
+@v1.get(
+    "/sessions/{session_id}/next",
+    tags=["interaction"],
+    operation_id="getNextItems",
+    summary="Get the next items to show for an interaction mode.",
+    response_model=s.Selection,
+    responses=problems(401, 404, 409, 422, 429),
+)
+async def get_next_items(
+    rt: RT,
+    session_id: SessionIdPath,
+    token: Token,
+    mode: Annotated[s.InteractionMode, Query()],
+    k: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=48,
+            description="Defaults: swipe 3, pair 1, grid 9, feed 12. For `pair`, `k` counts "
+            "pairs and must be at most 3 (422 otherwise).",
+        ),
+    ] = None,
+) -> s.Selection:
+    """Pending selection (same `mode`, `k`) or a fresh one, logged as a `served` event."""
+    return await rt.service.next_items(_session_id(session_id), token, mode, k)
+
+
+@v1.post(
+    "/sessions/{session_id}/events",
+    tags=["interaction"],
+    operation_id="postEvent",
+    summary="Record an interaction (swipe / pair / grid / feed) and update the learner.",
+    status_code=201,
+    response_model=s.EventAccepted,
+    responses={
+        200: {
+            "description": "Idempotent replay of a previously accepted event (no state change).",
+            "model": s.EventAccepted,
+            "headers": {"Idempotency-Replayed": {"schema": {"type": "string", "enum": ["true"]}}},
+        },
+        **problems(400, 401, 404, 409, 422, 429),
+    },
+)
+async def post_event(
+    rt: RT,
+    *,
+    session_id: SessionIdPath,
+    token: Token,
+    body: s.PostEventRequest,
+    response: Response,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=255)],
+    next_mode: Annotated[s.InteractionMode | None, Query()] = None,
+    next_k: Annotated[
+        int | None,
+        Query(ge=1, le=48, description="Same semantics and defaults as `k` on `GET .../next`."),
+    ] = None,
+) -> s.EventAccepted:
+    """Append the event and apply ``update`` (idempotent, optimistic concurrency)."""
+    accepted, replayed = await rt.service.post_event(
+        _session_id(session_id),
+        token,
+        idempotency_key,
+        body,
+        next_mode=next_mode,
+        next_k=next_k,
+    )
+    if replayed:
+        response.status_code = 200
+        response.headers["Idempotency-Replayed"] = "true"
+    return accepted
+
+
+@v1.get(
+    "/sessions/{session_id}/profile",
+    tags=["profile"],
+    operation_id="getProfile",
+    summary="Get the learned, inspectable taste profile.",
+    response_model=s.TasteProfile,
+    responses=problems(401, 404, 429),
+)
+async def get_profile(rt: RT, session_id: SessionIdPath, token: Token) -> s.TasteProfile:
+    """``profile(state)`` with item payloads and map regions."""
+    return await rt.service.profile(_session_id(session_id), token)
+
+
+@v1.patch(
+    "/sessions/{session_id}/profile",
+    tags=["profile"],
+    operation_id="editProfile",
+    summary="Edit the profile (remove item, mute / unmute / boost facet, exploration, undo).",
+    response_model=s.ProfilePatchResponse,
+    responses={
+        200: {
+            "description": "Edits applied (or idempotently replayed — see `Idempotency-Replayed`).",
+            "headers": {"Idempotency-Replayed": {"schema": {"type": "string", "enum": ["true"]}}},
+        },
+        **problems(400, 401, 404, 409, 422, 429),
+    },
+)
+async def edit_profile(
+    rt: RT,
+    *,
+    session_id: SessionIdPath,
+    token: Token,
+    body: s.ProfilePatchRequest,
+    response: Response,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=255)],
+) -> s.ProfilePatchResponse:
+    """Apply 1..20 edits atomically (each its own event; idempotent, optimistic concurrency)."""
+    result = await rt.service.edit_profile(_session_id(session_id), token, idempotency_key, body)
+    if result.replayed:
+        response.headers["Idempotency-Replayed"] = "true"
+    return result
+
+
+@v1.get(
+    "/sessions/{session_id}/recommendations",
+    tags=["recommendations"],
+    operation_id="getRecommendations",
+    summary="Ranked recommendations from the full catalog with diversity re-ranking.",
+    response_model=s.Recommendations,
+    responses=problems(401, 404, 409, 422, 429),
+)
+async def get_recommendations(
+    rt: RT,
+    session_id: SessionIdPath,
+    token: Token,
+    n: Annotated[int, Query(ge=1, le=100)] = 24,
+    diversity: Annotated[
+        float,
+        Query(ge=0, le=1, description="0 = pure relevance, 1 = maximum diversity."),
+    ] = 0.3,
+) -> s.Recommendations:
+    """``recommend(state, n, diversity)``, logged as a `served` event and memoised."""
+    return await rt.service.recommendations(_session_id(session_id), token, n, diversity)
+
+
+# --------------------------------------------------------------------------------- catalog
+
+_ITEM = text(
+    "SELECT i.id, i.title, i.category, i.product_type, i.brand, i.color, i.material, i.style, "
+    "i.attributes, i.source, i.license, i.updated_at, img.width, img.height, img.storage_key, "
+    "img.variants, img.blur_data_url FROM items i LEFT JOIN item_images img "
+    "ON img.item_id = i.id AND img.role = 'main' WHERE i.id = :id"
+)
+
+
+@v1.get(
+    "/items/{item_id}",
+    tags=["catalog"],
+    operation_id="getItem",
+    summary="Item detail.",
+    response_model=s.ItemDetail,
+    responses=problems(404, 429),
+)
+async def get_item(rt: RT, item_id: ItemIdPath, request: Request) -> Response:
+    """Catalog item with its image variants and license attribution (cacheable, ETag)."""
+    if not _ITEM_ID_RE.match(item_id):
+        raise ProblemError(404, "not-found", "Item not found")
+    async with rt.engine.connect() as conn:
+        row = (await conn.execute(_ITEM, {"id": item_id})).first()
+    if row is None:
+        raise ProblemError(404, "not-found", "Item not found")
+    image = build_image(
+        title=row.title,
+        category=row.category,
+        width=row.width,
+        height=row.height,
+        storage_key=row.storage_key,
+        variants=row.variants,
+        blur_data_url=row.blur_data_url,
+        media_base_url=rt.settings.media_base_url,
+    )
+    detail = s.ItemDetail(
+        id=row.id,
+        title=row.title,
+        category=row.category,
+        image=image,
+        product_type=row.product_type,
+        brand=row.brand,
+        color=row.color,
+        material=row.material,
+        style=row.style,
+        attributes=row.attributes,
+        source="abo",
+        license=row.license,
+        attribution=ATTRIBUTION,
+    )
+    body = detail.model_dump_json()
+    etag = '"' + hashlib.sha256(body.encode()).hexdigest()[:16] + '"'
+    headers = {"Cache-Control": "public, max-age=3600", "ETag": etag}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
+
+
+# ------------------------------------------------------------------------------------- ops
+
+
+@v1.get(
+    "/health",
+    tags=["ops"],
+    operation_id="health",
+    summary="Liveness — the process is up (does not touch the database).",
+    response_model=s.Health,
+)
+async def health() -> s.Health:
+    """Liveness probe."""
+    return s.Health(status="ok", version=__version__)
+
+
+@v1.get(
+    "/ready",
+    tags=["ops"],
+    operation_id="ready",
+    summary="Readiness — database reachable, migrations at head, catalog loaded in memory.",
+    response_model=s.Readiness,
+    responses={
+        503: {"description": "Not ready (body lists the failing checks).", "model": s.Readiness}
+    },
+)
+async def ready(rt: RT) -> JSONResponse:
+    """Readiness probe: DB ``SELECT 1``, Alembic revision == head, catalog in memory."""
+    readiness = await rt.readiness()
+    return JSONResponse(
+        readiness.model_dump(mode="json"), status_code=200 if readiness.status == "ready" else 503
+    )
+
+
+@ops.get(
+    "/metrics",
+    tags=["ops"],
+    operation_id="metrics",
+    summary="Prometheus metrics (latency histograms per endpoint and per strategy).",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"text/plain": {"schema": {"type": "string"}}}}},
+)
+async def metrics(rt: RT) -> Response:
+    """Prometheus text exposition."""
+    return Response(rt.metrics.render(), media_type=CONTENT_TYPE_LATEST)

@@ -2,7 +2,8 @@
 
 - **Status:** Accepted for model ids, pooling, normalization and storage. **Proposed** for the
   hybrid weight `w` and the DINOv2 pooling ablation; both get fixed by ablation on *tuning* users
-  in Phase 2. On-device cost: **TBD (Phase 1)**.
+  in Phase 2. On-device cost (Phase 1, M3 Pro MPS, fp32): SigLIP 2 12.18 ms/image, DINOv2
+  13.65 ms/image; see "On-device cost" below.
 - **Date:** 2026-12-29
 
 ## Context
@@ -150,19 +151,44 @@ Verified outputs:
   `position_embeddings [1,1370,768]`; 86,580,480 params.
 - CLIP B/32: `visual_projection [512,768]`, `text_projection [512,512]`; 151,277,440 params.
 
-**On-device cost on M3 Pro MPS: TBD (Phase 1).**
+**On-device cost on M3 Pro MPS (measured in Phase 1, 2026-12-29).**
 
-- A timing run was started with
-  `uv run --no-project --python 3.12 --with torch --with transformers --with pillow --with numpy python scripts/survey/time_embedders.py --models facebook/dinov2-base laion/CLIP-ViT-B-32-laion2B-s34B-b79K --n 32 --batch 32 --repeats 5`.
-- It was stopped after 13 minutes. The Hugging Face download ran at about 111 KB/s (xet client
-  log: "predicted bandwidth = 111558"), because the 3.25 GB image archive was downloading over
-  the same link. No timing number exists yet.
-- SigLIP 2 was excluded from the Phase 0 run on purpose: its 1.5 GB file alone exceeds the
-  1.5 GB download budget for this check.
-- The Phase 1 pipeline agent reruns the script (adding `google/siglip2-base-patch16-256`) on real
-  ABO images and records ms/image here.
-- The only structural comparison available now: SigLIP 2/256 and DINOv2/224 both process 256
-  patch tokens through a ViT-B (width 768), while CLIP B/32 processes 49.
+Measured with the pipeline's own embedder (`services/pipeline/src/tastegraph_pipeline/embedders.py`:
+the pinned revisions above, fp32, pad-to-white-square preprocessing, L2-normalised output) on
+real ABO 256 px catalog images from the images stage, not synthetic tensors. Apple M3 Pro,
+macOS 26.0.1, torch 2.16.0, transformers 5.27.1. "Forward" is model time per image after one
+warm-up batch, including the host-to-device copy. The median is over repeats.
+
+```bash
+uv run tastegraph-pipeline bench-embed --model siglip2-base --n 512 --batch-size 32 --repeats 5
+uv run tastegraph-pipeline bench-embed --model siglip2-base --n 512 --batch-size 64 --repeats 3
+uv run tastegraph-pipeline bench-embed --model siglip2-base --n 128 --batch-size 32 --repeats 3 --device cpu
+uv run tastegraph-pipeline bench-embed --model dinov2-base  --n 512 --batch-size 32 --repeats 5
+```
+
+| Model | Device | Batch | Forward ms/image (median) | All repeats | CPU preprocess ms/image |
+|---|---|---:|---:|---|---:|
+| SigLIP 2 base/16 256 | MPS | 32 | 12.18 | 12.06, 12.75, 12.18, 12.27, 11.92 | 0.95 |
+| SigLIP 2 base/16 256 | MPS | 64 | 11.77 | 11.77, 11.77, 11.75 | 0.87 |
+| SigLIP 2 base/16 256 | CPU | 32 | 48.62 | 48.35, 49.02, 48.62 | 0.97 |
+| DINOv2 base/14 224 | MPS | 32 | 13.65 | 13.26, 13.65, 13.95, 13.16, 13.97 | 1.36 |
+
+In the pipeline itself (`tastegraph-pipeline seed --limit 1000`, embed stage manifest):
+
+- On 1,000 images, SigLIP 2 ran at 12.25 ms/image steady state, with a 0.51 s first batch and
+  13.5 s total embed time.
+- On the whole capped catalog of 6,440 images (`--limit 0`), it ran at 12.86 ms/image, 93.3 s in
+  total.
+- The largest |‖v‖ − 1| after normalisation was 2.3e-8.
+
+Consequences:
+
+- Offline embedding of the whole catalog takes minutes on a laptop, so re-embedding after a
+  preprocessing change is cheap.
+- A request-time image or text query (Phase 2+, if it is ever needed) costs about 12 ms on MPS
+  and about 49 ms on CPU per image. That fits the latency budget even on a CPU-only host, but it
+  is not free.
+- CLIP B/32 was not timed: it is not one of the two models adopted here.
 
 ## References
 

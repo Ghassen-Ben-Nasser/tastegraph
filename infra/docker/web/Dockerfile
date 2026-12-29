@@ -1,19 +1,44 @@
 # syntax=docker/dockerfile:1
-# TODO Phase 1: production multi-stage build with Next.js standalone output and a pinned base.
-# Placeholder that builds the Day 1 web skeleton and runs it as the non-root "node" user.
-FROM node:22-slim
-RUN corepack enable
+# Tastegraph web: Next.js standalone output, multi-stage, non-root, with a healthcheck.
+# Build context is the repo root (see infra/docker-compose.yml).
+
+ARG NODE_IMAGE=node:22.20.0-bookworm-slim
+
+# ---- deps: install only the web app and its workspace dependency --------------------------
+FROM ${NODE_IMAGE} AS deps
+# pnpm version matches package.json "packageManager" (corepack in Node 22.20 cannot run pnpm 12).
+RUN npm install -g pnpm@12.18.0 && pnpm config set store-dir /pnpm/store
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/web/package.json apps/web/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter "@tastegraph/web..."
+
+# ---- build --------------------------------------------------------------------------------
+FROM deps AS build
 COPY apps/web apps/web
 COPY packages/api-client packages/api-client
-# Inlined into the client bundle at build time (see infra/docker-compose.yml build.args).
+# NEXT_PUBLIC_* values are inlined into the client bundle at build time.
 ARG NEXT_PUBLIC_API_URL=http://localhost:8000
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-RUN pnpm install --frozen-lockfile \
-    && pnpm -C apps/web build \
-    && chown -R node:node /repo
+ARG NEXT_PUBLIC_MEDIA_URL=
+ARG NEXT_PUBLIC_REPO_URL=
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL \
+    NEXT_PUBLIC_REPO_URL=$NEXT_PUBLIC_REPO_URL \
+    NEXT_TELEMETRY_DISABLED=1
+RUN pnpm -C apps/web build
+
+# ---- runtime: only the traced standalone server ------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+WORKDIR /app
+# outputFileTracingRoot is the repo root, so server.js sits under apps/web in the bundle.
+COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 USER node
 EXPOSE 3000
-ENV PORT=3000 HOSTNAME=0.0.0.0
-CMD ["pnpm", "-C", "apps/web", "start"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+CMD ["node", "apps/web/server.js"]
