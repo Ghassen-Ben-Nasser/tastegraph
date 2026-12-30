@@ -45,6 +45,7 @@ The pipeline gets a small `BlobStore` protocol: `put(key, bytes, content_type, c
 | prod | `S3Store` → S3-compatible bucket (**Cloudflare R2 proposed**, see ADR-0009) with a public custom domain / CDN in front | `https://media.<domain>` |
 
 - `S3Store` uses the plain S3 API (boto3/aioboto3-compatible endpoint URL, region, key and secret from env), so MinIO, R2, S3 and Tigris are all interchangeable by configuration only.
+- *Phase 6 note (2026-12-30):* the upstream `minio/minio` image left Docker Hub (the repository returns 404), so compose and CI now pin `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` by digest, a community build of the same server with the same `server /data` command, environment and health endpoint. `make check-images` fails CI if any pinned image stops resolving. The S3 API the pipeline talks to is unchanged.
 - The API never proxies image bytes. It returns URLs built from `MEDIA_BASE_URL` + key. The `item_images` table stores the key, width, height, format, bytes and the blur placeholder.
 
 ### Variant scheme

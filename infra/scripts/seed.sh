@@ -33,7 +33,8 @@ BASE_URL="https://amazon-berkeley-objects.s3.amazonaws.com/archives"
 LISTINGS_TAR_SIZE=87480320      # HEAD Content-Length, checked 2026-12-29
 IMAGES_TAR_SIZE=3253381120      # HEAD Content-Length, checked 2026-12-29
 
-file_size() { stat -L -f %z "$1" 2>/dev/null || stat -L -c %s "$1"; }
+# GNU first: on Linux, `stat -f` means "filesystem status", prints text and exits 0.
+file_size() { stat -L -c %s "$1" 2>/dev/null || stat -L -f %z "$1"; }
 
 # SHA-256 of the two archives, computed once (2026-12-29) with `shasum -a 256` over the
 # size-verified downloads used for every Phase 1 measurement (review SEC-10). A fresh download

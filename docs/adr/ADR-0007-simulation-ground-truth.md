@@ -359,7 +359,7 @@ throughput of 4.47 tasks/s on 6 workers. At 100 users per type, the pooled G2 mi
 difference (80% power, α = 0.05) is about 0.023–0.034, and the run fits the 2 h budget. The probe
 ran on evaluation users; only its variance and throughput were used, never its means. No
 strategy, hyperparameter, response default, relevance definition or gate changed. Reasoning in
-[docs/eval/ANALYSIS.md](../eval/ANALYSIS.md#choosing-n-power-check).
+[docs/eval/ANALYSIS.md](../eval/ANALYSIS.md#what-was-run) (evaluation-user counts).
 
 ### Amendment 2026-12-30: tuning split, reporting fixes (Phase 2 review)
 

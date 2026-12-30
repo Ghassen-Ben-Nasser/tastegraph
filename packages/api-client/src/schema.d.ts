@@ -1970,7 +1970,14 @@ export interface operations {
     };
     getEvalReport: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description `full` (default): the report file byte for byte. `summary` (Phase 6, additive): only
+                 *     the keys the Evaluation page reads, floats at 6 significant digits unless that would
+                 *     change a printed number; the body carries `view: summary`.
+                 */
+                view?: "full" | "summary";
+            };
             header?: never;
             path?: never;
             cookie?: never;

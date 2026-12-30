@@ -244,7 +244,6 @@ def test_write_report(report: dict[str, Any], tmp_path: Path) -> None:
     names = {p.name for p in paths}
     assert {
         "report.json",
-        "results.json",
         "RESULTS.md",
         "learning_curves.svg",
         "ndcg_by_family.svg",
@@ -252,7 +251,7 @@ def test_write_report(report: dict[str, Any], tmp_path: Path) -> None:
         "facet_recovery.svg",
     } <= names
     data = json.loads((tmp_path / "report.json").read_text())
-    assert data == json.loads((tmp_path / "results.json").read_text())
+    assert not (tmp_path / "results.json").exists()  # the old alias is gone
     assert data["charts"]
     md = (tmp_path / "RESULTS.md").read_text()
     assert "Quality gates" in md

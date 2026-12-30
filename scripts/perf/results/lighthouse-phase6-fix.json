@@ -1,0 +1,362 @@
+{
+ "web": "http://localhost:55644",
+ "api": "http://localhost:55643",
+ "runs": 3,
+ "lighthouse": "12.8.2",
+ "pages": {
+  "landing": {
+   "url": "/",
+   "median": {
+    "performance": 98,
+    "accessibility": 100,
+    "best_practices": 100,
+    "seo": 100,
+    "fcp_ms": 209.30990000000003,
+    "lcp_ms": 929.3099,
+    "tbt_ms": 0,
+    "cls": 0.08273906096773488,
+    "si_ms": 209.30990000000003,
+    "bytes": 793749
+   },
+   "runs": [
+    {
+     "performance": 97,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 210.79739999999998,
+     "lcp_ms": 930.7973999999999,
+     "tbt_ms": 0,
+     "cls": 0.08365158373281674,
+     "si_ms": 210.79739999999998,
+     "bytes": 793749,
+     "final_url": "http://localhost:55644/",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 209.30990000000003,
+     "lcp_ms": 929.3099,
+     "tbt_ms": 0,
+     "cls": 0.08273906096773488,
+     "si_ms": 209.30990000000003,
+     "bytes": 793749,
+     "final_url": "http://localhost:55644/",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 209.30989999999997,
+     "lcp_ms": 929.3099,
+     "tbt_ms": 0,
+     "cls": 0.08273906096773488,
+     "si_ms": 209.30989999999997,
+     "bytes": 793749,
+     "final_url": "http://localhost:55644/",
+     "runtime_error": null
+    }
+   ]
+  },
+  "swipe": {
+   "url": "/s/7733fe1e-e397-437b-89dc-4d37d09942c9/browse",
+   "median": {
+    "performance": 99,
+    "accessibility": 100,
+    "best_practices": 100,
+    "seo": 100,
+    "fcp_ms": 208.2824,
+    "lcp_ms": 1011.807,
+    "tbt_ms": 0,
+    "cls": 0.003883372734436564,
+    "si_ms": 208.2824,
+    "bytes": 791915
+   },
+   "runs": [
+    {
+     "performance": 99,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 211.80700000000002,
+     "lcp_ms": 1011.807,
+     "tbt_ms": 0,
+     "cls": 0.003883372734436564,
+     "si_ms": 216.86751941724518,
+     "bytes": 791915,
+     "final_url": "http://localhost:55644/s/7733fe1e-e397-437b-89dc-4d37d09942c9/browse",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 206.5353,
+     "lcp_ms": 1091.3972,
+     "tbt_ms": 0,
+     "cls": 0.003883372734436564,
+     "si_ms": 206.5353,
+     "bytes": 791916,
+     "final_url": "http://localhost:55644/s/7733fe1e-e397-437b-89dc-4d37d09942c9/browse",
+     "runtime_error": null
+    },
+    {
+     "performance": 99,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 208.2824,
+     "lcp_ms": 1008.2824,
+     "tbt_ms": 0,
+     "cls": 0.003883372734436564,
+     "si_ms": 208.2824,
+     "bytes": 791915,
+     "final_url": "http://localhost:55644/s/7733fe1e-e397-437b-89dc-4d37d09942c9/browse",
+     "runtime_error": null
+    }
+   ]
+  },
+  "recommendations": {
+   "url": "/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/recommendations",
+   "median": {
+    "performance": 97,
+    "accessibility": 100,
+    "best_practices": 100,
+    "seo": 100,
+    "fcp_ms": 210.21269999999998,
+    "lcp_ms": 1216.1635999999999,
+    "tbt_ms": 0,
+    "cls": 0.02538771933280799,
+    "si_ms": 210.21269999999998,
+    "bytes": 830402
+   },
+   "runs": [
+    {
+     "performance": 97,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 210.21269999999998,
+     "lcp_ms": 1220.8508000000002,
+     "tbt_ms": 0,
+     "cls": 0.02538771933280799,
+     "si_ms": 210.21269999999998,
+     "bytes": 830403,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/recommendations",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 208.69760000000002,
+     "lcp_ms": 1108.6976,
+     "tbt_ms": 0,
+     "cls": 0.02538771933280799,
+     "si_ms": 208.69760000000002,
+     "bytes": 830402,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/recommendations",
+     "runtime_error": null
+    },
+    {
+     "performance": 97,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 212.4808,
+     "lcp_ms": 1216.1635999999999,
+     "tbt_ms": 0,
+     "cls": 0.02538771933280799,
+     "si_ms": 212.4808,
+     "bytes": 830402,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/recommendations",
+     "runtime_error": null
+    }
+   ]
+  },
+  "profile": {
+   "url": "/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/profile",
+   "median": {
+    "performance": 98,
+    "accessibility": 100,
+    "best_practices": 100,
+    "seo": 100,
+    "fcp_ms": 207.7373,
+    "lcp_ms": 1164.0164,
+    "tbt_ms": 0,
+    "cls": 0.006721889775413711,
+    "si_ms": 616.9845404118375,
+    "bytes": 802277
+   },
+   "runs": [
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 207.71519999999998,
+     "lcp_ms": 1176.7640000000001,
+     "tbt_ms": 0,
+     "cls": 0.006721889775413711,
+     "si_ms": 648.0072427471787,
+     "bytes": 802278,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/profile",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 208.32209999999998,
+     "lcp_ms": 1164.0164,
+     "tbt_ms": 0,
+     "cls": 0.006721889775413711,
+     "si_ms": 484.95434856880127,
+     "bytes": 802277,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/profile",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 207.7373,
+     "lcp_ms": 1119.06315,
+     "tbt_ms": 0,
+     "cls": 0.006721889775413711,
+     "si_ms": 616.9845404118375,
+     "bytes": 802277,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/profile",
+     "runtime_error": null
+    }
+   ]
+  },
+  "lab": {
+   "url": "/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/lab",
+   "median": {
+    "performance": 98,
+    "accessibility": 100,
+    "best_practices": 100,
+    "seo": 100,
+    "fcp_ms": 208.15800000000002,
+    "lcp_ms": 1180.5812749999998,
+    "tbt_ms": 0,
+    "cls": 0,
+    "si_ms": 208.15800000000002,
+    "bytes": 875006
+   },
+   "runs": [
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 208.15800000000002,
+     "lcp_ms": 1108.158,
+     "tbt_ms": 0,
+     "cls": 0,
+     "si_ms": 208.15800000000002,
+     "bytes": 875069,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/lab",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 207.4841,
+     "lcp_ms": 1180.5812749999998,
+     "tbt_ms": 0,
+     "cls": 0,
+     "si_ms": 207.4841,
+     "bytes": 875006,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/lab",
+     "runtime_error": null
+    },
+    {
+     "performance": 98,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 210.089,
+     "lcp_ms": 1187.7447499999998,
+     "tbt_ms": 0,
+     "cls": 0,
+     "si_ms": 730.9959601688917,
+     "bytes": 875003,
+     "final_url": "http://localhost:55644/s/cb0eb6a3-28b3-4c75-99b3-7cb5d78518b2/lab",
+     "runtime_error": null
+    }
+   ]
+  },
+  "evaluation": {
+   "url": "/evaluation",
+   "median": {
+    "performance": 96,
+    "accessibility": 100,
+    "best_practices": 100,
+    "seo": 100,
+    "fcp_ms": 209.7611,
+    "lcp_ms": 1420.23335,
+    "tbt_ms": 0,
+    "cls": 0,
+    "si_ms": 209.7611,
+    "bytes": 1377016
+   },
+   "runs": [
+    {
+     "performance": 95,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 210.60250000000002,
+     "lcp_ms": 1541.3604999999998,
+     "tbt_ms": 0,
+     "cls": 0,
+     "si_ms": 210.60250000000002,
+     "bytes": 1377016,
+     "final_url": "http://localhost:55644/evaluation",
+     "runtime_error": null
+    },
+    {
+     "performance": 96,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 209.7611,
+     "lcp_ms": 1420.23335,
+     "tbt_ms": 0,
+     "cls": 0,
+     "si_ms": 209.7611,
+     "bytes": 1377016,
+     "final_url": "http://localhost:55644/evaluation",
+     "runtime_error": null
+    },
+    {
+     "performance": 96,
+     "accessibility": 100,
+     "best_practices": 100,
+     "seo": 100,
+     "fcp_ms": 208.11829999999998,
+     "lcp_ms": 1417.29655,
+     "tbt_ms": 0,
+     "cls": 0,
+     "si_ms": 208.11829999999998,
+     "bytes": 1377016,
+     "final_url": "http://localhost:55644/evaluation",
+     "runtime_error": null
+    }
+   ]
+  }
+ }
+}

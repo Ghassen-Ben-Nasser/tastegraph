@@ -771,7 +771,7 @@ async def test_eval_report_404_then_200_with_etag(make_client: Any, tmp_path: Pa
 async def test_eval_report_default_candidates(make_settings: Any) -> None:
     settings = make_settings()
     names = [p.name for p in settings.eval_report_candidates]
-    assert names == ["report.json", "results.json"]
+    assert names == ["report.json"]
     assert all(p.parent.name == "eval" for p in settings.eval_report_candidates)
 
 

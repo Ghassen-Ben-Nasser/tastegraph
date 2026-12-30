@@ -72,5 +72,7 @@ describe("SiteFooter", () => {
       "https://creativecommons.org/licenses/by/4.0/",
     );
     expect(screen.getByText(/not affiliated with the dataset's publishers/)).toBeInTheDocument();
+    // The credit line the dataset's README asks for (DATA_LICENSE.md, P6C-10).
+    expect(screen.getByText(/Credit for the data, including all images: Amazon\.com\./)).toBeInTheDocument();
   });
 });

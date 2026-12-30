@@ -75,7 +75,10 @@ class Settings(BaseSettings):
         description="Strategy of new sessions. If it is not registered in tastegraph_ml (yet), "
         "sessions fall back to rocchio_mmr, then random (logged).",
     )
-    default_embedding: str = "siglip2-base"
+    default_embedding: str = Field(
+        default="hybrid",  # the space the evaluation ran in and compose serves (ADR-0004 v2)
+        description="Embedding space of new sessions; must be a key of embedding_spaces.",
+    )
     embedding_spaces: str = DEFAULT_EMBEDDING_SPACES
     catalog_retry_s: float = Field(
         default=5.0,
@@ -149,8 +152,8 @@ class Settings(BaseSettings):
     )
     eval_report_path: Path | None = Field(
         default=None,
-        description="JSON served by `GET /v1/eval/report`. Unset: docs/eval/report.json, else "
-        "docs/eval/results.json, of the source checkout.",
+        description="JSON served by `GET /v1/eval/report`. Unset: docs/eval/report.json of the "
+        "source checkout.",
     )
 
     # --- HTTP edge
@@ -211,7 +214,7 @@ class Settings(BaseSettings):
         if self.eval_report_path is not None:
             return (self.eval_report_path,)
         docs = _REPO_ROOT / "docs" / "eval"
-        return (docs / "report.json", docs / "results.json")
+        return (docs / "report.json",)
 
     @field_validator("metrics_token", mode="before")
     @classmethod

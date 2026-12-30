@@ -71,6 +71,21 @@ def test_compose_default_strategy_matches_settings() -> None:
     assert set(found) == {Settings.model_fields["default_strategy"].default}
 
 
+def test_compose_default_embedding_matches_settings() -> None:
+    """Phase 6 (P6C-12): outside compose the API serves the space that was evaluated (hybrid)."""
+    import re  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    compose = (Path(__file__).resolve().parents[3] / "infra" / "docker-compose.yml").read_text()
+    found = re.findall(
+        r"TASTEGRAPH_DEFAULT_EMBEDDING: \$\{TASTEGRAPH_DEFAULT_EMBEDDING:-([a-z0-9_-]+)\}", compose
+    )
+    assert found, "TASTEGRAPH_DEFAULT_EMBEDDING not found in infra/docker-compose.yml"
+    default = Settings.model_fields["default_embedding"].default
+    assert set(found) == {default} == {"hybrid"}
+    assert default in Settings().embedding_space_map
+
+
 def test_settings_reject_bad_stage_targets() -> None:
     with pytest.raises(ValueError, match="unknown mode"):
         _ = Settings(stage_targets="feed=3").stage_target_map

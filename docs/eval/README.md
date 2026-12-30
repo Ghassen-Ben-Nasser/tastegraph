@@ -53,9 +53,8 @@ uv run tastegraph-eval run --config packages/eval/configs/imputation.toml \
   that flag a failed gate is still recorded in the report, but the command exits 0, so that
   `make eval` always produces an honest report.
 
-Outputs: `report.json` (served by `GET /v1/eval/report`), `results.json` (an identical copy),
-`RESULTS.md` (generated tables), `learning_curves.svg`, `ndcg_by_family.svg`, `latency.svg` and
-`facet_recovery.svg`.
+Outputs: `report.json` (served by `GET /v1/eval/report`), `RESULTS.md` (generated tables),
+`learning_curves.svg`, `ndcg_by_family.svg`, `latency.svg` and `facet_recovery.svg`.
 
 ## Long runs: checkpoints, worker cap, load guard
 

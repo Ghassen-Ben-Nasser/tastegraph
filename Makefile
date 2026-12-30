@@ -14,7 +14,15 @@ AUDIT_IGNORE ?= GHSA-rr9w-vmjp-9cg9
 MYPY_STRICT := packages/ml/src packages/eval/src services/api/src services/api/alembic packages/ml/benchmarks
 MYPY_LENIENT := services/pipeline/src
 
-.PHONY: help install up down logs seed eval eval-tuning eval-smoke eval-smoke-docs eval-smoke-check test test-py test-web test-ci-scripts lint typecheck fmt api-client audit db-roles
+# The CI lint, typecheck, eval-smoke and e2e-stack jobs install the locked environment without
+# torch's Linux-only CUDA stack (nvidia-*, cuda-*, triton: about 2.6 GB of x86_64 wheels per
+# job). None of them imports torch: mypy only reads torch's type hints (so torch itself stays),
+# and the synthetic seed runs the torch-free stages. python-test installs everything, because
+# one embed-stage test imports torch. The list is read from uv.lock, so a new CUDA wheel is
+# skipped too. CI sets UV_NO_SYNC=1 so that a later `uv run` does not install them again.
+UV_CI_SKIP = $(shell grep -oE '^name = "(nvidia-[a-z0-9-]+|cuda-[a-z0-9-]+|triton)"' uv.lock | cut -d'"' -f2)
+
+.PHONY: help install ci-sync check-images up down logs seed eval eval-tuning eval-smoke eval-smoke-docs eval-smoke-check test test-py test-web test-ci-scripts lint typecheck fmt api-client audit db-roles
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -22,6 +30,12 @@ help: ## Show available targets
 install: ## Install Python (uv) and JS (pnpm) dependencies
 	uv sync
 	pnpm install
+
+ci-sync: ## CI: install the locked Python environment without the CUDA wheels (run later steps with UV_NO_SYNC=1)
+	uv sync --frozen $(addprefix --no-install-package ,$(UV_CI_SKIP))
+
+check-images: ## CI: fail if a pinned image (compose, Dockerfiles, workflow) no longer resolves on its registry
+	bash scripts/ci/check_images.sh
 
 up: ## Start the local stack (postgres+pgvector, minio, api, web)
 	$(COMPOSE) up -d --build
@@ -137,7 +151,9 @@ E2E_STACK_WEB_PORT ?= 53000
 E2E_STACK_ENV := COMPOSE_PROJECT_NAME=$(E2E_STACK_PROJECT) CI_MEDIA_DIR=$(E2E_STACK_WORK)/media \
 	POSTGRES_PORT=$(E2E_STACK_PG_PORT) MINIO_PORT=$(E2E_STACK_MINIO_PORT) MINIO_CONSOLE_PORT=$(E2E_STACK_MINIO_CONSOLE_PORT) \
 	API_PORT=$(E2E_STACK_API_PORT) WEB_PORT=$(E2E_STACK_WEB_PORT)
-E2E_STACK_COMPOSE := $(E2E_STACK_ENV) docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml
+# Extra `-f <file>` overrides for a local experiment (e.g. a different image); CI leaves it empty.
+E2E_STACK_COMPOSE_EXTRA ?=
+E2E_STACK_COMPOSE := $(E2E_STACK_ENV) docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml $(E2E_STACK_COMPOSE_EXTRA)
 
 e2e-stack: ## CI job e2e-stack, locally: compose stack + synthetic seed + Playwright, then teardown (no ABO download)
 	$(MAKE) --no-print-directory e2e-stack-up

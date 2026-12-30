@@ -196,11 +196,10 @@ def test_generated_report_conforms_to_openapi(h2h_report: dict[str, Any]) -> Non
 @pytest.mark.skipif(
     not (REPO / "docs" / "eval" / "report.json").exists(), reason="make eval has not run"
 )
-def test_committed_report_conforms_and_matches_results() -> None:
+def test_committed_report_conforms() -> None:
     body = (REPO / "docs" / "eval" / "report.json").read_bytes()
     doc = json.loads(body)
     assert _conforms(doc, _eval_report_schema()) == []
-    assert (REPO / "docs" / "eval" / "results.json").read_bytes() == body
     assert doc["n_errors"] == 0
     api_schemas = pytest.importorskip("tastegraph_api.schemas")
     model = api_schemas.EvalReport.model_validate(doc)

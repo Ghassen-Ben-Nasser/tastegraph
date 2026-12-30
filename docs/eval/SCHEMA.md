@@ -2,8 +2,8 @@
 
 `docs/eval/report.json` is written by `tastegraph-eval run` and served verbatim by
 `GET /v1/eval/report` (OpenAPI `EvalReport`, which fixes only the provenance fields and allows
-additional properties). `docs/eval/results.json` is a byte-identical copy kept under the name
-the harness docs use. The schema is owned by `packages/eval`; any breaking change bumps
+additional properties). It is the only JSON the writer emits (the byte-identical `results.json`
+alias of earlier phases was removed in Phase 6). The schema is owned by `packages/eval`; any breaking change bumps
 `schema_version`. Additive keys keep the version.
 
 Conventions:

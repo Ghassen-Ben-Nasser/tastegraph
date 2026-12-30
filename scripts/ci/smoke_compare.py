@@ -17,6 +17,15 @@ Volatile fields are stripped before comparing: wall-clock provenance (``generate
 ``latency``, and every key that ends in ``_ms`` or ``_s``. Floats are compared after rounding
 to ``--digits`` significant digits (default 10) so that summation order noise in the last ulp
 does not count, while any real metric change does.
+
+The two fresh runs come from the same machine, so they are compared at those 10 digits. The
+committed report was generated on another machine (a developer's macOS / Accelerate BLAS, while
+CI runs Linux / OpenBLAS), and the BLAS libraries round differently: on the Phase 6 check, 45 of
+47,253 floats of the smoke report differed between macOS and Linux, by at most 2.6e-5 absolute.
+Floats are therefore compared with the committed report under a tolerance
+(``math.isclose(rel_tol=1e-3, abs_tol=1e-4)``, ``--committed-rel-tol`` / ``--committed-abs-tol``),
+while the structure, every integer (counts, sizes) and every string must match exactly. A
+code or config change that leaves every metric within that tolerance is not detected here.
 """
 
 from __future__ import annotations
@@ -73,8 +82,25 @@ def normalize(obj: Any, digits: int = 10) -> Any:
     return obj
 
 
-def diff(a: Any, b: Any, path: str = "$", limit: int = 20) -> list[str]:
-    """Paths where ``a`` and ``b`` differ (at most ``limit``)."""
+def _close(x: Any, y: Any, rel_tol: float, abs_tol: float) -> bool:
+    """Equal, or both floats within the tolerance (ints, bools and strings must be equal)."""
+    if x == y:
+        return True
+    if isinstance(x, float) and isinstance(y, float) and (rel_tol > 0 or abs_tol > 0):
+        return math.isclose(x, y, rel_tol=rel_tol, abs_tol=abs_tol)
+    return False
+
+
+def diff(
+    a: Any,
+    b: Any,
+    path: str = "$",
+    limit: int = 20,
+    *,
+    rel_tol: float = 0.0,
+    abs_tol: float = 0.0,
+) -> list[str]:
+    """Paths where ``a`` and ``b`` differ (at most ``limit``); floats within the tolerance match."""
     out: list[str] = []
 
     def walk(x: Any, y: Any, p: str) -> None:
@@ -94,7 +120,7 @@ def diff(a: Any, b: Any, path: str = "$", limit: int = 20) -> list[str]:
                 return
             for i, (u, v) in enumerate(zip(x, y, strict=True)):
                 walk(u, v, f"{p}[{i}]")
-        elif x != y:
+        elif not _close(x, y, rel_tol, abs_tol):
             out.append(f"{p}: {json.dumps(x)[:80]} != {json.dumps(y)[:80]}")
 
     walk(a, b, path)
@@ -115,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("run_b", type=pathlib.Path)
     ap.add_argument("--committed", type=pathlib.Path, default=None)
     ap.add_argument("--digits", type=int, default=10)
+    ap.add_argument("--committed-rel-tol", type=float, default=1e-3)
+    ap.add_argument("--committed-abs-tol", type=float, default=1e-4)
     args = ap.parse_args(argv)
 
     a, b = load_report(args.run_a), load_report(args.run_b)
@@ -135,7 +163,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.committed is not None:
         c = load_report(args.committed)
-        dc = diff(normalize(c, args.digits), na)
+        dc = diff(
+            normalize(c, args.digits),
+            na,
+            rel_tol=args.committed_rel_tol,
+            abs_tol=args.committed_abs_tol,
+        )
         if dc:
             failed = True
             print(

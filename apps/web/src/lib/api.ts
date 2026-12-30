@@ -275,7 +275,9 @@ export function createPublicApi(baseUrl: string = API_URL) {
     createSession: () => unwrap(client.POST("/v1/sessions", {})),
     getCatalogMap: () => unwrap(client.GET("/v1/catalog/map", {})),
     getItem: (itemId: string) => unwrap(client.GET("/v1/items/{item_id}", { params: { path: { item_id: itemId } } })),
-    getEvalReport: () => unwrap(client.GET("/v1/eval/report", {})),
+    // The page's summary view: the same printed numbers, about a third of the gzipped bytes
+    // (DOD7-eval-lighthouse; services/api/src/tastegraph_api/eval_summary.py).
+    getEvalReport: () => unwrap(client.GET("/v1/eval/report", { params: { query: { view: "summary" } } })),
   };
 }
 

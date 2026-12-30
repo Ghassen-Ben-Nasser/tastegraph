@@ -1,0 +1,45 @@
+# Tastegraph API on Fly.io: a TEMPLATE, never executed (ADR-0009). Creating the app, the
+# database or any secret needs the user's approval first.
+#
+# Run from the repository root, so the Docker build context is the whole repo:
+#   fly deploy --config infra/deploy/fly.toml --dockerfile infra/docker/api/Dockerfile .
+# Secrets (values never go in this file; names in infra/deploy/env.production.example):
+#   fly secrets set TASTEGRAPH_DATABASE_URL=... TASTEGRAPH_MIGRATION_DATABASE_URL=... \
+#     TASTEGRAPH_METRICS_TOKEN=...
+
+app = "tastegraph-api"   # TBD: the final app name
+primary_region = "iad"   # same region as Vercel's default functions region and the database
+
+[deploy]
+  # Migrate once per release as the schema owner; the servers never migrate (entrypoint.sh).
+  release_command = "sh -c 'alembic -c /app/services/api/alembic.ini -x db_url=$TASTEGRAPH_MIGRATION_DATABASE_URL upgrade head'"
+
+[env]
+  TASTEGRAPH_MIGRATE_ON_START = "0"
+  TASTEGRAPH_DEFAULT_STRATEGY = "hybrid"
+  TASTEGRAPH_DEFAULT_EMBEDDING = "hybrid"
+  TASTEGRAPH_TRUSTED_PROXY_HOPS = "1"           # one appending proxy (Fly's edge)
+  TASTEGRAPH_CORS_ORIGINS = "https://TBD.vercel.app"   # the Vercel production domain
+  TASTEGRAPH_MEDIA_BACKEND = "s3"
+  TASTEGRAPH_MEDIA_BASE_URL = "https://TBD-media-domain"  # R2 public bucket or custom domain
+  # The image does not contain docs/eval/report.json (compose mounts it). Before the first
+  # deploy, either COPY it into the image at this path or mount a volume holding it.
+  TASTEGRAPH_EVAL_REPORT_PATH = "/app/docs/eval/report.json"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"    # keep the in-memory catalog warm (ADR-0006, ADR-0009)
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/v1/ready"           # 200 only once the catalog is loaded
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

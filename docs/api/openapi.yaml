@@ -528,6 +528,15 @@ paths:
       operationId: getEvalReport
       summary: The committed evaluation report (`docs/eval/report.json`) consumed by the Lab page.
       security: []
+      parameters:
+        - name: view
+          in: query
+          required: false
+          description: |
+            `full` (default): the report file byte for byte. `summary` (Phase 6, additive): only
+            the keys the Evaluation page reads, floats at 6 significant digits unless that would
+            change a printed number; the body carries `view: summary`.
+          schema: { type: string, enum: [full, summary], default: full }
       responses:
         '200':
           description: Evaluation report.

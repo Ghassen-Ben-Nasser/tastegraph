@@ -954,3 +954,62 @@ and tests per finding are in `docs/review/phase5-fixes.md`, section "Phase 5 ver
     0 failed. The API log over these runs holds 89 responses of 429, and none surfaced as a test
     failure. Then `down -v --rmi local`.
   - The clean copy is deleted.
+
+## 2026-12-30 — Phase 6 fixer: infra blockers, doc accuracy, deploy templates
+
+- **MinIO image swapped.** `minio/minio` left Docker Hub (repository 404), so `make up` failed
+  on any machine without a cached copy. `infra/docker-compose.yml` now pins
+  `pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bf…2372`, the community build CI already
+  used (same `server /data` command, env and curl healthcheck). `make check-images`: all 6
+  pinned images resolve. ADR-0008 has a note. A cold-cache `make up` on a fresh machine is
+  still to be timed.
+- **`seed.sh` on Linux.** `file_size()` tried BSD `stat -f %z` first; on GNU it prints
+  filesystem info and exits 0, so the archive size never matched (4 seed-script tests timed out
+  in CI, and a Linux `make seed` re-downloaded 3.25 GB). GNU `stat -c %s` now goes first;
+  `services/pipeline/tests/test_seed_script.py` 5 passed on macOS.
+- **Default embedding.** `TASTEGRAPH_DEFAULT_EMBEDDING` now defaults to `hybrid` in
+  `settings.py`, the space the evaluation ran in and compose serves; a unit test keeps the
+  compose and code defaults equal. The API test fixture sets `siglip2-base` explicitly for its
+  single synthetic space.
+- **`results.json` alias removed.** The six `docs/eval/**/results.json` copies (identical to
+  `report.json`, see the Phase 2 entry above) are deleted, and the API no longer falls back to
+  `results.json`. The Phase 2 and Phase 3 entries that mention it are historical.
+- **Reproducibility evidence.** Re-aggregating the main run from its checkpoint gave a report
+  equal to the committed one in every key except provenance and timings, byte-identical
+  charts, and a `RESULTS.md` that differs only in its provenance lines. Re-applying the tuning
+  rules gave a byte-identical `rules.json`. A full re-simulation from a commit is still owed
+  (EVALUATION.md §2 and limitation 10).
+- **Deploy templates** for ADR-0009 are in `infra/deploy/` (Fly.io `fly.toml`, Vercel
+  `vercel.json`, `env.production.example`), never executed. ADR-0009's draft names were
+  corrected (`/v1/ready`, `NEXT_PUBLIC_MEDIA_URL`). Compose now passes `NEXT_PUBLIC_REPO_URL`
+  to the web build.
+- **Doc accuracy.** The hybrid ranks with `facet_blend = 0.5` (a 50/50 blend of B's and the
+  facet's posterior), not B alone; C's like-share prune is off. Lighthouse and API latency
+  claims now carry the Phase 6 re-check (`/evaluation` 90) and the earlier-catalog caveat; the
+  budget disclosure lists every budget; the CI claims say the workflow has not run on GitHub.
+
+## 2026-12-30 — Phase 6 final fixer: Evaluation summary view, mobile footer, credit line
+
+- **`GET /v1/eval/report?view=summary` (additive).** The Evaluation page scored 90 in Lighthouse
+  (one run 89) because it waited for the whole 8.3 MB report. The summary view keeps only what
+  `apps/web/src/lib/eval-report.ts` reads. Floats in `cells` and `comparisons` are written with
+  6 significant digits, unless that would change a number as the page prints it; then the
+  original float is kept. `view=full` stays the default and is byte for byte. Gzipped size:
+  1,423,300 B → 605,373 B. Lighthouse `/evaluation`: 96 (runs 95/96/96, LCP 1,420 ms; synthetic
+  catalog, [perf.md](perf.md#phase-6-fix-the-evaluation-page-loads-a-summary-view)). The OpenAPI
+  draft and the generated TS client carry the parameter. No strategy or evaluation code changed
+  (code hash `fe5dff08a865`).
+- **Mobile footer on stage pages (P6C-13).** On a phone the pair was shorter than the screen,
+  so the site footer sat between the pair and the fixed action bar. On pages with the bar, the
+  page area is now at least one screen tall (`100svh`), so the footer starts below the fold and
+  stays one scroll away. The footer is not hidden, because the CC BY attribution belongs on every
+  page. E2E: `P6C-13` in `apps/web/e2e/phase5.spec.ts`. Visual baselines re-rendered (darwin and
+  `make e2e-baselines-linux`). `docs/media/mobile-compare.webp` was recaptured on a
+  `make up && make seed` stack of this working tree (full 3,465-item catalog, own project name
+  and ports, torn down after). The session was real: 10 swipes and 1 pair sent through the API,
+  then the compare page shot with Playwright at the iPhone 13 viewport.
+- **Footer credit (P6C-10).** The footer now carries the dataset README's credit line, "Credit
+  for the data, including all images: Amazon.com", as `DATA_LICENSE.md` does.
+- **ADR-0007 link.** The 2026-12-29 power-check amendment linked to a heading ANALYSIS.md does
+  not have. It now points to `#what-was-run`. The pinned amendment range (lines 477–713) and its
+  SHA-256 are unchanged.

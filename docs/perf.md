@@ -8,6 +8,8 @@ file, run on the machine described next. Raw outputs are in [`scripts/perf/resul
 | Check | Target | Result |
 |---|---|---|
 | Lighthouse desktop, 6 pages (cold cache, median of 3) | ≥ 90 performance / accessibility / best practices | **97–99 / 100 / 100** on every page (after the fixes below; before them, `/evaluation` scored 83 and Lab 94, in a warm-cache single run that is not directly comparable) |
+| Lighthouse re-check after Phase 5 (synthetic catalog, [details](#phase-6-re-check-after-the-phase-5-changes)) | same | 98 / 100 / 100 on five pages. `/evaluation` dropped to 90 (runs 89/90/90) because the Phase 5 report is 3.7× larger |
+| Lighthouse after the report fix (synthetic catalog, [details](#phase-6-fix-the-evaluation-page-loads-a-summary-view)) | same | **97–99 / 100 / 100** on every page; **`/evaluation` 96** (runs 95/96/96) |
 | Next-item selection p95, 50 concurrent sessions, 5 min steady (ADR-0006) | < 120 ms | **11.0–17.5 ms** (`GET …/next`), **14.2–23.4 ms** (event + next selection in one round trip) |
 | Recommendations p95, same load | < 300 ms | **18.1 ms** (`bayes_bt`) · **34.4 ms** (`hybrid`) |
 | Error rate, same load | — | **0** of 14,783 and 14,778 requests; 0 × 429 |
@@ -88,6 +90,75 @@ Even with a warm cache for fonts and scripts, `/evaluation` scored 83; after the
 - **Fonts are ~380 KiB of every cold load** (389,223 B in 5 preloaded files). Newsreader with its `opsz` axis is 280,334 B of that (italic 147,773 B, normal 132,561 B). Albert Sans is 67,698 B (normal plus italic) and JetBrains Mono 41,191 B. The fonts are the largest item on every page and the main reason LCP is ~1 s cold. Dropping the `opsz` axis, or not preloading the Newsreader italic, would change or delay the typography in `docs/DESIGN.md` §3, so that is a design decision, not a cheap perf fix.
 - Lighthouse reports 51–83 KiB of unused JavaScript per page. The scores are already ≥ 96 on every run.
 - Landing CLS 0.057–0.074 on a cold load (inside the "good" threshold of 0.1).
+
+### Phase 6 re-check (after the Phase 5 changes)
+
+Phase 5 changed the web app and regenerated the evaluation report, so Lighthouse was run again on commit `156e31f`, same script, same Lighthouse 12.8.2 and Chrome 159.0.8154.113, desktop preset, median of 3 cold runs. 1-min load average 3.58 at the start and 4.34 at the end (17:14–17:16, 2026-12-30). Summary: [`lighthouse-phase6.json`](../scripts/perf/results/lighthouse-phase6.json).
+
+The stack differs from the Phase 3 run above in one way that matters: it is the CI E2E stack (`make e2e-stack-up` + `make e2e-stack-seed`, production `next build`, 1 API worker) with the **synthetic 322-item catalog**, not the full ABO catalog, so product images are small generated thumbnails. Accessibility and best practices are comparable with the table above. Performance on the image pages is not directly comparable. The Evaluation page shows no product images, so its numbers are comparable.
+
+```bash
+make e2e-stack-up e2e-stack-seed E2E_STACK_PROJECT=tg-p6ci E2E_STACK_PG_PORT=55920 \
+  E2E_STACK_MINIO_PORT=55921 E2E_STACK_MINIO_CONSOLE_PORT=55922 E2E_STACK_API_PORT=55923 E2E_STACK_WEB_PORT=55924
+LH_NODE_MODULES=<scratch>/node_modules WEB=http://localhost:55924 API=http://localhost:55923 \
+  node scripts/perf/lighthouse.mjs --out <scratch>/lh-out --runs 3
+```
+
+The run also passed `E2E_STACK_COMPOSE_EXTRA="-f <scratch>/minio-override.yml"`, which swaps the MinIO image for `pgsty/minio:RELEASE.2026-08-04T00-00-00Z`, because `minio/minio` is no longer on Docker Hub (see `make check-images`; since then `infra/docker-compose.yml` pins `pgsty/minio` itself, so the override is no longer needed). The pages never touch MinIO: media is served by the API's local backend.
+
+| Page | Performance | Accessibility | Best practices | SEO | FCP ms | LCP ms | TBT ms | CLS | Transfer |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Landing | 98 | 100 | 100 | 100 | 212 | 930 | 0 | 0.083 | 793,215 B |
+| Swipe stage | 98 | 100 | 100 | 100 | 207 | 1,139 | 0 | 0.002 | 792,040 B |
+| Recommendations | 98 | 100 | 100 | 100 | 209 | 1,109 | 0 | 0.021 | 831,057 B |
+| Profile | 98 | 100 | 100 | 100 | 210 | 1,166 | 0 | 0.007 | 799,379 B |
+| Lab | 98 | 100 | 100 | 100 | 208 | 1,183 | 0 | 0 | 873,191 B |
+| Evaluation | **90** | 100 | 100 | 100 | 209 | **2,146** | 0 | 0 | **2,194,415 B** |
+
+Per-run performance scores: landing 98/98/98, swipe 98/98/98, recommendations 98/98/97, profile 98/98/98, Lab 98/98/98, evaluation **89**/90/90. Accessibility and best practices were 100 on every run of every page.
+
+**The Evaluation page regressed, from 97 to 90.** One of its three runs scored 89, below the ≥ 90 target. The cause is the payload: Phase 5's `docs/eval/report.json` is 8,318,750 B (Phase 3: 2,228,464 B). `GET /v1/eval/report` now transfers 1,423,788 B gzipped (Phase 3: 343,512 B), and the page cannot paint its largest element until that response has arrived and been parsed (LCP 2.1 s). The page renders only a summary of the report, so the fix is on the app side. It is described in the next section.
+
+### Phase 6 fix: the Evaluation page loads a summary view
+
+`GET /v1/eval/report` takes an optional `view` parameter. `view=full` (the default) still returns the file byte for byte. `view=summary` returns only what the page reads (`apps/web/src/lib/eval-report.ts`):
+
+- In `cells`, it drops calibration tables, counts, facet segmentation and per-estimate `n`.
+- In `comparisons`, it drops wins, losses, ties and group counts.
+- In those two sections, floats are written with 6 significant digits. Where that would change a number as the page prints it (3 or 4 decimals, or 2 significant digits), the original float is kept.
+- Everything else, such as provenance, config, gates and latency, is unchanged.
+
+The web client asks for `view=summary`. Code: `services/api/src/tastegraph_api/eval_summary.py`. Tests: `services/api/tests/test_eval_summary.py`. One of them checks, against the committed `docs/eval/report.json`, that every value the summary keeps prints the same as in the full report and that nothing the page reads is dropped. Strategy and evaluation code are untouched (code hash still `fe5dff08a865`).
+
+Size of the committed report (gzip level 6, measured with `curl -s -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: gzip' "$API/v1/eval/report?view=…"` on the stack below):
+
+| View | On the wire (gzip) |
+|---|---:|
+| `full` | 1,423,300 B |
+| `summary` | 605,373 B |
+
+Lighthouse was run again with the same script, Lighthouse 12.8.2 and desktop preset, median of 3 cold runs. The stack was the same kind as the re-check above: the CI E2E stack with the synthetic 322-item catalog, production `next build`, on commit `156e31f` plus the uncommitted Phase 6 tree. The 1-min load average was 3.51 at the start and 2.10 at the end (18:32–18:34, 2026-12-30). Summary: [`lighthouse-phase6-fix.json`](../scripts/perf/results/lighthouse-phase6-fix.json).
+
+```bash
+make e2e-stack-up e2e-stack-seed E2E_STACK_PROJECT=tg-p6fix E2E_STACK_WORK=$PWD/data/derived/ci_seed_p6fix \
+  E2E_STACK_PG_PORT=55640 E2E_STACK_MINIO_PORT=55641 E2E_STACK_MINIO_CONSOLE_PORT=55642 \
+  E2E_STACK_API_PORT=55643 E2E_STACK_WEB_PORT=55644
+LH_NODE_MODULES=<scratch>/node_modules WEB=http://localhost:55644 API=http://localhost:55643 \
+  node scripts/perf/lighthouse.mjs --out <scratch>/lh-out --runs 3
+```
+
+| Page | Performance | Accessibility | Best practices | SEO | FCP ms | LCP ms | TBT ms | CLS | Transfer |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Landing | 98 | 100 | 100 | 100 | 209 | 929 | 0 | 0.083 | 793,749 B |
+| Swipe stage | 99 | 100 | 100 | 100 | 208 | 1,012 | 0 | 0.004 | 791,915 B |
+| Recommendations | 97 | 100 | 100 | 100 | 210 | 1,216 | 0 | 0.025 | 830,402 B |
+| Profile | 98 | 100 | 100 | 100 | 208 | 1,164 | 0 | 0.007 | 802,277 B |
+| Lab | 98 | 100 | 100 | 100 | 208 | 1,181 | 0 | 0 | 875,006 B |
+| Evaluation | **96** | 100 | 100 | 100 | 210 | **1,420** | 0 | 0 | **1,377,016 B** |
+
+Per-run performance scores: landing 97/98/98, swipe 99/98/99, recommendations 97/98/97, profile 98/98/98, Lab 98/98/98, evaluation 95/96/96. Accessibility, best practices and SEO were 100 on every run of every page. The Evaluation page went from 90 to 96, and its LCP from 2,146 ms to 1,420 ms. It still waits for the report before its largest element paints, so a much larger future report would bring the problem back. Splitting the per-cell curves out of the first response would be the next step. The run was on the synthetic catalog, which does not change the Evaluation page (it shows no product images). A run on the full ABO catalog is TBD.
+
+Teardown: `make e2e-stack-down` with the same variables removed the `tg-p6fix` containers, volumes, network and locally built images. The seed directory and the scratch Lighthouse install were deleted.
 
 ## 2. Load test (k6)
 

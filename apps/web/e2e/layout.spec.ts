@@ -223,7 +223,7 @@ test("SEC-P2-04: the CSP is sent and the app runs under it without violations", 
 test("Evaluation: the footer stays below the fold before and after the report renders", async ({ page }) => {
   let release: () => void = () => {};
   const gate = new Promise<void>((r) => (release = r));
-  await page.route("**/v1/eval/report", async (route) => {
+  await page.route("**/v1/eval/report*", async (route) => {
     await gate;
     await route.continue();
   });

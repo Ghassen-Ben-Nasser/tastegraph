@@ -22,7 +22,7 @@ schema names, properties, `required` sets and enums.
 | `PUT /v1/sessions/{id}/strategy` | done. Rebuilds the target's state from the event log (catch-up of a stored state, else a full replay), then makes it active. Bit-for-bit equal to a fresh replay (tested) |
 | `GET /v1/items/{id}` | done (`Cache-Control: public, max-age=3600`, `ETag`, 304). Lists every stored variant (256 / 512 / 1024 when the pipeline wrote them); `image.url` is the largest |
 | `GET /v1/catalog/map` | done. Columnar UMAP points (ids, x, y, cluster, category index, smallest thumbnail URL) + cluster summaries. Built once per catalog load; strong `ETag`, 304, gzip when accepted, `Cache-Control: public, max-age=300` |
-| `GET /v1/eval/report` | done. Serves `EVAL_REPORT_PATH` (default `docs/eval/report.json`, then `results.json`) verbatim, `ETag` / 304; 404 problem while the file is missing or not a JSON object |
+| `GET /v1/eval/report` | done. Serves `EVAL_REPORT_PATH` (default `docs/eval/report.json`) verbatim, `ETag` / 304; 404 problem while the file is missing or not a JSON object. `?view=summary` (Phase 6) returns only what the Evaluation page reads, with the same printed numbers (`eval_summary.py`; 605 KB instead of 1.42 MB gzipped for the Phase 5 report) |
 | `GET /v1/health`, `GET /v1/ready`, `GET /metrics` | done |
 
 ## Layout
@@ -88,8 +88,8 @@ several model versions (C7).
 | `LAB_CACHE_SIZE` | 256 | LRU entries of replayed Lab states (and as many comparison results) per process |
 | `LAB_WORKERS` | 2 | threads of the Lab comparison pool; at most 2x this many comparisons are in flight, more get 503 `unavailable` + `Retry-After: 1` (SEC-P2-01). Strategy switches and every other strategy call use the `STRATEGY_WORKERS` pool, so a Lab flood cannot starve them |
 | `RETENTION_IDLE_DAYS` | 30 | default horizon of `tastegraph-api-purge` |
-| `EVAL_REPORT_PATH` | unset | file served by `GET /v1/eval/report`; unset = `docs/eval/report.json`, then `docs/eval/results.json` under the repo root |
-| `DEFAULT_EMBEDDING` | `siglip2-base` | compose sets `hybrid` (ADR-0002, the Phase 2 served default); the code default stays `siglip2-base` for single-space test catalogs |
+| `EVAL_REPORT_PATH` | unset | file served by `GET /v1/eval/report`; unset = `docs/eval/report.json` under the repo root |
+| `DEFAULT_EMBEDDING` | `hybrid` | the evaluated and served space (ADR-0002, ADR-0004); must be a key of `EMBEDDING_SPACES`. A single-space synthetic catalog sets it explicitly (the API tests use `siglip2-base`) |
 | `EMBEDDING_SPACES` | `siglip2-base=google/siglip2-base-patch16-256,dinov2-base=facebook/dinov2-base,hybrid=hybrid:siglip2+dinov2` | logical name -> `embeddings.model` |
 | `CATALOG_RETRY_S` | 5 | |
 | `STAGE_TARGETS` | `swipe=10,pair=12,grid=1` | `StageProgress` targets |
@@ -238,7 +238,8 @@ docker run -d --rm --name tg-p1-api-pg --network tg-p1-api-net -p 127.0.0.1:5544
 docker build -f infra/docker/api/Dockerfile -t tastegraph-api:p1-test .
 docker run -d --rm --name tg-p1-api-app --network tg-p1-api-net -p 127.0.0.1:55443:8000 \
   -e TASTEGRAPH_DATABASE_URL=postgresql+asyncpg://tastegraph:tastegraph@tg-p1-api-pg:5432/tastegraph \
-  -e TASTEGRAPH_EMBEDDING_SPACES=siglip2-base=synthetic/random-unit -e TASTEGRAPH_RATE_LIMIT_ENABLED=false \
+  -e TASTEGRAPH_EMBEDDING_SPACES=siglip2-base=synthetic/random-unit -e TASTEGRAPH_DEFAULT_EMBEDDING=siglip2-base \
+  -e TASTEGRAPH_RATE_LIMIT_ENABLED=false \
   tastegraph-api:p1-test
 TASTEGRAPH_DATABASE_URL=postgresql+asyncpg://tastegraph:tastegraph@127.0.0.1:55442/tastegraph \
   uv run python -m tastegraph_api.dev_seed --n 1000 --dim 768 --reduced-dim 64

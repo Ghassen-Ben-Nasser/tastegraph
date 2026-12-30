@@ -249,8 +249,15 @@
 /*
  * Pages with a fixed mobile action bar (deck, pair, grid): the footer gets room under the bar so
  * attribution is never covered, without a spacer that makes the interaction surface scroll.
+ * The page area is at least one screen tall, so on a short stage (a pair) the footer starts
+ * below the fold instead of sitting between the stage and the bar (P6C-13). It stays one
+ * scroll away on every page, as the CC BY attribution requires.
  */
 @media (max-width: 39.999rem) {
+  body[data-bottom-bar] #main {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
   body[data-bottom-bar] footer {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }

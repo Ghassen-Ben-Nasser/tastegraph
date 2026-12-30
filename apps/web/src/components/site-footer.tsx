@@ -20,7 +20,8 @@ export function SiteFooter() {
           <a className={link} href={CC_BY_URL} rel="license noopener noreferrer" target="_blank">
             CC BY 4.0
           </a>
-          . Images may have been resized and filtered. Tastegraph is an independent demo and is not
+          . Credit for the data, including all images: Amazon.com. Images may have been resized and
+          filtered. Tastegraph is an independent demo and is not
           affiliated with the dataset&apos;s publishers. Typefaces: Albert Sans, Newsreader, JetBrains
           Mono (SIL OFL 1.1).
           {" "}

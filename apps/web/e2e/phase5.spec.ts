@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { adopt, seedSession, tid } from "./support";
+import { adopt, seedOneShortOf, seedSession, tid } from "./support";
 
 /**
  * Phase 5 web fixes that only a real layout engine can check (docs/review/findings.md): UX4-07
@@ -94,4 +94,25 @@ test("QA3-X15: header and footer links take a tap 12 px above their text on touc
     expect(await hits(page, l, b.x + b.width / 2, b.y - 10), `${await l.textContent()} misses a tap 10 px above`).toBe(true);
     expect(await hits(page, l, b.x + b.width / 2, b.y + b.height + 10), `${await l.textContent()} misses a tap 10 px below`).toBe(true);
   }
+});
+
+/**
+ * Phase 6 (P6C-13): on a phone the pair is shorter than the screen, and the site footer used to
+ * render between the pair and the fixed action bar. The footer now starts below the fold on every
+ * stage, and it is still reachable by scrolling (CC BY attribution on every page).
+ */
+test("P6C-13: on a phone the footer starts below the fold on the compare stage", async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, "mobile layout check");
+  const s = await seedOneShortOf(request, "pair");
+  await adopt(page, s);
+  await page.goto(`/s/${s.id}/compare`);
+  await expect(tid(page, "pair")).toBeVisible();
+  const m = await page.evaluate(() => {
+    const f = document.querySelector("footer")!;
+    return { top: f.getBoundingClientRect().top + window.scrollY, vh: window.innerHeight };
+  });
+  expect(m.top).toBeGreaterThanOrEqual(m.vh);
+  const footer = page.locator("footer");
+  await footer.scrollIntoViewIfNeeded();
+  await expect(footer.getByRole("link", { name: "CC BY 4.0" })).toBeInViewport();
 });

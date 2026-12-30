@@ -99,10 +99,11 @@ Possible offsets, not counted: Fly's "$5 of usage per month once a card is added
 
 - `infra/` must contain:
   - a production multi-stage Dockerfile for the API (non-root, healthcheck)
-  - `fly.toml` (`min_machines_running = 1`, http checks on `/readyz`)
-  - a Vercel project config for `apps/web` (env `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MEDIA_BASE_URL`)
+  - `fly.toml` (`min_machines_running = 1`, http checks on `/v1/ready`)
+  - a Vercel project config for `apps/web` (env `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MEDIA_URL`)
   - R2 env (`TASTEGRAPH_S3_ENDPOINT_URL`, `TASTEGRAPH_S3_BUCKET`, `TASTEGRAPH_S3_ACCESS_KEY_ID`, `TASTEGRAPH_S3_SECRET_ACCESS_KEY`), plus `TASTEGRAPH_DATABASE_URL` for the API
   - templates only, not executed (brief Phase 7)
+  - *Phase 6 note (2026-12-30):* these now exist in `infra/deploy/` (`fly.toml`, `vercel.json`, `env.production.example`). The endpoint and variable names above were corrected to the real ones (`/v1/ready`, `NEXT_PUBLIC_MEDIA_URL`; the draft said `/readyz` and `NEXT_PUBLIC_MEDIA_BASE_URL`).
 - Strict CORS on the API: allow only the Vercel production domain (+ preview pattern if desired).
 - Cross-provider hops: browser → Vercel (web) → browser → Fly (API) directly; the API is not proxied through Vercel functions, to avoid double cold starts. Fly ↔ Fly MPG is on the private network.
 - The pipeline (`make seed`) runs locally and pushes to the prod DB/bucket with prod credentials. It is a one-off and must be documented in RUNBOOK.

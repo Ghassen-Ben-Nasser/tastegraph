@@ -798,6 +798,10 @@ class CatalogMap(BaseModel):
 # ------------------------------------------------------------------------------------- eval
 
 
+EvalReportView = Literal["full", "summary"]
+"""``GET /v1/eval/report?view=``: the whole file, or the Evaluation page's summary of it."""
+
+
 class EvalReport(BaseModel):
     """The evaluation harness output, served verbatim (only provenance fields are fixed)."""
 

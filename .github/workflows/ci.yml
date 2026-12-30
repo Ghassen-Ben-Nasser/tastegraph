@@ -7,6 +7,15 @@ name: ci
 # P4-ML-08 / SEC-P4-05. Every action is pinned to a full commit SHA (the tag is in the comment);
 # images are pinned by digest. Each `run:` is a make target or a command from docs/RUNBOOK.md, so
 # every job can be reproduced locally.
+#
+# Definition-of-Done gate -> job:
+#   lint ............................ python-lint (ruff), web-lint-typecheck (eslint)
+#   types ........................... python-typecheck (mypy --strict), web-lint-typecheck (tsc)
+#   unit + property (Hypothesis) .... python-test (85% coverage gate), web-test-build (vitest)
+#   build ........................... web-test-build (next build), e2e-stack (api / web images)
+#   E2E desktop + mobile, axe ....... e2e-stack (compose stack), e2e-mock (+ visual baselines)
+#   eval smoke ...................... eval-smoke
+#   supply chain .................... audit, compose-config (images still resolve)
 
 on:
   push:
@@ -24,6 +33,9 @@ permissions:
 env:
   FORCE_COLOR: "1"
   UV_PYTHON: "3.12"
+  # `make ci-sync` installs the lockfile without torch's CUDA wheels (see the Makefile); this
+  # stops a later `uv run` from syncing them back in.
+  UV_NO_SYNC: "1"
 
 jobs:
   python-lint:
@@ -35,7 +47,7 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - run: uv sync --frozen
+      - run: make ci-sync
       # Same scope as the pre-commit hook (whole repo, incl. scripts/).
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -49,7 +61,7 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - run: uv sync --frozen
+      - run: make ci-sync
       - run: uv run mypy packages/ml/src packages/eval/src services/api/src services/api/alembic packages/ml/benchmarks
       - run: uv run mypy services/pipeline/src
 
@@ -79,13 +91,17 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
+      # The full lockfile, CUDA wheels included: the embed-stage test imports torch (for its
+      # version string), and torch's Linux wheel does not import without them.
       - run: uv sync --frozen
       # A `services:` container cannot take MinIO's `server` command, so it is started here.
+      # minio/minio is no longer on Docker Hub (the repository returns 404), so this uses the
+      # community build of the same server, pinned by digest (`make check-images` checks it).
       - name: MinIO for the S3 media-store test
         run: |
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=tastegraph -e MINIO_ROOT_PASSWORD=tastegraph-dev-secret \
-            minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e \
+            pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372 \
             server /data
           uv run python scripts/ci/wait_ready.py http://localhost:9000/minio/health/live --timeout 60
       - name: API test database
@@ -93,6 +109,7 @@ jobs:
           uv run python -c "import psycopg;
           c = psycopg.connect('postgresql://tastegraph:tastegraph@localhost:5432/tastegraph', autocommit=True);
           c.execute('CREATE DATABASE tastegraph_api')"
+      # Unit, Hypothesis property and DB / S3 integration tests of every workspace member.
       - name: pytest (all workspace members) with the 85% coverage gate
         run: uv run pytest --cov=tastegraph_ml --cov=tastegraph_eval --cov-report=term --junitxml=pytest.xml
       - name: No DB / S3 integration test may skip
@@ -111,7 +128,7 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - run: uv sync --frozen
+      - run: make ci-sync
       # Twice; fails on errors > 0, on any difference between the runs, and on a stale
       # docs/eval/smoke (regenerate with `make eval-smoke-docs`).
       - run: make eval-smoke-check EVAL_SMOKE_CHECK_DIR="$RUNNER_TEMP/smoke"
@@ -187,7 +204,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: uv sync --frozen
+      - run: make ci-sync
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/web exec playwright install --with-deps chromium
       - run: make e2e-stack-up E2E_STACK_WORK="$E2E_STACK_WORK"
@@ -228,6 +245,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # `config` checks syntax only; this asks the registry for every pinned image's manifest,
+      # so a digest or repository removed upstream fails here instead of in `make up`.
+      - run: make check-images
       - run: docker compose -f infra/docker-compose.yml config --quiet
       - run: >-
           CI_MEDIA_DIR=/tmp/media

@@ -1,4 +1,4 @@
-"""Write the report: ``report.json`` (+ ``results.json`` alias), ``RESULTS.md`` and SVG charts.
+"""Write the report: ``report.json``, ``RESULTS.md`` and SVG charts.
 
 ``report.json`` is what ``GET /v1/eval/report`` serves (OpenAPI ``EvalReport``: provenance
 fields ``schema_version``, ``generated_at``, ``command``, ``git_sha`` are at the top level; the
@@ -784,18 +784,17 @@ def write_charts(report: Mapping[str, Any], out: Path) -> list[str]:  # noqa: PL
 
 
 def write_report(report: dict[str, Any], out: Path | str) -> list[Path]:
-    """Write ``report.json``, ``results.json`` (identical), ``RESULTS.md`` and charts."""
+    """Write ``report.json``, ``RESULTS.md`` and charts."""
     d = Path(out)
     d.mkdir(parents=True, exist_ok=True)
     charts = write_charts(report, d) if report["config"].get("charts", True) else []
     report["charts"] = charts
     blob = json.dumps(report, indent=1, sort_keys=False, allow_nan=False, default=_json_default)
-    paths = [d / "report.json", d / "results.json"]
-    for p in paths:
-        p.write_text(blob + "\n")
+    path = d / "report.json"
+    path.write_text(blob + "\n")
     md = d / "RESULTS.md"
     md.write_text(render_markdown(report))
-    return [*paths, md, *(d / c for c in charts)]
+    return [path, md, *(d / c for c in charts)]
 
 
 def _json_default(obj: Any) -> Any:  # pragma: no cover (defensive)

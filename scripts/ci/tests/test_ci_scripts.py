@@ -119,6 +119,29 @@ def test_stale_committed_report_fails(tmp_path: pathlib.Path) -> None:
     assert smoke.main([str(a), str(b)]) == 0
 
 
+def test_cross_platform_blas_noise_in_the_committed_report_is_tolerated(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Phase 6: the committed smoke report comes from macOS, CI runs Linux. The largest
+    macOS/Linux difference measured was 2.6e-5 absolute; a real change (1e-3 here) still fails,
+    and integers must match exactly."""
+    fresh = _report()
+    a, b = _write(tmp_path, "a", fresh), _write(tmp_path, "b", fresh)
+    noisy = copy.deepcopy(fresh)
+    noisy["cells"][0]["metrics"]["ndcg@24"]["mean"] = 0.4642 + 2.6e-5
+    noisy["comparisons"][0]["mean"] = 0.1024 - 2.6e-5
+    assert smoke.main([str(a), str(b), "--committed", str(_write(tmp_path, "c", noisy))]) == 0
+    # Same noise between the two fresh runs (one machine) is still non-determinism.
+    assert smoke.main([str(a), str(_write(tmp_path, "d", noisy))]) == 1
+    changed = copy.deepcopy(fresh)
+    changed["comparisons"][0]["mean"] = 0.1034
+    assert smoke.main([str(a), str(b), "--committed", str(_write(tmp_path, "e", changed))]) == 1
+    count = copy.deepcopy(fresh)
+    count["cells"][0]["metrics"]["ndcg@24"]["n"] = 17
+    assert smoke.main([str(a), str(b), "--committed", str(_write(tmp_path, "f", count))]) == 1
+    assert smoke.diff({"x": 1}, {"x": 2}, rel_tol=1.0, abs_tol=1.0) == ["$.x: 1 != 2"]
+
+
 def test_structural_differences_are_reported() -> None:
     assert smoke.diff({"a": [1, 2]}, {"a": [1]}) == ["$.a: length 2 != 1"]
     assert smoke.diff({"a": 1}, {"b": 1}) == ["$.a: only in a", "$.b: only in b"]
@@ -439,3 +462,79 @@ def test_every_compose_service_is_hardened_and_limited() -> None:
     for name in ("api", "web"):
         assert services[name].get("read_only") is True, name
         assert services[name].get("cap_drop") == ["ALL"], name
+
+
+# --------------------------------------------------------------- Phase 6: images and ci-sync
+
+
+def _check_images(tmp_path: pathlib.Path, missing: str) -> subprocess.CompletedProcess[str]:
+    """Run check_images.sh with a fake `docker` that reports `missing` as absent upstream."""
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (tmp_path / "calls.log").unlink(missing_ok=True)
+    (fake / "docker").write_text(
+        "#!/usr/bin/env bash\n"
+        'echo "$@" >> "$FAKE_DOCKER_LOG"\n'
+        'if [[ -n "$FAKE_MISSING" && "$4" == *"$FAKE_MISSING"* ]]; then\n'
+        '  echo "not found" >&2; exit 1\n'
+        "fi\n"
+        "echo ok\n",
+        encoding="utf-8",
+    )
+    (fake / "docker").chmod(0o755)
+    return subprocess.run(  # noqa: S603 - fixed argv
+        ["bash", str(CI_DIR / "check_images.sh")],  # noqa: S607
+        env={
+            "PATH": f"{fake}:/usr/bin:/bin:/usr/sbin:/sbin",
+            "FAKE_DOCKER_LOG": str(tmp_path / "calls.log"),
+            "FAKE_MISSING": missing,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_check_images_asks_the_registry_for_every_pinned_image(tmp_path: pathlib.Path) -> None:
+    """Phase 6: a pinned image deleted upstream (minio/minio left Docker Hub) must fail CI."""
+    import yaml  # noqa: PLC0415
+
+    res = _check_images(tmp_path, missing="")
+    assert res.returncode == 0, res.stdout + res.stderr
+    asked = (tmp_path / "calls.log").read_text(encoding="utf-8")
+    assert all(line.startswith("buildx imagetools inspect ") for line in asked.splitlines())
+    compose = yaml.safe_load((REPO / "infra" / "docker-compose.yml").read_text())
+    for name in ("postgres", "minio"):
+        assert compose["services"][name]["image"] in asked, name
+    wf = _workflow()["jobs"]
+    assert wf["python-test"]["services"]["postgres"]["image"] in asked
+    assert wf["e2e-mock"]["container"]["image"] in asked
+    assert "node:" in asked
+    assert "python:" in asked
+    assert "ghcr.io/astral-sh/uv:" in asked
+
+    res = _check_images(tmp_path, missing="pgvector/pgvector")
+    assert res.returncode == 1
+    assert "MISSING  pgvector/pgvector" in res.stdout
+
+
+def test_ci_sync_skips_only_the_cuda_wheels() -> None:
+    """Phase 6: CI skips torch's CUDA closure (about 2.6 GB a job) but keeps torch for mypy."""
+    out = subprocess.run(
+        ["make", "-n", "ci-sync"],  # noqa: S607
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    skipped = set(re.findall(r"--no-install-package (\S+)", out))
+    assert "uv sync --frozen" in out
+    assert {"nvidia-cublas", "nvidia-cudnn-cu13", "triton"} <= skipped
+    assert all(re.fullmatch(r"nvidia-[a-z0-9-]+|cuda-[a-z0-9-]+|triton", p) for p in skipped)
+    assert "torch" not in skipped
+    wf = _workflow()
+    assert wf["env"]["UV_NO_SYNC"] == "1"
+    for name in ("python-lint", "python-typecheck", "eval-smoke", "e2e-stack"):
+        assert "make ci-sync" in _run_lines(wf["jobs"][name]), name
+    # python-test needs an importable torch (the embed-stage test), so it installs everything.
+    assert "uv sync --frozen\n" in _run_lines(wf["jobs"]["python-test"]) + "\n"

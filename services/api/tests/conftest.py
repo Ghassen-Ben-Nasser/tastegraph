@@ -181,6 +181,7 @@ def make_settings(database_url: str, tmp_path: Path) -> Callable[..., Settings]:
         values: dict[str, Any] = {
             "database_url": database_url,
             "embedding_spaces": SYNTHETIC_SPACES,
+            "default_embedding": "siglip2-base",  # the one synthetic space seeded here
             "default_strategy": "random",
             "rate_limit_per_s": 10_000.0,
             "rate_limit_burst": 10_000,

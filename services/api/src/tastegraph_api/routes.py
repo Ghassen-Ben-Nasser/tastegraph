@@ -21,6 +21,7 @@ from sqlalchemy import text
 from tastegraph_api import __version__
 from tastegraph_api import schemas as s
 from tastegraph_api.catalog_store import build_image
+from tastegraph_api.eval_summary import summarize
 from tastegraph_api.problems import PROBLEM_CONTENT_TYPE, ProblemError
 from tastegraph_api.runtime import Runtime
 from tastegraph_ml.defaults import DEFAULT_DIVERSITY
@@ -499,6 +500,33 @@ class _ReportFile:
 
 
 _REPORT_CACHE: dict[FsPath, _ReportFile] = {}
+# The `summary` view per report file version (computed on its first request).
+_SUMMARY_CACHE: dict[tuple[FsPath, int, int], _ReportFile] = {}
+
+
+def _summary_of(report: _ReportFile) -> _ReportFile:
+    """The `view=summary` body of ``report`` (eval_summary.py), built once per file version."""
+    key = (report.path, report.mtime_ns, report.size)
+    cached = _SUMMARY_CACHE.get(key)
+    if cached is not None:
+        return cached
+    body = json.dumps(
+        summarize(json.loads(report.body)), separators=(",", ":"), ensure_ascii=False
+    ).encode()
+    etag = '"eval-s-' + hashlib.sha256(body).hexdigest()[:20] + '"'
+    summary = _ReportFile(
+        report.path,
+        report.mtime_ns,
+        report.size,
+        body,
+        etag,
+        gzip.compress(body, 6, mtime=0),
+    )
+    # Keep only the current version of each file.
+    for k in [k for k in _SUMMARY_CACHE if k[0] == report.path]:
+        del _SUMMARY_CACHE[k]
+    _SUMMARY_CACHE[key] = summary
+    return summary
 
 
 def _load_report(candidates: tuple[FsPath, ...]) -> _ReportFile | None:
@@ -536,7 +564,18 @@ def _load_report(candidates: tuple[FsPath, ...]) -> _ReportFile | None:
     response_model=s.EvalReport,
     responses={304: {"description": "Not modified."}, **problems(404)},
 )
-async def get_eval_report(rt: RT, request: Request) -> Response:
+async def get_eval_report(
+    rt: RT,
+    request: Request,
+    view: Annotated[
+        s.EvalReportView,
+        Query(
+            description="`full` (default): the report file byte for byte. `summary`: only what "
+            "the Evaluation page reads, every number it prints unchanged (about a third of "
+            "the gzipped size; DOD7-eval-lighthouse)."
+        ),
+    ] = "full",
+) -> Response:
     """The evaluation harness output, served verbatim (404 problem until `make eval` ran)."""
     report = _load_report(rt.settings.eval_report_candidates)
     if report is None:
@@ -546,6 +585,8 @@ async def get_eval_report(rt: RT, request: Request) -> Response:
             "Evaluation report not found",
             "No evaluation report yet: run `make eval` to generate docs/eval/report.json.",
         )
+    if view == "summary":
+        report = _summary_of(report)
     return _negotiated(
         request,
         body=report.body,
