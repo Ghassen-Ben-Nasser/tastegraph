@@ -173,10 +173,11 @@ security are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 **Latency.** In the evaluation run on the current catalog, the in-process strategy calls had a
 p95 of 3.8 ms for choosing the next item and 50.4 ms for a page of recommendations with `hybrid`
 (14.2 ms with `bayes_bt`), on a loaded laptop ([`docs/EVALUATION.md` §6.9](docs/EVALUATION.md#69-latency)).
-Through the real API, a k6 load test with 50 concurrent sessions for 5 minutes measured next-item
-p95 11.0–17.5 ms (target 120 ms), recommendations p95 34.4 ms for `hybrid` (target 300 ms) and
-0 errors, but on the earlier 4,447-item catalog with `bayes_bt` as the default; it has not been
-repeated on the current build ([`docs/perf.md`](docs/perf.md)).
+Through the real API, on the current build and the full 3,465-item catalog, a k6 load test with
+50 concurrent `hybrid` sessions for 5 minutes measured next-item p95 16.0–39.0 ms (target
+120 ms) and recommendations p95 131.3 ms (target 300 ms; p99 435.7 ms), with 0 errors in 14,530
+requests. The other strategies were not re-run on this build: TBD
+([`docs/perf.md`](docs/perf.md#phase-7-re-run-on-the-current-build-2026-12-30)).
 
 **Lighthouse (desktop).** On the earlier full catalog: 97–99 performance, 100 accessibility and
 100 best practices on all six pages. The current build was measured on the synthetic catalog.
@@ -270,7 +271,9 @@ packages/eval/         Simulated designers (G1 attribute, G2 held-out CLIP, G3 i
                        metrics, bootstrap CIs, pre-registered gates, report.json and charts.
 packages/api-client/   TypeScript client generated from the API's OpenAPI schema.
 infra/                 docker compose (Postgres 16 + pgvector, MinIO, API, web), Dockerfiles, seed script,
-                       deploy templates for Fly.io and Vercel (not executed).
+                       docker-compose.prod.yml (production-mode stack: make up-prod / seed-prod /
+                       smoke-prod / down-prod), Fly.io deploy template (not executed; the Vercel
+                       config is apps/web/vercel.json).
 scripts/               CI helpers, perf (k6, Lighthouse), benchmarks, dataset survey.
 docs/                  Architecture, evaluation, runbook, ADRs, decisions log, perf, data and QA reports.
 .github/workflows/     CI (ci.yml).
@@ -283,6 +286,7 @@ docs/                  Architecture, evaluation, runbook, ADRs, decisions log, p
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, data flow, session model, strategy protocol, catalog versioning, security, latency |
 | [`docs/EVALUATION.md`](docs/EVALUATION.md) | The strategies compared, simulated users, protocol, results with CIs, chosen vs rejected, limits of simulation |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Running the stack, evaluation, tests and CI jobs locally, operations, troubleshooting, environment variables |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Deployment guide (not deployed yet): what was tested locally on the production-mode stack, costs, every step in order, and the steps that need the owner's go-ahead |
 | [`docs/WALKTHROUGH_SCRIPT.md`](docs/WALKTHROUGH_SCRIPT.md) | Script for the walkthrough video, with timestamps |
 | [`docs/PROPOSAL_NOTES.md`](docs/PROPOSAL_NOTES.md) | Summary, results table, surprises, what would change with a real catalog |
 | [`docs/adr/`](docs/adr/README.md) | Nine architecture decision records: dataset, embeddings, vector store, posterior, persistence, real-time vs offline, simulation ground truth, images, deployment |

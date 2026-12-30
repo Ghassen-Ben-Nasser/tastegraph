@@ -128,8 +128,9 @@ embedding matrix, PCA coordinates, UMAP points, clusters, item summaries and the
 catalog-map payload. `GET /v1/ready` reports `catalog: ok` only after that load. Nothing on the
 request path reads the embeddings table again: strategies score the whole catalog in process
 (ADR-0003). One worker holding all three spaces of the 4,447-item Phase 3 catalog used 438–492
-MiB ([`docs/perf.md`](perf.md), runs 1–3). The current 3,465-item catalog has not been
-re-measured: **TBD**.
+MiB ([`docs/perf.md`](perf.md), runs 1–3). On the current 3,465-item catalog, one worker used
+481.2 MiB on average and 490.4 MiB at most under the 50-session `hybrid` test (perf.md, "Phase 7
+re-run", run P7-1).
 
 **Images** never pass through the strategies. The API returns absolute variant URLs built from
 `TASTEGRAPH_MEDIA_BASE_URL`. With the default `local` backend the API serves `data/media` at
@@ -431,8 +432,10 @@ defaults come from `settings.py`.
 - **Rate limits**, token buckets per client: 20 req/s with a burst of 60 overall; session
   creation 0.5/s, burst 30; Lab and strategy switch 1/s, burst 5. Requests that read a long log
   are charged extra tokens in proportion to its length. The client key is the TCP peer, or the
-  `TASTEGRAPH_TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right. The buckets are in
-  process memory (see §13).
+  `TASTEGRAPH_TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right, or, when
+  `TASTEGRAPH_CLIENT_IP_HEADER` is set and present, that header (Fly: `Fly-Client-IP`; Fly
+  appends its own app IP to `X-Forwarded-For`, so a hop count of 1 would put every visitor in
+  one bucket). The buckets are in process memory (see §13).
 - **uvicorn** answers `503` above 200 in-flight requests (`TASTEGRAPH_LIMIT_CONCURRENCY`).
 - **BLAS is pinned to one thread per process** (`OPENBLAS_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `OMP_NUM_THREADS`, `MKL_NUM_THREADS` = 1 in `infra/docker/api/Dockerfile`). With default
@@ -464,18 +467,24 @@ limit store for more than one replica.
 
 Brief budgets: next-item selection p95 < 120 ms and recommendations p95 < 300 ms server-side,
 FCP < 1.5 s. Measured on an Apple M3 Pro, with k6 and the stack on the same host over loopback,
-on the 4,447-item Phase 3 catalog (`pv2-6bf62ff330e9`), 50 concurrent sessions, 5 minutes
-steady. Source: [`docs/perf.md`](perf.md), which has the commands, raw outputs and machine
-details.
+50 concurrent sessions, 5 minutes steady. The first rows are the Phase 7 re-run on the current
+build (commit `cf35913`) and the 3,465-item catalog (`pv2-af83dde02a35`). The rows marked
+"Phase 3" are from the earlier 4,447-item catalog (`pv2-6bf62ff330e9`). Source:
+[`docs/perf.md`](perf.md), which has the commands, raw outputs and machine details.
 
 | Path | Budget | Measured p95 | Source |
 |---|---|---|---|
-| `GET …/next` (swipe / pair / grid) | < 120 ms | 11.0–17.5 ms | perf.md runs 1–2 |
-| `POST …/events` plus the next selection, one round trip | < 120 ms | 14.2–23.4 ms | perf.md runs 1–2 |
-| `GET …/recommendations?n=24` | < 300 ms | 18.1 ms (`bayes_bt`), 34.4 ms (`hybrid`) | perf.md runs 1–2 |
-| Errors | — | 0 of 14,783 and 0 of 14,778 requests | perf.md runs 1–2 |
-| Saturation, one uvicorn worker | — | about 197 req/s at about 95% of one core; pair-event p95 121.3 ms | perf.md run 3 |
-| Saturation, four workers | — | 224 req/s, every p95 ≤ 41.5 ms | perf.md run 4 |
+| `GET …/next` (swipe / pair / grid), `hybrid`, current build | < 120 ms | 16.0–39.0 ms | perf.md "Phase 7 re-run", P7-1 |
+| `POST …/events` plus the next selection, one round trip, `hybrid`, current build | < 120 ms | 19.1–33.5 ms | perf.md P7-1 |
+| `GET …/recommendations?n=24`, `hybrid`, current build | < 300 ms | 131.3 ms (p99 435.7 ms; 98.4% within 300 ms server side) | perf.md P7-1 |
+| Errors, `hybrid`, current build | — | 0 of 14,530 requests | perf.md P7-1 |
+| `bayes_bt`, current build | as above | next ≤ 19.5 ms, recommendations 46.3 ms, but the grid event reached 141.0 ms during a host disk stall; clean re-run **TBD** | perf.md P7-2 |
+| Other strategies (A, C, baselines), current build | — | **TBD** | — |
+| `GET …/next` (swipe / pair / grid), Phase 3 | < 120 ms | 11.0–17.5 ms | perf.md runs 1–2 |
+| `POST …/events` plus the next selection, Phase 3 | < 120 ms | 14.2–23.4 ms | perf.md runs 1–2 |
+| `GET …/recommendations?n=24`, Phase 3 | < 300 ms | 18.1 ms (`bayes_bt`), 34.4 ms (`hybrid`) | perf.md runs 1–2 |
+| Saturation, one uvicorn worker, Phase 3 | — | about 197 req/s at about 95% of one core; pair-event p95 121.3 ms | perf.md run 3 |
+| Saturation, four workers, Phase 3 | — | 224 req/s, every p95 ≤ 41.5 ms | perf.md run 4 |
 | Lighthouse desktop, 6 pages, cold (earlier full catalog) | ≥ 90 | performance 97–99, accessibility 100, best practices 100; FCP 207–209 ms, LCP 928–1,296 ms | perf.md §1 |
 | Lighthouse re-check on the current build (synthetic catalog, commit `156e31f`) | ≥ 90 | 98 / 100 / 100 on five pages; `/evaluation` 90 (runs 89, 90, 90; LCP 2,146 ms) because it waited for the 8.3 MB report | perf.md, "Phase 6 re-check" |
 | Lighthouse after the report fix (synthetic catalog; `GET /v1/eval/report?view=summary`) | ≥ 90 | 97–99 / 100 / 100 on all six pages; **`/evaluation` 96** (runs 95, 96, 96; LCP 1,420 ms) | perf.md, "Phase 6 fix" |
@@ -484,13 +493,17 @@ details.
 
 What these numbers do not cover:
 
-- The API rows predate the current 3,465-item catalog and the served-page rules (category
-  coverage reads 240 ranks deep). The served default then was `bayes_bt`; run 2 measured
-  `hybrid` as an explicit strategy. The in-process `hybrid` recommend p95 is now 50.4 ms, so the
-  end-to-end figure may now be higher than 34.4 ms; it would still be far under 300 ms. A k6 re-run
-  on the current build is **TBD**.
-- There is no network round trip, and client and server share the CPU. Latency on a deployment
-  host is **TBD (after deployment)**.
+- On the current build, `hybrid` recommendations p95 rose from 34.4 ms (Phase 3) to 131.3 ms,
+  and about 1.6% of them took longer than 300 ms server side. That is in line with the in-process
+  `hybrid` recommend p95 of 50.4 ms. The slowdown is not `hybrid`-only: `bayes_bt`
+  recommendations also went from p95 18.1 ms to 46.3 ms (p50 8.7 to 18.5 ms) on the current
+  build, while the p50 of every other endpoint was equal to Phase 3 or up to 1.1 ms lower. That points at work
+  common to every strategy, such as the served-page rules (category coverage reads 240 ranks
+  deep), but neither run isolates it: **TBD**. The budget still holds at p95, with less
+  headroom than before. The saturation rows were not repeated on the current build: **TBD**.
+- There is no network round trip, and client and server share the CPU. Every number is from a
+  full M3 Pro core; a Fly `shared-cpu-1x` has a 6.25% CPU baseline once its burst balance is
+  spent (docs/DEPLOY.md §8). Latency on a deployment host is **TBD (after deployment)**.
 - Postgres was not the bottleneck: at most 27% CPU and at most 22 open connections even with
   four workers (perf.md). The limit is API CPU per process.
 
@@ -523,6 +536,12 @@ flowchart TB
   start-up (`infra/docker/api/entrypoint.sh`).
 - The pipeline runs on a developer machine (MPS) and loads the production database and bucket
   once per catalog version. Point `TASTEGRAPH_DATABASE_URL` and `TASTEGRAPH_S3_*` at production.
+- **Deploy guide:** [`docs/DEPLOY.md`](DEPLOY.md) has every step in order, with the ones that
+  need the user's go-ahead marked. `infra/docker-compose.prod.yml` (`make up-prod`, `seed-prod`,
+  `smoke-prod`, `down-prod`) runs the production images with production settings locally.
+- **Routing vs readiness:** Fly routes on `GET /v1/serving` (the catalog is in memory; no
+  database query once loaded), so a database blip does not take the only machine out of
+  rotation. `GET /v1/ready` (database, migrations, catalog) is a monitoring check.
 
 ## 13. Production considerations
 

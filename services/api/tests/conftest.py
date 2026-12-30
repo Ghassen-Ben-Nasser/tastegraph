@@ -44,12 +44,15 @@ METRICS_AUTH = {"Authorization": f"Bearer {METRICS_TOKEN}"}
 def _docker_ok() -> bool:
     if shutil.which("docker") is None:
         return False
-    result = subprocess.run(
-        ["docker", "info", "--format", "{{.ServerVersion}}"],  # noqa: S607
-        capture_output=True,
-        check=False,
-        timeout=20,
-    )
+    try:
+        result = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],  # noqa: S607
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
+    except subprocess.TimeoutExpired:  # a hung Docker Desktop: skip, as if it were absent
+        return False
     return result.returncode == 0
 
 
@@ -74,7 +77,8 @@ def _wait_for_pg(url: str, timeout_s: float = 60.0) -> None:
 
 
 def _migrate(url: str) -> None:
-    env = {**os.environ, "TASTEGRAPH_DATABASE_URL": url}
+    # Both names: alembic/env.py prefers the migration URL, which the shell may also set.
+    env = {**os.environ, "TASTEGRAPH_DATABASE_URL": url, "TASTEGRAPH_MIGRATION_DATABASE_URL": url}
     subprocess.run(  # noqa: S603 - fixed argv
         [sys.executable, "-m", "alembic", "-c", str(API_ROOT / "alembic.ini"), "upgrade", "head"],
         check=True,

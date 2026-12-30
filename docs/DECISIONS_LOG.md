@@ -1013,3 +1013,49 @@ and tests per finding are in `docs/review/phase5-fixes.md`, section "Phase 5 ver
 - **ADR-0007 link.** The 2026-12-29 power-check amendment linked to a heading ANALYSIS.md does
   not have. It now points to `#what-was-run`. The pinned amendment range (lines 477–713) and its
   SHA-256 are unchanged.
+
+## 2026-12-30 — Phase 7: `make eval` re-simulated from a clean commit (DoD 4)
+
+- **What was run.** A fresh `git clone` of `cf35913` (clean tree, code hash `fe5dff08a865`)
+  ran plain `make eval`, with no `--allow-dirty`, an empty checkpoint directory inside the clone,
+  and the eval bundle `pv2-af83dde02a35` symlinked in at its usual relative path. It ran
+  19,000 tasks, 76,000 sessions and 0 errors, and all 12 gates passed. Wall time was 1,992 s,
+  with 6 workers and the load guard at 16, which paused submission 9 times.
+- **Result.** The run key is `bc91abbd2044`, the same as the committed run. With
+  `generated_at`, `timings`, `git_sha`, `git_dirty`, `command` and `latency` masked, the new
+  `report.json` is identical to the committed one. All 19,000 checkpoint tasks match once
+  `latency_ms` is dropped. Three of the four charts are byte-identical; `latency.svg` is not.
+  `RESULTS.md` differs only in its provenance lines and the latency table. The commands and
+  the comparison are in EVALUATION.md section 2.
+- **Decision.** The committed `docs/eval` was kept as it is. Swapping in the clean-commit
+  output would change only the provenance fields (`git_sha` `cf35913`, `git_dirty` false) and
+  the latency numbers, and it would rewrite the file that `GET /v1/eval/report` serves. That
+  swap can be a separate, deliberate step.
+- **Surprise.** On the busier machine the re-run was faster than the original (1,992 s
+  against 2,574 s). Wall time is not a stable figure here, so it stays a volatile field.
+
+## 2026-12-30 — Phase 7 fix pass: deployment-prep review findings
+
+- **Rate-limit key on Fly (DS-P7-01).** Fly appends the client's address and then the app's
+  own shared IP to `X-Forwarded-For`, so `TASTEGRAPH_TRUSTED_PROXY_HOPS=1` would have put every
+  visitor in one bucket. New setting `TASTEGRAPH_CLIENT_IP_HEADER` (`fly-client-ip` in
+  fly.toml) wins when present; hops=2 is the fallback. Fly's docs do not say whether a
+  client-sent `Fly-Client-IP` is overwritten, so DEPLOY.md §8 tests it on the first deploy.
+- **Routing on the catalog, not the database (DS-P7-06).** With one machine, a database blip
+  must not take the API out of routing while the in-memory catalog can still answer reads.
+  New internal probe `GET /v1/serving` (not in the public OpenAPI); `/v1/ready` becomes a
+  monitoring check. Trade-off: during an outage, session writes fail with 5xx at the API
+  instead of at the edge. `hard_limit` 190 < uvicorn's 200 keeps a slot for the probe.
+- **Narrow DB grants (DS-P7-05), no default password (DS-P7-04).** The API role reads the
+  catalog and `alembic_version` only, writes the session tables, and may only append to
+  `events`. Because the init script runs before the tables exist, the table grants live in
+  `tastegraph_api.db.grants` and run after every migration; a test fails if a model table is
+  not classified.
+- **Migration step (DS-P7-08).** The owner URL no longer goes on alembic's command line
+  (`alembic/env.py` reads `TASTEGRAPH_MIGRATION_DATABASE_URL`). Only "not reachable yet" is
+  retried; a real migration error fails the release at once.
+- **CPU is not the same size (DS-P7-02).** The local stack's 1 CPU is a full core; a Fly
+  shared vCPU has a 6.25% baseline once its burst balance is spent. Production latency stays
+  TBD until the sustained-load check in DEPLOY.md §8 has run.
+- **Not re-run.** Docker Desktop was not answering and the shared disk was at 3.3 GiB free, so
+  the prod stack was not brought up again after these changes (TBD).

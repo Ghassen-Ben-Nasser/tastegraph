@@ -3,7 +3,7 @@
 - **Status:**
   - **Accepted:** web on Vercel (user-approved direction).
   - **Proposed:** API host, managed Postgres and object storage. These need explicit user approval before any account is created or money is spent (brief §6).
-- **Date:** 2026-12-29
+- **Date:** 2026-12-29 (Phase 7 amendment 2026-12-30)
 
 ## Context
 
@@ -73,7 +73,7 @@ All prices below were read from the vendors' own pages on **2026-12-29**. "No da
 | Web | Vercel | Hobby (or Pro if the user judges this commercial use) | $0 (or $20) |
 | API | Fly.io Machine, Docker image from `infra/`, 1 always-on machine (`min_machines_running = 1`, `auto_stop_machines = "off"`), region near the DB, **same region as Vercel functions' default `iad1`** → Fly `iad` | shared-cpu-1x, 1 GB | $6.70 |
 | Postgres + pgvector | Fly Managed Postgres, same region `iad` | Developer (256 MB, storage included up to 5 GB) | $4.00 |
-| Thumbnails | Cloudflare R2 public bucket + custom domain/CDN | Free tier (≤ 10 GB-month) | $0 expected (TBD: confirmed once Phase 1 measures the thumbnail bytes) |
+| Thumbnails | Cloudflare R2 public bucket + custom domain/CDN | Free tier (≤ 10 GB-month) | $0 expected: the bucket measured in Phase 7 is 20,542 objects, 415,502,484 bytes (0.42 GB, `aws s3 ls --recursive --summarize`), inside the 10 GB-month free tier |
 | **Total** | | | **≈ $10.70/mo** with Vercel Hobby, **≈ $30.70/mo** with Vercel Pro |
 
 Possible offsets, not counted: Fly's "$5 of usage per month once a card is added" free-plan allowance. Taxes are excluded. These are list-price estimates, not quotes.
@@ -99,7 +99,7 @@ Possible offsets, not counted: Fly's "$5 of usage per month once a card is added
 
 - `infra/` must contain:
   - a production multi-stage Dockerfile for the API (non-root, healthcheck)
-  - `fly.toml` (`min_machines_running = 1`, http checks on `/v1/ready`)
+  - `fly.toml` (`min_machines_running = 1`, http checks on `/v1/ready`; Phase 7: routing on `/v1/serving`, see the amendment)
   - a Vercel project config for `apps/web` (env `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MEDIA_URL`)
   - R2 env (`TASTEGRAPH_S3_ENDPOINT_URL`, `TASTEGRAPH_S3_BUCKET`, `TASTEGRAPH_S3_ACCESS_KEY_ID`, `TASTEGRAPH_S3_SECRET_ACCESS_KEY`), plus `TASTEGRAPH_DATABASE_URL` for the API
   - templates only, not executed (brief Phase 7)
@@ -107,11 +107,100 @@ Possible offsets, not counted: Fly's "$5 of usage per month once a card is added
 - Strict CORS on the API: allow only the Vercel production domain (+ preview pattern if desired).
 - Cross-provider hops: browser → Vercel (web) → browser → Fly (API) directly; the API is not proxied through Vercel functions, to avoid double cold starts. Fly ↔ Fly MPG is on the private network.
 - The pipeline (`make seed`) runs locally and pushes to the prod DB/bucket with prod credentials. It is a one-off and must be documented in RUNBOOK.
-- Latency on the real host is **TBD (Phase 7)**: re-run `scripts/bench/per_request_bench.py` on the Fly machine and the k6/Locust test against the deployed API.
+- Latency on the real host is **TBD (after deployment)**: re-run `scripts/bench/per_request_bench.py` on the Fly machine and the k6/Locust test against the deployed API.
+
+## Phase 7 amendment (2026-12-30): production prep, local only
+
+Still **not deployed**. No account exists. `docs/DEPLOY.md` is the step-by-step guide and lists
+every step that needs the user's go-ahead.
+
+- **Production-mode stack:** `infra/docker-compose.prod.yml` (`make up-prod`, `seed-prod`,
+  `smoke-prod`, `down-prod`) runs the production images with production settings, on a clean
+  clone. The measurements are in DEPLOY.md §0. Headlines:
+  - the full Playwright suite passed: 102 passed, 14 skipped, 0 failed;
+  - API peak memory was 479.5 MiB inside a 1 GiB / 1 CPU limit;
+  - restart to ready took 4.5–5.6 s.
+
+  The 1 GB `shared-cpu-1x` choice above stands for memory. Phase 2's "RSS TBD" is answered for
+  normal load. A hot-reload peak, which holds two catalog copies, was not exercised and stays
+  TBD (DEPLOY.md §8 has the measurement; above about 850 MiB, take a 2 GB machine: shared-cpu-2x
+  2 GB is $13.39/month on docs.fly.io/about/pricing, read 2026-12-30).
+
+  **The CPU is not the same size (review DS-P7-02).** The local limit is 1 full M3 Pro core. A
+  Fly shared vCPU gets a baseline of "5ms per 80ms period (6.25%)" and runs at 100% only while
+  its burst balance lasts (5 s at start, up to 500 s; "When the balance is depleted, the vCPU is
+  limited to running at its baseline quota": docs.fly.io/machines/cpu-performance, read
+  2026-12-30). Every latency number so far is a full-core
+  number; `hybrid` recommendations are already p95 131.3 ms, p99 435.7 ms there. So production
+  latency is **TBD**, and DEPLOY.md §8 adds a sustained-load check that runs past the burst
+  balance, with `performance-1x` as the fallback ($33.00/month with 2 GB in `iad`/`ewr`,
+  docs.fly.io/about/pricing, read 2026-12-30; total then about $37.00 with Hobby).
+  `API_CPU_LIMIT=0.0625 make up-prod` approximates a spent balance locally; it was not run
+  (Docker Desktop was not answering).
+- **Rate-limit key behind Fly (review DS-P7-01).** Fly's docs (docs.fly.io/networking/request-headers,
+  read 2026-12-30): "the last address (rightmost) in this list will be a shared or dedicated IP
+  address assigned to your app", and `Fly-Client-IP` is "the IP address of the client from the
+  perspective of Fly Proxy", the better choice without another proxy in front. The page does not
+  say whether Fly overwrites a client-sent `Fly-Client-IP`: TBD, DEPLOY.md §8 tests it. `trusted_proxy_hops = 1` would have keyed every visitor on the
+  app's IP: one shared bucket, 429s after about 30 session creations site-wide. `fly.toml` now
+  sets `TASTEGRAPH_CLIENT_IP_HEADER=fly-client-ip` (new setting; the header wins when present)
+  and `TASTEGRAPH_TRUSTED_PROXY_HOPS=2` as the fallback. DEPLOY.md §8 checks two client IPs get
+  independent buckets.
+- **Routing check vs readiness (review DS-P7-06).** With one machine, routing on `/v1/ready`
+  (database, migrations, catalog) would turn every database blip or MPG maintenance window into
+  a full outage, although the in-memory catalog can still answer reads. Fly now routes on
+  `GET /v1/serving`, which needs only the catalog in memory (no query once loaded; not in the
+  public OpenAPI). `/v1/ready` moves to a top-level `[checks]` entry for monitoring. Trade-off:
+  during a database outage the machine stays in rotation and session writes fail with 5xx
+  instead of the edge answering. `hard_limit` is 190, below uvicorn's 200, so the check still
+  finds a slot at saturation. Whether `fly deploy` waits on top-level checks is TBD.
+- **Database role (reviews DS-P7-04, DS-P7-05).** `002_roles.sh` has no fallback password
+  any more. The API role gets SELECT on the catalog tables and `alembic_version`, DML on
+  `sessions` / `strategy_states`, and SELECT / INSERT on the append-only `events`;
+  `tastegraph-migrate` re-applies these grants after every migration
+  (`tastegraph_api.db.grants`).
+- **Migrations:** `release_command = "tastegraph-migrate"`, a new script in the image.
+  - Fly's configuration reference says the image ENTRYPOINT always runs before
+    `release_command` (docs.fly.io/reference/configuration, read 2026-12-30).
+  - The Phase 6 template ran `sh -c 'alembic … $TASTEGRAPH_MIGRATION_DATABASE_URL'` through
+    the entrypoint. The entrypoint unsets that URL before exec, so the release step would have
+    migrated with the DML-only role and failed.
+  - The entrypoint now passes `tastegraph-migrate` through untouched. The release step was
+    tested both with and without the entrypoint.
+  - Compose's prod stack runs the same command as a one-shot job, and the API waits for
+    `service_completed_successfully`.
+- **Docs exposure decision:**
+  - `/docs` and `/redoc` stay off (`TASTEGRAPH_EXPOSE_DOCS=false`).
+  - `/openapi.json` stays public: the API is public anyway, the web's typed client comes from
+    it, and it lets a reviewer read the contract. It reveals no more than the endpoints
+    themselves.
+  - `/metrics` answers 404 without the bearer token.
+- **Eval report:** the API image now contains `docs/eval/report.json` (`TASTEGRAPH_EVAL_REPORT_PATH`
+  set in the image). Production needs no volume for it.
+- **Web:**
+  - `vercel.json` sits in the Vercel Root Directory, `apps/web/vercel.json` (moved there from
+    `infra/deploy` in the Phase 7 fix pass, review DS-P7-10).
+  - A Vercel Production or Preview build without `NEXT_PUBLIC_API_URL` and
+    `NEXT_PUBLIC_MEDIA_URL` now fails (`buildCsp` in `next.config.ts`) instead of shipping a
+    CSP that points at `http://localhost:8000`. Set both for Preview too, or turn Preview
+    deployments off.
+  - Its install command installs the pinned, SHA-512-verified pnpm 12.18.0
+    (`scripts/ci/install-pnpm.sh`). The lockfile's version alone would not tell Vercel to use
+    pnpm 12. Whether Vercel then picks up the installed pnpm is TBD on the first build.
+- **Media:** R2 stays the choice. The bucket is 20,542 objects, 415,502,484 bytes, inside R2's
+  10 GB-month free tier. Serve it from an R2 custom domain on a Cloudflare zone: the r2.dev
+  subdomain is rate-limited and meant for development (review DS-P7-07; check Cloudflare's
+  wording on the day). That needs a domain on Cloudflare DNS (DEPLOY.md §1).
+  - `aws s3 sync` does not copy `Cache-Control`. The documented sync sets it explicitly
+    (DEPLOY.md §5).
+- **Prices re-read 2026-12-30** from the vendors' pages: Fly 1 GB shared-cpu-1x $6.70, MPG
+  Developer $4.00 (pgvector supported), R2 unchanged, Vercel Hobby $0. The monthly estimate is
+  still **$10.70** before Fly's $5 card allowance; its applicability to MPG is TBD.
 
 ## Measurements
 
-No deployment measurements yet. **TBD (Phase 7)**, after user approval of the accounts. The local inputs to this decision (matrix sizes, per-request compute) are in ADR-0003 and ADR-0006.
+Local production-mode measurements: Phase 7 amendment above and `docs/DEPLOY.md` §0. No
+deployment measurements yet: **TBD (after deployment)**, which needs user approval of the accounts. The local inputs to this decision (matrix sizes, per-request compute) are in ADR-0003 and ADR-0006.
 
 ## References (all fetched 2026-12-29)
 

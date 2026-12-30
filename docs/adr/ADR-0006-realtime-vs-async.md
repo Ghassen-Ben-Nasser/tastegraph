@@ -1,6 +1,6 @@
 # ADR-0006: Real-time vs offline vs background split
 
-- **Status:** Accepted (latencies re-measured with the real strategies in Phase 2 and on the target host in Phase 7)
+- **Status:** Accepted (latencies re-measured with the real strategies in Phase 2 and Phase 3, and locally on the current build in Phase 7; on the target host: TBD, after deployment)
 - **Date:** 2026-12-29
 
 ## Context
@@ -145,7 +145,7 @@ On the quiet machine every worst case is far lower than the Phase 2 run on a bus
 | strategy `bayes_bt` (served default) | 11.3 / 12.4 / 14.3 | 16.5 / 20.0 / 14.2 | 18.1 |
 | strategy `hybrid` | 11.0 / 12.6 / 17.5 | 20.0 / 23.4 / 17.8 | 34.4 |
 
-Both runs are well inside the 120 ms / 300 ms budgets, with 0 errors. In a saturation run (same 50 sessions with almost no think time, ~197 req/s, `hybrid`) the single worker reached ~95 % of one core and the pair-event p95 rose to 121.3 ms, just over the budget; with `TASTEGRAPH_WORKERS=4` the same load gave a pair-event p95 of 35.1 ms. So the limit is the single process's CPU, not Postgres (≤ 27 % CPU, ≤ 2 active connections). Size the worker count to the host's cores (each worker holds its own ~440 MiB catalog copy, ADR-0003); observation 4's host slowdown factor stays **TBD (Phase 7)**.
+Both runs are well inside the 120 ms / 300 ms budgets, with 0 errors. In a saturation run (same 50 sessions with almost no think time, ~197 req/s, `hybrid`) the single worker reached ~95 % of one core and the pair-event p95 rose to 121.3 ms, just over the budget; with `TASTEGRAPH_WORKERS=4` the same load gave a pair-event p95 of 35.1 ms. So the limit is the single process's CPU, not Postgres (≤ 27 % CPU, ≤ 2 active connections). Size the worker count to the host's cores (each worker holds its own ~440 MiB catalog copy, ADR-0003); observation 4's host slowdown factor stays **TBD (after deployment)**.
 
 ## Consequences
 

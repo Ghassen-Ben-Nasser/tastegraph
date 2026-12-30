@@ -84,7 +84,7 @@ test-web: ## Run web unit tests (vitest)
 	pnpm -C apps/web test
 
 test-ci-scripts: ## Tests of the CI helpers and of scripts/perf, scripts/originals (outside the root testpaths)
-	uv run pytest -p no:cacheprovider scripts/ci/tests scripts/perf/tests scripts/originals/tests $(CI_SCRIPTS_PYTEST_ARGS)
+	uv run pytest -p no:cacheprovider scripts/ci/tests scripts/perf/tests scripts/originals/tests scripts/eval/tests $(CI_SCRIPTS_PYTEST_ARGS)
 
 lint: ## Lint Python (ruff) and web (eslint)
 	uv run ruff check .
@@ -177,3 +177,27 @@ e2e-stack-test: ## Playwright (desktop + mobile, one worker) against the E2E sta
 
 e2e-stack-down: ## Stop the E2E stack; delete its volumes and locally built images
 	$(E2E_STACK_COMPOSE) down -v --rmi local --remove-orphans
+
+# ------------------------------------------------------------- production-mode stack (Phase 7)
+# infra/docker-compose.prod.yml: the production images run as production runs them (one-shot
+# migration job, DML-only DB role, S3 media from MinIO, strict CORS, metrics token, no mounts).
+# Secrets come from infra/.env.prod (generated once, git-ignored). docs/DEPLOY.md has the details.
+.PHONY: up-prod seed-prod smoke-prod down-prod env-example env-example-check
+
+up-prod: ## Production-mode stack on ports 56000 (web) / 60000 (api) / 59000 (MinIO) / 54000 (pg)
+	./infra/scripts/prod.sh up
+
+seed-prod: ## Seed the production-mode stack (owner role; media to MinIO through the S3 backend)
+	./infra/scripts/prod.sh seed
+
+smoke-prod: ## Check the production-mode stack: ready, headers, CORS, users, media, Playwright
+	./infra/scripts/prod.sh smoke
+
+down-prod: ## Stop the production-mode stack; delete its volumes and locally built images
+	./infra/scripts/prod.sh down
+
+env-example: ## Regenerate infra/deploy/env.production.example from settings.py, the pipeline and the web
+	uv run python infra/deploy/gen_env_example.py --write
+
+env-example-check: ## Fail if infra/deploy/env.production.example is stale or misses a variable
+	uv run python infra/deploy/gen_env_example.py --check

@@ -253,3 +253,9 @@ jobs:
           CI_MEDIA_DIR=/tmp/media
           docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml config --quiet
       - run: docker compose -f infra/docker-compose.yml -f scripts/perf/docker-compose.perf.yml config --quiet
+      # Production-mode stack (Phase 7): its secrets are required (`${VAR:?}`); dummy values
+      # only let `config` interpolate the file.
+      - run: >-
+          POSTGRES_PASSWORD=x TASTEGRAPH_APP_DB_PASSWORD=x MINIO_ROOT_PASSWORD=x
+          TASTEGRAPH_METRICS_TOKEN=x
+          docker compose -f infra/docker-compose.prod.yml config --quiet

@@ -81,7 +81,12 @@ def vector_literal(v: np.ndarray) -> str:
 def migrate(database_url: str) -> None:
     """``alembic upgrade head`` using the API's migration environment (schema owner)."""
     ini = repo_root() / "services" / "api" / "alembic.ini"
-    env = {**os.environ, "TASTEGRAPH_DATABASE_URL": database_url}
+    # Both names: alembic/env.py prefers the migration URL, which the shell may also set.
+    env = {
+        **os.environ,
+        "TASTEGRAPH_DATABASE_URL": database_url,
+        "TASTEGRAPH_MIGRATION_DATABASE_URL": database_url,
+    }
     subprocess.run(  # noqa: S603 - fixed argv, no shell
         [sys.executable, "-m", "alembic", "-c", str(ini), "upgrade", "head"],
         check=True,

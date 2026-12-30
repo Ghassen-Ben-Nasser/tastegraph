@@ -134,9 +134,11 @@ test("full journey: stages, profile, lab and evaluation", async ({ page, isMobil
   for (let i = 0; i < 10; i++) {
     if (await tid(page, "stage-interstitial").isVisible()) break;
     if (isMobile) {
-      await tid(page, "grid-tile").nth(0).click();
-      await tid(page, "grid-tile").nth(4).click();
-      await page.getByRole("button", { name: /Continue with 2 picks/ }).click();
+      // The stage can end (interstitial) while a tile is being tapped: the tiles are then
+      // disabled and detached. Each tap stops quietly in that case (Phase 7 flake, DC-10).
+      await tapUnlessStageEnded(page, tid(page, "grid-tile").nth(0));
+      await tapUnlessStageEnded(page, tid(page, "grid-tile").nth(4));
+      await tapUnlessStageEnded(page, page.getByRole("button", { name: /Continue with 2 picks/ }));
     } else {
       await expect(tid(page, "grid-tile").first()).toBeFocused();
       await page.keyboard.press("1");

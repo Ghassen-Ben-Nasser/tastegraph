@@ -82,7 +82,7 @@ make down           # stop (volumes kept)
 | Service | URL (default host port) | Health |
 |---|---|---|
 | web | http://localhost:3000 | `GET /` |
-| api | http://localhost:8000 | liveness `GET /v1/health`; readiness `GET /v1/ready` |
+| api | http://localhost:8000 | liveness `GET /v1/health`; readiness `GET /v1/ready`; routing probe `GET /v1/serving` (catalog in memory only; what Fly routes on) |
 | postgres | localhost:5432 | `pg_isready` |
 | minio | http://localhost:9000, console :9001 | `/minio/health/live` |
 
@@ -179,9 +179,13 @@ tmpfs).
 | Role | Used by | Rights |
 |---|---|---|
 | `tastegraph` (`POSTGRES_USER`) | alembic migrations (entrypoint, through `TASTEGRAPH_MIGRATION_DATABASE_URL`), `make seed`, `tastegraph-pipeline activate` | owner, superuser (the image's bootstrap user) |
-| `tastegraph_app` (`TASTEGRAPH_APP_DB_USER`) | the API server, `tastegraph-api-purge` | CONNECT, schema USAGE, SELECT / INSERT / UPDATE / DELETE on every table, USAGE / SELECT on sequences (also on tables created by later migrations); no DDL, no `COPY ... PROGRAM` |
+| `tastegraph_app` (`TASTEGRAPH_APP_DB_USER`) | the API server, `tastegraph-api-purge` | CONNECT, schema USAGE; SELECT only on the catalog tables (`items`, `item_images`, `embeddings`, `projections`, `projection_points`) and `alembic_version`; SELECT / INSERT / UPDATE / DELETE on `sessions`, SELECT / INSERT / UPDATE on `strategy_states`, SELECT / INSERT on the append-only `events`; USAGE / SELECT on sequences. No DDL, no `COPY ... PROGRAM` (review DS-P7-05). |
 
-`infra/db/init/002_roles.sh` creates the app role on the first start of a new volume. A volume
+`infra/db/init/002_roles.sh` creates the app role on the first start of a new volume; it needs
+`TASTEGRAPH_APP_DB_PASSWORD` and has no fallback password (the dev compose passes its dev
+value). The table grants are applied by `tastegraph-migrate` after every migration
+(`tastegraph_api.db.grants`, which also narrows a role an older script gave DML on every
+table); a new table must be listed there, or the API role cannot use it. A volume
 created before that script existed has no app role. The API then fails with `password
 authentication failed for user "tastegraph_app"`. Run `make db-roles` once (see
 [§5](#rotate-secrets)).
@@ -527,7 +531,8 @@ EOF
 | `TASTEGRAPH_SESSION_RATE_BURST` | `30` |  |
 | `TASTEGRAPH_LAB_RATE_PER_S` | `1.0` | Extra bucket for `POST .../lab` and `PUT .../strategy` (each replays up to max_session_events rows; review SEC-P2-01). |
 | `TASTEGRAPH_LAB_RATE_BURST` | `5` |  |
-| `TASTEGRAPH_TRUSTED_PROXY_HOPS` | `0` | Number of reverse proxies in front of the API that append to X-Forwarded-For. 0 = use the TCP peer. 1 = one appending proxy (Render, Fly, nginx); the client key is then the 1st hop from the right, never a client-written one. |
+| `TASTEGRAPH_TRUSTED_PROXY_HOPS` | `0` | Number of reverse proxies in front of the API that append to X-Forwarded-For. 0 = use the TCP peer. n = the n-th hop from the right, never a client-written one: 1 for one appending proxy whose own address is not appended (nginx, Render). Fly.io appends the app's own IP after the client's, so it needs 2 (fly.toml sets 2 as the fallback; review DS-P7-01). |
+| `TASTEGRAPH_CLIENT_IP_HEADER` | unset | Header the edge proxy sets to the client address (Fly.io: `fly-client-ip`, set in fly.toml). When set and present it is the rate-limit key; otherwise `TASTEGRAPH_TRUSTED_PROXY_HOPS` applies. Never set it when clients can reach the API without that proxy. docs/DEPLOY.md §8 checks it on the first deploy. |
 | `TASTEGRAPH_MAX_BODY_BYTES` | `65536` |  |
 | `TASTEGRAPH_METRICS_TOKEN` | unset | Bearer token required by `GET /metrics` (review SEC-P4-03). Unset: `/metrics` answers 404. |
 | `TASTEGRAPH_EXPOSE_DOCS` | `False` | Serve the interactive `/docs` and `/redoc` pages (off by default, review SEC-P4-03; `/openapi.json` is always served). |
@@ -555,19 +560,40 @@ Notes on the rows without a description:
 
 | Variable | Default | Read by |
 |---|---|---|
-| `TASTEGRAPH_MIGRATE_ON_START` | `1` in the image | `infra/docker/api/entrypoint.sh`: run `alembic upgrade head` before the server |
-| `TASTEGRAPH_MIGRATION_DATABASE_URL` | owner URL in compose | entrypoint only; unset before the server starts |
-| `TASTEGRAPH_MIGRATE_ATTEMPTS` | `30` | entrypoint: migration retries, 2 s apart |
+| `TASTEGRAPH_MIGRATE_ON_START` | `1` in the image; `0` in the prod stack and on Fly | `infra/docker/api/entrypoint.sh`: run `tastegraph-migrate` before the server |
+| `TASTEGRAPH_MIGRATION_DATABASE_URL` | owner URL in compose | `tastegraph-migrate` (`infra/docker/api/migrate.sh`) only. The entrypoint unsets it before the server starts, and passes it through when the command is `tastegraph-migrate` (the prod `migrate` job, Fly's `release_command`). |
+| `TASTEGRAPH_MIGRATE_ATTEMPTS` / `TASTEGRAPH_MIGRATE_RETRY_S` | `30` / `2` | `tastegraph-migrate` (`python -m tastegraph_api.db.wait`): connection attempts while the database is unreachable, and the seconds between them. The migration itself runs once; a real error is not retried (review DS-P7-08). |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `tastegraph` / `tastegraph` / `tastegraph` | postgres image (first start), `seed.sh` |
-| `TASTEGRAPH_APP_DB_USER` / `TASTEGRAPH_APP_DB_PASSWORD` | `tastegraph_app` / `tastegraph-app` | `002_roles.sh`, the API's database URL in compose |
+| `TASTEGRAPH_APP_DB_USER` / `TASTEGRAPH_APP_DB_PASSWORD` | `tastegraph_app` / required by `002_roles.sh` (no default; the dev compose passes `tastegraph-app`) | `002_roles.sh`, the API's database URL in compose; the user name also by `tastegraph-migrate` (grants) |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, `S3_BUCKET` | `tastegraph` / `tastegraph-dev-secret`, `tastegraph-images` | minio, `seed.sh` with the s3 backend |
 | `BIND_ADDR` | `127.0.0.1` | every published port |
 | `POSTGRES_PORT`, `MINIO_PORT`, `MINIO_CONSOLE_PORT`, `API_PORT`, `WEB_PORT` | 5432, 9000, 9001, 8000, 3000 | published host ports |
 | `API_CPU_LIMIT`, `API_MEM_LIMIT`, `WEB_CPU_LIMIT`, `WEB_MEM_LIMIT` | 2, 2g, 1, 512m | container limits |
 | `CI_MEDIA_DIR` | required by the CI override | `infra/docker-compose.ci.yml` |
 
-The compose file also passes `TASTEGRAPH_S3_*` to the api container. The API does not read
+The dev compose file also passes `TASTEGRAPH_S3_*` to the api container. The API does not read
 them: it only builds URLs from `TASTEGRAPH_MEDIA_BASE_URL`, and uploads are the pipeline's job.
+The production-mode stack and Fly give the API no S3 credentials at all.
+
+### Production
+
+- **Full list.** Every variable, grouped by where production sets it, is in
+  [`infra/deploy/env.production.example`](../infra/deploy/env.production.example). The groups
+  are: Fly secrets, `fly.toml` `[env]`, image defaults, code defaults, the database-role setup,
+  the pipeline seed, and the Vercel env.
+- **Generated, with a guard.** `make env-example` generates it from `settings.py`, the
+  container scripts, `002_roles.sh`, the pipeline and the web.
+  `services/api/tests/test_env_example.py` (part of `make test-py`) fails if a new variable
+  is missing or the file is stale. It also fails if `fly.toml` sets a name nothing reads.
+- **Local production-mode stack** (`infra/docker-compose.prod.yml`, `make up-prod`):
+  - It reads its secrets from `infra/.env.prod`. That file is generated once with random
+    values, mode 600, and git-ignored: `POSTGRES_PASSWORD`, `TASTEGRAPH_APP_DB_PASSWORD`,
+    `MINIO_ROOT_PASSWORD`, `TASTEGRAPH_METRICS_TOKEN`.
+  - Each one is required (`${VAR:?}`).
+  - The host ports default to 54000 (Postgres), 59000 / 60001 (MinIO), 60000 (API) and
+    56000 (web). They can be overridden with the same names as the dev stack, and
+    `PROD_ENV_FILE` selects another secrets file.
+- **Deployment** steps, costs and rollback: [`docs/DEPLOY.md`](DEPLOY.md).
 
 ### Web (build time; `NEXT_PUBLIC_*` values are inlined by `next build`)
 

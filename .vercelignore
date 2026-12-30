@@ -1,0 +1,37 @@
+# What `vercel deploy` may upload from the repository root (review VER-P7-03).
+#
+# The Vercel project's Root Directory is apps/web with "Include files outside the root
+# directory" on (docs/DEPLOY.md §4.4), and the CLI is run from the repository root, so without
+# this file it would try to upload data/ (many GiB), .venv, node_modules and infra/.env.prod.
+# Allowlist: ignore everything at the root, then re-include only what the web build needs:
+# the web app, the workspace package it imports, the pnpm installer its install command runs,
+# and the workspace manifests. Check the list with `node scripts/ci/vercel_files.mjs`.
+/*
+!/apps
+/apps/*
+!/apps/web
+!/packages
+/packages/*
+!/packages/api-client
+!/scripts
+/scripts/*
+!/scripts/ci
+/scripts/ci/*
+!/scripts/ci/install-pnpm.sh
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/.nvmrc
+
+# Never upload secrets or local build output, wherever they are.
+**/.env
+**/.env.*
+**/node_modules
+**/.next
+**/.vercel
+**/.turbo
+**/*.tsbuildinfo
+**/next-env.d.ts
+apps/web/cache
+apps/web/playwright-report
+apps/web/test-results

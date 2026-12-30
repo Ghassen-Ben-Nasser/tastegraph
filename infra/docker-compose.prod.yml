@@ -1,0 +1,185 @@
+# Tastegraph production-mode stack (Phase 7): the same images, run the way production runs them.
+#
+# A standalone file, not an override of docker-compose.yml, so that nothing from the dev stack
+# (source mounts, the docs/eval mount, the local /media backend, dev passwords) leaks in:
+#
+#   make up-prod      # writes infra/.env.prod (random secrets, git-ignored) once, builds, starts
+#   make seed-prod    # pipeline -> Postgres (owner role) + MinIO via the S3 backend, like R2
+#   make smoke-prod   # health / ready / headers / users / Playwright desktop + mobile
+#   make down-prod    # stop; delete volumes and the locally built images
+#
+# What differs from the dev stack, and why (each line is what infra/deploy/* does in production):
+# - Secrets are required (`${VAR:?}`); there is no dev default to fall back on.
+# - Migrations run once in the one-shot `migrate` job as the schema owner (Fly: release_command).
+#   The API starts only after it succeeded and never migrates (TASTEGRAPH_MIGRATE_ON_START=0).
+# - The API connects as the DML-only role (NOSUPERUSER, no DDL), and gets no S3 credentials: it
+#   only builds image URLs from TASTEGRAPH_MEDIA_BASE_URL. Uploads are the pipeline's job.
+# - Media is served by MinIO through the S3 backend, exactly as R2 serves it in production; the
+#   web is built with that origin in its CSP img-src.
+# - CORS allows the web origin only; /docs and /redoc are off; /metrics needs the bearer token;
+#   rate limits are on.
+# - The API container gets 1 GiB, the memory of the Fly machine in fly.toml, and 1 CPU. The CPU
+#   does NOT match a Fly shared-cpu-1x: that vCPU has a 6.25% baseline and runs at 100% only
+#   while its burst balance lasts (review DS-P7-02). API_CPU_LIMIT=0.0625 approximates a machine
+#   whose burst balance is spent; latency measured here is a full-core number, not a Fly one.
+# - No bind mounts at all: the API image carries docs/eval/report.json.
+# Host ports bind to 127.0.0.1 and are overridable; the defaults stay clear of the dev stack.
+name: ${COMPOSE_PROJECT_NAME:-tastegraph-prod}
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: infra/docker/api/Dockerfile
+
+services:
+  postgres:
+    # Stands in for the managed Postgres (pgvector) of ADR-0009.
+    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tastegraph}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (make up-prod writes infra/.env.prod)}
+      POSTGRES_DB: ${POSTGRES_DB:-tastegraph}
+      TASTEGRAPH_APP_DB_USER: ${TASTEGRAPH_APP_DB_USER:-tastegraph_app}
+      TASTEGRAPH_APP_DB_PASSWORD: ${TASTEGRAPH_APP_DB_PASSWORD:?set TASTEGRAPH_APP_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54000}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 2g, pids: 512}
+
+  minio:
+    # Stands in for the R2 bucket: same S3 API, anonymous GET on img/* (set by the pipeline).
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tastegraph}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-59000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-60001}:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1g, pids: 256}
+
+  migrate:
+    # One-shot job: alembic upgrade head as the schema owner, then exit (Fly: release_command).
+    build: *api-build
+    command: ["tastegraph-migrate"]
+    environment:
+      TASTEGRAPH_DATABASE_URL: postgresql+asyncpg://${TASTEGRAPH_APP_DB_USER:-tastegraph_app}:${TASTEGRAPH_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      TASTEGRAPH_MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tastegraph}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      TASTEGRAPH_APP_DB_USER: ${TASTEGRAPH_APP_DB_USER:-tastegraph_app}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+    <<: *hardening
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 512m, pids: 128}
+
+  api:
+    build: *api-build
+    environment:
+      TASTEGRAPH_DATABASE_URL: postgresql+asyncpg://${TASTEGRAPH_APP_DB_USER:-tastegraph_app}:${TASTEGRAPH_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      TASTEGRAPH_MIGRATE_ON_START: "0"
+      TASTEGRAPH_DEFAULT_STRATEGY: hybrid
+      TASTEGRAPH_DEFAULT_EMBEDDING: hybrid
+      TASTEGRAPH_CORS_ORIGINS: http://localhost:${WEB_PORT:-56000}
+      TASTEGRAPH_EXPOSE_DOCS: "false"
+      TASTEGRAPH_METRICS_TOKEN: ${TASTEGRAPH_METRICS_TOKEN:?set TASTEGRAPH_METRICS_TOKEN}
+      TASTEGRAPH_RATE_LIMIT_ENABLED: "true"
+      # The browser reaches this API directly (no proxy in front locally). Fly keys on the
+      # Fly-Client-IP header instead (fly.toml; review DS-P7-01).
+      TASTEGRAPH_TRUSTED_PROXY_HOPS: "0"
+      TASTEGRAPH_LOG_JSON: "true"
+      TASTEGRAPH_WORKERS: "1"
+      TASTEGRAPH_MEDIA_BACKEND: s3
+      TASTEGRAPH_MEDIA_BASE_URL: http://localhost:${MINIO_PORT:-59000}/${S3_BUCKET:-tastegraph-images}
+    ports:
+      - "127.0.0.1:${API_PORT:-60000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Liveness (the image's own check). Fly routes on /v1/serving (catalog in memory),
+      # see infra/deploy/fly.toml; prod.sh smoke probes it too.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    <<: *hardening
+    deploy:
+      resources:
+        limits: {cpus: "${API_CPU_LIMIT:-1}", memory: "${API_MEM_LIMIT:-1g}", pids: 256}
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-60000}
+        NEXT_PUBLIC_MEDIA_URL: http://localhost:${MINIO_PORT:-59000}
+        NEXT_PUBLIC_REPO_URL: ${NEXT_PUBLIC_REPO_URL:-}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-56000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp, "/app/apps/web/.next/cache:uid=1000,gid=1000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 512m, pids: 256}
+
+volumes:
+  pgdata:
+  miniodata:

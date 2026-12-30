@@ -50,6 +50,11 @@ COPY --from=build /opt/venv /opt/venv
 COPY services/api/alembic.ini services/api/alembic.ini
 COPY services/api/alembic services/api/alembic
 COPY --chmod=0755 infra/docker/api/entrypoint.sh /usr/local/bin/tastegraph-entrypoint
+COPY --chmod=0755 infra/docker/api/migrate.sh /usr/local/bin/tastegraph-migrate
+# The committed evaluation report, served by GET /v1/eval/report (Phase 7: production has no
+# docs/eval mount; the local compose stack mounts docs/eval over this path, so `make eval` output
+# still shows up without a rebuild).
+COPY docs/eval/report.json /app/docs/eval/report.json
 RUN mkdir -p /app/data/media && chown -R app:app /app/data
 
 ENV PATH=/opt/venv/bin:$PATH \
@@ -63,6 +68,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     TASTEGRAPH_API_PORT=8000 \
     TASTEGRAPH_ALEMBIC_INI=/app/services/api/alembic.ini \
     TASTEGRAPH_MEDIA_ROOT=/app/data/media \
+    TASTEGRAPH_EVAL_REPORT_PATH=/app/docs/eval/report.json \
     TASTEGRAPH_MIGRATE_ON_START=1
 
 USER app

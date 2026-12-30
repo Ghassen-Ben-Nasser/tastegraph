@@ -1,4 +1,4 @@
-# Performance (Phase 3)
+# Performance (Phase 3, re-measured in Phases 6 and 7)
 
 **Date:** 2026-12-30 · **Owner:** perf agent · Every number below comes from a command in this
 file, run on the machine described next. Raw outputs are in [`scripts/perf/results/`](../scripts/perf/results/).
@@ -10,10 +10,11 @@ file, run on the machine described next. Raw outputs are in [`scripts/perf/resul
 | Lighthouse desktop, 6 pages (cold cache, median of 3) | ≥ 90 performance / accessibility / best practices | **97–99 / 100 / 100** on every page (after the fixes below; before them, `/evaluation` scored 83 and Lab 94, in a warm-cache single run that is not directly comparable) |
 | Lighthouse re-check after Phase 5 (synthetic catalog, [details](#phase-6-re-check-after-the-phase-5-changes)) | same | 98 / 100 / 100 on five pages. `/evaluation` dropped to 90 (runs 89/90/90) because the Phase 5 report is 3.7× larger |
 | Lighthouse after the report fix (synthetic catalog, [details](#phase-6-fix-the-evaluation-page-loads-a-summary-view)) | same | **97–99 / 100 / 100** on every page; **`/evaluation` 96** (runs 95/96/96) |
-| Next-item selection p95, 50 concurrent sessions, 5 min steady (ADR-0006) | < 120 ms | **11.0–17.5 ms** (`GET …/next`), **14.2–23.4 ms** (event + next selection in one round trip) |
-| Recommendations p95, same load | < 300 ms | **18.1 ms** (`bayes_bt`) · **34.4 ms** (`hybrid`) |
-| Error rate, same load | — | **0** of 14,783 and 14,778 requests; 0 × 429 |
-| Saturation (50 sessions, almost no think time) | — | one uvicorn worker tops out at ~197 req/s (95 % of one core); the pair-event p95 then reaches 121.3 ms. 4 workers: 224 req/s with p95 ≤ 41.5 ms on every endpoint |
+| Phase 3 (4,447-item catalog): next-item selection p95, 50 concurrent sessions, 5 min steady (ADR-0006) | < 120 ms | **11.0–17.5 ms** (`GET …/next`), **14.2–23.4 ms** (event + next selection in one round trip) |
+| Phase 3 (4,447-item catalog): recommendations p95, same load | < 300 ms | **18.1 ms** (`bayes_bt`) · **34.4 ms** (`hybrid`) |
+| Phase 3 (4,447-item catalog): error rate, same load | — | **0** of 14,783 and 14,778 requests; 0 × 429 |
+| Phase 3 (4,447-item catalog): saturation (50 sessions, almost no think time) | — | one uvicorn worker tops out at ~197 req/s (95 % of one core); the pair-event p95 then reaches 121.3 ms. 4 workers: 224 req/s with p95 ≤ 41.5 ms on every endpoint |
+| **Phase 7, current build, full 3,465-item catalog**, `hybrid` (served default), 50 sessions ([details](#phase-7-re-run-on-the-current-build-2026-12-30)) | next < 120 ms, recs < 300 ms | next p95 **16.0–39.0 ms**, event + next **19.1–33.5 ms**, recommendations p95 **131.3 ms** (p99 435.7 ms), 0 errors of 14,530 requests. `bayes_bt`: recommendations p95 46.3 ms (Phase 3: 18.1 ms), with a disk-stall caveat (P7-2). Other strategies: TBD |
 
 Fixes made in this pass, each with a test:
 
@@ -29,7 +30,7 @@ No ADR-0006 budget was missed at the specified load, so no further server change
 - Docker 29.2.1, VM with 12 CPUs and 7.65 GiB (`docker info`).
 - Stack: a clean copy of the working tree (`git ls-files -co --exclude-standard | rsync --files-from`), compose project `tg-p3perf`, production builds (`next build` standalone server, API image with 1 uvicorn worker, BLAS pinned to 1 thread). Ports: Postgres 55620, MinIO 59620/59621, API 58620, web 53620.
 - Catalog: `make seed`, full catalog: 4,447 items, hi-res variants for all 4,447, projection `pv2-6bf62ff330e9`. Default embedding `hybrid` (SigLIP 2 + DINOv2, 1,536-d); default strategy `bayes_bt` (the compose default when this was measured, Phase 3; Phase 5 serves `hybrid` on the revised 3,465-item catalog, not re-measured here).
-- k6 runs on the same host as the stack and reaches it over loopback inside the Docker VM: there is no network round trip, and client and server share the CPU. The ms figures below are server plus loopback, not user-perceived latency on a deployment host (that host factor is TBD (Phase 7)).
+- k6 runs on the same host as the stack and reaches it over loopback inside the Docker VM: there is no network round trip, and client and server share the CPU. The ms figures below are server plus loopback, not user-perceived latency on a deployment host (that host factor is TBD (after deployment)).
 - Tools: k6 v1.2.3, Lighthouse 12.8.2 (npm, scratch directory, not a project dependency), Chrome 159.0.8154.113 headless, Node 22.20.0. API container: Python 3.12.16, numpy 2.5.5.
 
 ```bash
@@ -269,8 +270,66 @@ Run 3 is about 5.5× the request rate of the realistic runs. Its only threshold 
 ### Reading the results against ADR-0006
 
 - **Budgets.** At 50 concurrent realistic sessions, the slowest p95 is 23.4 ms (pair event plus the next pair) against the 120 ms selection budget, and 34.4 ms (`hybrid` recommendations) against the 300 ms recommendation budget. The ADR's Phase 0 estimate for the math alone at this scale was ~9 ms (next pair) and ~1 ms (recommendations); the rest is the DB round trips, state (de)serialisation and HTTP.
-- **Bottleneck.** Postgres is not the limit: ≤ 27 % CPU, at most 2 active connections in any sample, ≤ 22 open connections even with 4 workers. The limit is the API process's CPU: one uvicorn worker reached ~95 % of a core at ~197 req/s, and its tail latency grew from queueing. Four workers cut every p95 by a factor of 2.7–3.8 at a higher request rate, while k6 itself became the limit (50 users with a 0.2 s think-time floor). Each worker holds its own catalog copy (~440 MiB here, ADR-0003), so the worker count should follow the host's cores and memory. Choosing it for the deployment host is **TBD (Phase 7, ADR-0009)**, together with ADR-0006's host slowdown factor.
+- **Bottleneck.** Postgres is not the limit: ≤ 27 % CPU, at most 2 active connections in any sample, ≤ 22 open connections even with 4 workers. The limit is the API process's CPU: one uvicorn worker reached ~95 % of a core at ~197 req/s, and its tail latency grew from queueing. Four workers cut every p95 by a factor of 2.7–3.8 at a higher request rate, while k6 itself became the limit (50 users with a 0.2 s think-time floor). Each worker holds its own catalog copy (~440 MiB here, ADR-0003), so the worker count should follow the host's cores and memory. The deployment template (`infra/deploy/fly.toml`, Phase 7) sets `TASTEGRAPH_WORKERS = "1"` on the 1 GB `shared-cpu-1x`: one vCPU, and memory for one catalog copy. The saturation data behind that choice is from Phase 3 and was not repeated on the current build. ADR-0006's host slowdown factor stays **TBD (after deployment)**.
 - **Compression.** With fix 1, JSON responses ≥ 1 KB are gzipped for clients that accept it. k6 sends `Accept-Encoding: gzip` by default, so these runs include the compression cost.
+
+### Phase 7 re-run on the current build (2026-12-30)
+
+The runs above are from Phase 3, on the earlier 4,447-item catalog with `bayes_bt` as the served default. This section repeats the realistic 50-session test on the current build. Only the `hybrid` run (the served default) is a clean measurement. The `bayes_bt` run was hit by a host disk stall near its end, and the four other strategies could not be run. Raw outputs: [`k6-p7-hybrid.json`](../scripts/perf/results/k6-p7-hybrid.json), [`k6-p7-bayes_bt.json`](../scripts/perf/results/k6-p7-bayes_bt.json), [`k6-p7-hybrid-contended.json`](../scripts/perf/results/k6-p7-hybrid-contended.json), each with its `.samples.csv` and `.uptime.txt`.
+
+**Stack.** A clean copy of commit `cf35913` (working tree clean), compose project `tg-p7k`, production builds, 1 uvicorn worker, `TASTEGRAPH_STRATEGY_WORKERS=4` and the API's 2-CPU limit (compose defaults), with the perf rate-limit override above. Ports: Postgres 56100, MinIO 60100/60101, API 59100, web 54100. Same machine as Phase 3, k6 v1.2.3.
+
+```bash
+export COMPOSE_PROJECT_NAME=tg-p7k POSTGRES_PORT=56100 MINIO_PORT=60100 MINIO_CONSOLE_PORT=60101 \
+       API_PORT=59100 WEB_PORT=54100
+docker compose -f infra/docker-compose.yml -f scripts/perf/docker-compose.perf.yml up -d --build
+TASTEGRAPH_PIPELINE_WORKERS=4 TASTEGRAPH_DERIVED_DIR=<main tree>/data/derived \
+  TASTEGRAPH_ABO_DIR=<main tree>/data/raw/abo make seed
+# then, per strategy, the "Commands" block above with API=http://localhost:59100,
+# -e VUS=50 -e RAMP=1m -e STEADY=5m -e STRATEGY=<name>, and sample.sh tg-p7k
+```
+
+`up` took 28.2 s (cached layers). `make seed` finished in 134.9 s (`[seed] done in 134.9s`). It loaded the full catalog: 3,465 items, projection `pv2-af83dde02a35`, 10,395 embedding rows and 20,542 media objects. All 3,465 originals were already on disk and the hi-res stage was a cache hit (0.5 s), so nothing was re-encoded. The 1-min load average was 11.97 right after the seed (18:49).
+
+**Runs.**
+
+| Run | Strategy | Load avg (1 min) start → end | Requests | Errors | 429 | Journeys completed | k6 exit | Valid? |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| P7-0 | `hybrid` | 9.68 → 14.58 | 13,301 | 196 (1.47 %) | 0 | 370 | 99 | **No.** Another agent's 6-process evaluation job was running alongside |
+| P7-1 | `hybrid` (served default) | 6.03 → 3.90 | 14,530 | 0 | 0 | 432 | 0 | **Yes** |
+| P7-2 | `bayes_bt` | 3.90 → 3.00 | 14,707 | 0 | 0 | 438 | 99 | p50 / p95 yes. p99 and max no, see below |
+| — | `multifacet` (C), `rocchio_mmr` (A), `popularity`, `random` | — | — | — | — | — | — | **TBD.** Docker Desktop stopped responding during the C run |
+
+**P7-1: `hybrid`, 50 sessions, 5 min steady.** Client side (k6 `http_req_duration`, ms):
+
+| Endpoint | Requests | Failed | p50 | p95 | p99 | max |
+|---|---:|---:|---:|---:|---:|---:|
+| POST /v1/sessions | 442 | 0 | 3.5 | 13.9 | 118.8 | 706.3 |
+| GET …/next?mode=swipe&k=3 | 442 | 0 | 5.2 | 16.0 | 31.4 | 87.8 |
+| POST …/events (swipe, next_mode=swipe) | 4,420 | 0 | 8.2 | 27.8 | 114.4 | 779.2 |
+| GET …/next?mode=pair&k=1 | 442 | 0 | 7.3 | 25.1 | 72.8 | 301.9 |
+| POST …/events (pair, next_mode=pair) | 5,296 | 0 | 9.7 | 33.5 | 188.8 | 780.0 |
+| GET …/next?mode=grid&k=9 | 439 | 0 | 10.5 | 39.0 | 82.7 | 136.7 |
+| POST …/events (grid) | 438 | 0 | 6.2 | 19.1 | 64.1 | 282.2 |
+| GET …/recommendations?n=24 | 870 | 0 | 51.6 | **131.3** | 435.7 | 779.6 |
+| GET …/items/{id}/explanation | 436 | 0 | 5.9 | 20.3 | 41.1 | 124.9 |
+| GET …/profile | 435 | 0 | 6.0 | 19.5 | 36.2 | 84.5 |
+| GET /v1/catalog/map (ETag) | 435 | 0 | 0.8 | 3.3 | 9.8 | 20.6 |
+| PATCH …/profile (1 edit) | 434 | 0 | 9.8 | 34.6 | 189.8 | 376.9 |
+
+All requests: p50 8.8, p95 51.6, p99 151.5 ms. Every k6 threshold passed. Server side (API histogram): 99.7 % of `next` and 99.0 % of `events` requests finished within 120 ms. For recommendations, 93.6 % finished within 120 ms and 98.4 % within 300 ms. Resources (60 samples): API CPU mean 32.5 % / max 100.4 % of one core, memory 481.2 / 490.4 MiB. Postgres CPU 5.5 / 24.5 %, connections 10.0 / 11. Host load 5.3 / 7.3.
+
+**Compared with Phase 3 run 2** (`hybrid` on the 4,447-item catalog): the next-item p95s are 16.0–39.0 ms (was 11.0–17.5), and an event plus the next selection is 19.1–33.5 ms (was 17.8–23.4). Recommendations p95 is 131.3 ms (was 34.4) and p50 is 51.6 ms (was 20.1). Both ADR-0006 budgets still hold at p95, but recommendations has much less headroom. This matches the in-process numbers: the evaluation run's `hybrid` recommend p95 is 50.4 ms on the current catalog ([EVALUATION §6.9](EVALUATION.md#69-latency)). The likely cause is the current served-page rules (category coverage reads 240 ranks deep, ARCHITECTURE §11), which every strategy goes through: `bayes_bt` recommendations also slowed, from p95 18.1 to 46.3 ms (P7-2 below). This run does not isolate it. The ~1.6 % of `hybrid` recommendations over 300 ms server side, and their p99 of 435.7 ms, are the next thing to fix before a deployment with real traffic: TBD.
+
+**P7-2: `bayes_bt`, same load.** p50 / p95, ms: next swipe 4.4 / 11.0, pair 6.1 / 19.5, grid 7.5 / 18.0. Events: swipe 6.9 / 18.4, pair 8.4 / 23.5, grid 5.6 / **141.0**. Recommendations 18.5 / 46.3. All requests: p50 7.5, p95 24.5, p99 917.2 ms, with 0 errors. Apart from the catalog map (6.9 ms), the endpoints' p99 values range from 48.8 to 1,345.3 ms. That tail does not come from `bayes_bt`. The sample at 19:30:15 shows all 20 Postgres connections active at once (every other sample: at most 1). By 19:36, about six minutes later, the host disk had filled up (184 MiB free, `df -h /`; this run's own files are a few MB), and Docker Desktop stopped answering. The grid-event p95 of 141.0 ms (k6 exit 99) comes from that stall.
+
+The other p95s do **not** all agree with Phase 3 run 1 (`k6-run1.json`, `bayes_bt` on the 4,447-item catalog; per-endpoint values read from both JSON files with `python3`): recommendations p95 is **46.3 ms against 18.1 ms** (2.6×) and p50 **18.5 ms against 8.7 ms**; the next-item p95s are 11.0–19.5 ms against 11.3–14.3 ms (pair 19.5 against 12.4). So `bayes_bt` recommendations slowed on the current build as `hybrid`'s did: the regression is not `hybrid`-only. The stall probably does not explain it: one sample in 59 shows it (19:30:15, the run's last minute), and a stall at the end lifts the tail, while here the recommendations *median* doubled and the p50 of every other endpoint was equal to Phase 3 or up to 1.1 ms lower. The cause is not isolated: TBD, together with a clean re-run.
+
+**P7-0 (not valid, kept as a record).** It ran while another agent's evaluation used 6 cores (host load 13.5 mean, 16.0 max). Recommendations p95 was 1,057.6 ms and 196 requests got `503`: 174 session creations and 22 other calls. The API sheds load with `503` + `Retry-After` instead of queueing (for strategy calls: `services/api/src/tastegraph_api/compute.py`). The run shows what happens when the API's CPU is starved. It does not measure the build. P7-1 started after that job had dropped to one process.
+
+**Lighthouse on the full catalog:** TBD. It was planned after the k6 runs, and Docker Desktop stopped answering before it could run. The Phase 6 numbers above (synthetic catalog) are still the latest.
+
+**Teardown:** TBD. `docker compose -p tg-p7k down -v --rmi local` cannot run while Docker Desktop is not answering. The clean copy and the scratch Lighthouse install were deleted.
 
 ## 3. Benchmarks re-measured (ML-8)
 

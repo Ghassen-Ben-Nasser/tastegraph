@@ -396,8 +396,14 @@ APP_PW = "app-secret"
 @pytest.mark.skipif(
     shutil.which("psql") is None, reason="needs the psql client (CI runners have it)"
 )
-def test_app_role_gets_dml_but_no_ddl_and_the_script_is_idempotent() -> None:
-    """The API's role: DML on tables created later by the owner, no DDL, not a superuser."""
+def test_app_role_is_narrowed_to_the_api_tables_and_the_script_is_idempotent() -> None:
+    """The API's role (SEC-P4-04, DS-P7-05): SELECT on the catalog, DML on the session tables
+    only (events: SELECT and INSERT), nothing on unlisted tables, no DDL, not a superuser.
+
+    Same order as a deploy: 002_roles.sh (twice: first start, then `make db-roles` on the
+    existing volume), the owner creates the tables (a migration), then `tastegraph-migrate`
+    applies `python -m tastegraph_api.db.grants` as the owner.
+    """
     assert DB_URL
     info = psycopg.conninfo.conninfo_to_dict(DB_URL)
     db = f"tg_ci_roles_{uuid.uuid4().hex[:8]}"
@@ -416,7 +422,7 @@ def test_app_role_gets_dml_but_no_ddl_and_the_script_is_idempotent() -> None:
     }
     owner_url = f"{DB_URL.rsplit('/', 1)[0]}/{db}"
     try:
-        for _ in range(2):  # first start, then `make db-roles` on the existing volume
+        for _ in range(2):
             res = subprocess.run(  # noqa: S603 - fixed argv
                 ["bash", str(ROLES_SCRIPT)],  # noqa: S607
                 env=env,
@@ -427,19 +433,49 @@ def test_app_role_gets_dml_but_no_ddl_and_the_script_is_idempotent() -> None:
             assert res.returncode == 0, res.stderr
         with psycopg.connect(owner_url, autocommit=True) as c:  # a later migration, as the owner
             c.execute("CREATE TABLE items (id serial PRIMARY KEY, title text)")
+            c.execute("INSERT INTO items (title) VALUES ('seeded')")
+            c.execute("CREATE TABLE sessions (id serial PRIMARY KEY, note text)")
+            c.execute(
+                "CREATE TABLE events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+                "kind text)"
+            )
+            c.execute("CREATE TABLE unlisted (i int)")
+        res = subprocess.run(
+            [sys.executable, "-m", "tastegraph_api.db.grants"],
+            env={
+                **os.environ,
+                "TASTEGRAPH_MIGRATION_DATABASE_URL": owner_url,
+                "TASTEGRAPH_APP_DB_USER": app,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, res.stderr
+        assert "table unlisted is not listed" in res.stderr
         app_url = psycopg.conninfo.make_conninfo(owner_url, user=app, password=APP_PW)
         with psycopg.connect(app_url, autocommit=True) as c:
-            c.execute("INSERT INTO items (title) VALUES ('x')")
-            c.execute("UPDATE items SET title = 'y'")
-            row = c.execute("SELECT count(*) FROM items").fetchone()
-            assert row == (1,)
-            c.execute("DELETE FROM items")
+            assert c.execute("SELECT title FROM items").fetchall() == [("seeded",)]
+            for stmt in (
+                "INSERT INTO items (title) VALUES ('x')",
+                "UPDATE items SET title = 'y'",
+                "DELETE FROM items",
+                "UPDATE events SET kind = 'z'",
+                "DELETE FROM events",
+                "SELECT * FROM unlisted",
+                "CREATE TABLE evil (i int)",
+                "COPY (SELECT 1) TO PROGRAM 'id'",
+            ):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    c.execute(stmt)
+            c.execute("INSERT INTO sessions (note) VALUES ('a')")
+            c.execute("UPDATE sessions SET note = 'b'")
+            assert c.execute("SELECT note FROM sessions").fetchall() == [("b",)]
+            c.execute("DELETE FROM sessions")
+            c.execute("INSERT INTO events (kind) VALUES ('swipe')")
+            assert c.execute("SELECT kind FROM events").fetchall() == [("swipe",)]
             su = c.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()
             assert su == (False,)
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                c.execute("CREATE TABLE evil (i int)")
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                c.execute("COPY (SELECT 1) TO PROGRAM 'id'")
     finally:
         with psycopg.connect(DB_URL, autocommit=True) as c:
             c.execute(f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
@@ -538,3 +574,49 @@ def test_ci_sync_skips_only_the_cuda_wheels() -> None:
         assert "make ci-sync" in _run_lines(wf["jobs"][name]), name
     # python-test needs an importable torch (the embed-stage test), so it installs everything.
     assert "uv sync --frozen\n" in _run_lines(wf["jobs"]["python-test"]) + "\n"
+
+
+# ------------------------------------------------------------- Phase 7: Vercel upload list
+
+
+def test_vercelignore_uploads_only_the_web_build_inputs(tmp_path: pathlib.Path) -> None:
+    """Review VER-P7-03: a CLI deploy from the repository root uploads the web app, the
+    api-client package, the pnpm installer and the workspace manifests, never data/, .venv,
+    infra/ or an .env file."""
+    vf = _load("vercel_files")
+    files = {rel for rel, _ in vf.uploaded_files(REPO)}
+    for needed in (
+        "apps/web/package.json",
+        "apps/web/vercel.json",
+        "apps/web/next.config.ts",
+        "packages/api-client/src/index.ts",
+        "scripts/ci/install-pnpm.sh",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+    ):
+        assert needed in files, needed
+    assert vf.forbidden(sorted(files)) == []
+    assert not any(f.startswith(("services/", "docs/", "packages/ml/")) for f in files)
+
+    # A tree with the files a workstation really has after `make up-prod` and a web build.
+    shutil.copy(REPO / ".vercelignore", tmp_path / ".vercelignore")
+    for rel in (
+        "apps/web/package.json",
+        "apps/web/.env.local",
+        "apps/web/.next/server/x.js",
+        "apps/web/node_modules/a/index.js",
+        "infra/.env.prod",
+        "data/raw/big.tar",
+        ".venv/bin/python",
+        ".env",
+        "packages/ml/x.py",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("x", encoding="utf-8")
+    assert [rel for rel, _ in vf.uploaded_files(tmp_path)] == ["apps/web/package.json"]
+    assert vf.forbidden(["infra/.env.prod", "apps/web/.env.local", "a/node_modules/b"]) == [
+        "infra/.env.prod",
+        "apps/web/.env.local",
+        "a/node_modules/b",
+    ]

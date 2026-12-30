@@ -9,13 +9,17 @@ in [`docs/RUNBOOK.md`](../docs/RUNBOOK.md). How the parts fit together is in
 | Path | What it is |
 |---|---|
 | `docker-compose.yml` | The local stack: Postgres 16 + pgvector, MinIO, API, web. `make up` runs `docker compose -f infra/docker-compose.yml up -d --build`. |
+| `docker-compose.prod.yml` | Production-mode stack, standalone (no dev mounts). Required secrets come from `.env.prod`. Migrations run in a one-shot `migrate` job. The API is DML-only, has 1 CPU / 1 GiB, and has no S3 credentials. Media is served by MinIO through the S3 backend. CORS is strict, docs are off, metrics need a token. `make up-prod / seed-prod / smoke-prod / down-prod`. |
 | `docker-compose.ci.yml` | Override for the CI and E2E stack: mounts the synthetic seed's media (`CI_MEDIA_DIR`) in place of `data/media`. Use it through `make e2e-stack`. |
 | `docker/api/Dockerfile` | API image: multi-stage uv build, runtime on `python:3.12-slim-bookworm`, user `app` (uid 10001), healthcheck on `/v1/health`. Installs only `tastegraph-api` and `tastegraph-ml`; the build fails if torch is importable. |
-| `docker/api/entrypoint.sh` | Runs `alembic upgrade head` when `TASTEGRAPH_MIGRATE_ON_START=1`, as the owner role if `TASTEGRAPH_MIGRATION_DATABASE_URL` is set, with retries. It unsets that URL, then execs the server. |
+| `docker/api/entrypoint.sh` | Runs `tastegraph-migrate` when `TASTEGRAPH_MIGRATE_ON_START=1`, then unsets `TASTEGRAPH_MIGRATION_DATABASE_URL` and execs the server. The command `tastegraph-migrate` itself is passed through untouched (Fly runs the ENTRYPOINT before `release_command`). |
+| `docker/api/migrate.sh` | `tastegraph-migrate` in the image: `alembic upgrade head` as the owner role when `TASTEGRAPH_MIGRATION_DATABASE_URL` is set, with retries. |
 | `docker/web/Dockerfile` | Web image: pnpm install from the lockfile (pnpm tarball checked against a pinned SHA-512), `next build`, runtime is the standalone server as user `node`, healthcheck on `/`. `NEXT_PUBLIC_*` values are build arguments. |
 | `db/init/001_extensions.sql` | `CREATE EXTENSION vector` on the first start of a volume. Alembic owns the schema. |
 | `db/init/002_roles.sh` | Creates the DML-only role `tastegraph_app` that the API connects as. It is idempotent; `make db-roles` re-applies it to an existing volume. |
-| `deploy/fly.toml`, `deploy/vercel.json`, `deploy/env.production.example` | Deploy templates for ADR-0009 (API on Fly.io, web on Vercel, R2 and database variables). Templates only: never executed, no account exists. |
+| `deploy/fly.toml`, `../apps/web/vercel.json` | Deploy templates for ADR-0009 (API on Fly.io, web on Vercel). Both are checked by `services/api/tests/test_env_example.py` and validate against their published JSON schemas (`https://openapi.vercel.sh/vercel.json`, SchemaStore `fly.json`; jsonschema 4.26.0, 0 errors, re-run after the Phase 7 fix pass; a bad `[checks]` type is rejected). They have never been run against an account. |
+| `deploy/env.production.example`, `deploy/gen_env_example.py` | Every environment variable, grouped by where production sets it. Generated (`make env-example`); a test fails when it is stale. |
+| `scripts/prod.sh` | The production-mode stack's `env`, `up`, `seed`, `smoke` and `down` commands, behind the `*-prod` make targets. |
 | `scripts/seed.sh` | `make seed`: downloads ABO if missing (size and SHA-256 checked), then runs `tastegraph-pipeline seed` against the compose Postgres. |
 
 A third override, `scripts/perf/docker-compose.perf.yml`, lives with the load test. It raises
@@ -56,20 +60,11 @@ the rate limits and sets a metrics token for k6 ([`docs/perf.md`](../docs/perf.m
 
 No deployment exists yet. Live demo URL: **TBD (after deployment)**.
 
-[ADR-0009](../docs/adr/ADR-0009-deployment-target.md) proposes the target: web on Vercel (the
-user's decision), the API on one always-on Fly.io Machine, Fly Managed Postgres with pgvector,
-and a Cloudflare R2 bucket for images. API host, database and storage need the user's approval
-before any account is created. The templates ADR-0009 asks for are in [`deploy/`](deploy/): `fly.toml` (one always-on
-1 GB machine, health check on `/v1/ready`, migration as the release command), `vercel.json`
-(set the Vercel project's root directory to `apps/web`) and `env.production.example` (variable
-names only). They have **not been run**: two values are still `TBD` (the Vercel domain and the
-media domain), and the API image does not yet contain `docs/eval/report.json` (compose mounts
-it; see the comment in `fly.toml`).
-
-What carries over from this stack unchanged:
-
-- the API image (`docker/api/Dockerfile`); set `TASTEGRAPH_MIGRATE_ON_START=0` on the servers
-  and run the migration once as a release step;
-- the environment variables listed in [`docs/RUNBOOK.md` §7](../docs/RUNBOOK.md#7-environment-variables);
-- `TASTEGRAPH_TRUSTED_PROXY_HOPS=1` behind one appending proxy, so rate limits key on the real
-  client.
+- **Target:** [ADR-0009](../docs/adr/ADR-0009-deployment-target.md). The web goes on Vercel
+  Hobby (the user's decision). The API runs as one always-on Fly.io Machine. Postgres with pgvector
+  is Fly Managed Postgres, and the images go in a Cloudflare R2 bucket.
+- **Guide:** [`docs/DEPLOY.md`](../docs/DEPLOY.md) has the step-by-step guide, the measured
+  local production run, costs, verification and rollback. It also lists the steps that need
+  the user's go-ahead: every account, every resource, every push and every deploy.
+- **Rehearsal:** `make up-prod && make seed-prod && make smoke-prod` rehearses production
+  locally with the same images and settings. `make down-prod` removes it.

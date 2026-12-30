@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "bash ../../scripts/ci/install-pnpm.sh && pnpm install --frozen-lockfile --filter @tastegraph/web...",
+  "buildCommand": "pnpm build",
+  "regions": ["iad1"]
+}

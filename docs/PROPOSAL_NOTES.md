@@ -30,17 +30,16 @@ it. If something has not been measured, it says TBD.
   only). Results have 95% bootstrap CIs, and all 12 pre-registered quality gates pass. The
   served default was picked by a rule written down before the run.
 - **Production checks.** On the current catalog, the in-process strategy calls have a p95 of
-  3.8 ms for the next item and 50.4 ms for hybrid recommendations. Through the real API, a load
-  test with 50 concurrent sessions measured a slowest p95 of 23.4 ms for a reaction plus the
-  next selection (budget 120 ms) and 34.4 ms for hybrid recommendations (budget 300 ms), with
-  0 errors, but on the earlier 4,447-item catalog; it has not been repeated on the current
-  build. Lighthouse desktop scored 97–99 for performance and 100 for accessibility and best
+  3.8 ms for the next item and 50.4 ms for hybrid recommendations. Through the real API, on
+  the current build and catalog, a load test with 50 concurrent hybrid sessions measured a
+  slowest p95 of 33.5 ms for a reaction plus the next selection (budget 120 ms) and 131.3 ms
+  for recommendations (budget 300 ms), with 0 errors in 14,530 requests. Lighthouse desktop scored 97–99 for performance and 100 for accessibility and best
   practices on all six pages of the earlier build. On the current build (synthetic catalog) it
   scores 97–99 / 100 / 100 on all six pages, with 96 on the Evaluation page. That page scored 90
   until it switched to a summary view of the 8.3 MB report. The CI workflow runs lint, types, unit, property, E2E, axe and an eval smoke test.
   Every CI job has been run locally as a make target. Two infrastructure fixes it needed (a
-  MinIO image that left Docker Hub, a Linux `stat` bug in the seed script) are in the working
-  tree; it has not run on GitHub yet.
+  MinIO image that left Docker Hub, a Linux `stat` bug in the seed script) are committed; it
+  has not run on GitHub yet.
 
 Sources: [docs/eval/RESULTS.md](eval/RESULTS.md) (header and "Quality gates"),
 [docs/perf.md](perf.md) ("Summary"), [docs/data/pipeline_report.md](data/pipeline_report.md)
@@ -55,12 +54,12 @@ Brackets are 95% bootstrap CIs over users.
 
 | Strategy | Interactions to P@10 ≥ 0.6 (mean, unreached = 40) | Users reaching P@10 ≥ 0.6 by 40 | P@10 at 20 interactions | P@10 at 23 (headline) | Diversity, ILD@24 at 23 | p95 in-process, select_next / recommend (ms) | p95 API end-to-end, next / recommendations (ms) |
 |---|---:|---:|---|---|---|---:|---|
-| Hybrid (served) | 29.6 | 0.60 | 0.253 [0.242, 0.263] | 0.346 [0.334, 0.358] | 0.386 [0.383, 0.389] | 3.8 / 50.4 | 17.5 / 34.4 |
-| B: Bayesian pairwise | 28.8 | 0.63 | 0.261 [0.250, 0.272] | 0.351 [0.339, 0.363] | 0.379 [0.377, 0.382] | 3.6 / 14.2 | 14.3 / 18.1 |
-| C: Multi-facet | 29.1 | 0.60 | 0.257 [0.245, 0.267] | 0.338 [0.326, 0.350] | 0.384 [0.381, 0.386] | 4.1 / 29.1 | TBD (not load-tested) |
-| A: Rocchio + MMR | 31.2 | 0.42 | 0.278 [0.266, 0.290] | 0.319 [0.306, 0.332] | 0.380 [0.377, 0.383] | 6.3 / 17.8 | TBD (not load-tested) |
-| Popularity | 32.0 | 0.26 | 0.222 [0.205, 0.240] | 0.219 [0.202, 0.236] | 0.302 [0.301, 0.304] | 1.7 / 12.5 | TBD (not load-tested) |
-| Random | 40.0 | 0.00 | 0.049 [0.047, 0.051] | 0.049 [0.047, 0.051] | 0.578 [0.578, 0.579] | 0.5 / 1.2 | TBD (not load-tested) |
+| Hybrid (served) | 29.6 | 0.60 | 0.253 [0.242, 0.263] | 0.346 [0.334, 0.358] | 0.386 [0.383, 0.389] | 3.8 / 50.4 | 39.0 / 131.3 |
+| B: Bayesian pairwise | 28.8 | 0.63 | 0.261 [0.250, 0.272] | 0.351 [0.339, 0.363] | 0.379 [0.377, 0.382] | 3.6 / 14.2 | 19.5 / 46.3 (run disturbed, see below) |
+| C: Multi-facet | 29.1 | 0.60 | 0.257 [0.245, 0.267] | 0.338 [0.326, 0.350] | 0.384 [0.381, 0.386] | 4.1 / 29.1 | TBD (not load-tested on this build) |
+| A: Rocchio + MMR | 31.2 | 0.42 | 0.278 [0.266, 0.290] | 0.319 [0.306, 0.332] | 0.380 [0.377, 0.383] | 6.3 / 17.8 | TBD (not load-tested on this build) |
+| Popularity | 32.0 | 0.26 | 0.222 [0.205, 0.240] | 0.219 [0.202, 0.236] | 0.302 [0.301, 0.304] | 1.7 / 12.5 | TBD (not load-tested on this build) |
+| Random | 40.0 | 0.00 | 0.049 [0.047, 0.051] | 0.049 [0.047, 0.051] | 0.578 [0.578, 0.579] | 0.5 / 1.2 | TBD (not load-tested on this build) |
 
 **How to read it.**
 
@@ -79,11 +78,12 @@ Brackets are 95% bootstrap CIs over users.
   3,465-item catalog, single BLAS thread, on a shared laptop. They are not deterministic.
 - **Latency, API.** These come from the k6 load test in [perf.md](perf.md): 50 concurrent
   sessions, 5 minutes steady, 0 errors. "next" is the slowest `GET …/next` p95 (swipe, pair or
-  grid), and "recommendations" is `GET …/recommendations?n=24`. That test ran on
-  the earlier 4,447-item catalog and covered only the two strategies that had been the served
-  default. It has not been re-measured on the current catalog. On the current catalog the
-  in-process hybrid `recommend` p95 is 50.4 ms, above that end-to-end 34.4 ms, so the API
-  figure for hybrid may be higher today; it would still be far under the 300 ms budget.
+  grid), and "recommendations" is `GET …/recommendations?n=24`. Both filled rows are from the
+  Phase 7 re-run on the current build and the 3,465-item catalog ("Phase 7 re-run" in perf.md).
+  The hybrid run is clean. In the B run, a host disk stall near the end inflated the tail (p99
+  up to 1.3 s) and pushed one p95, the grid event, to 141.0 ms. The p95s in the table were not
+  pushed over budget by it, but a clean re-run of B is TBD. A, C and the baselines could not be
+  run before Docker stopped answering: TBD.
 
 **Reproduce the table** (reads the committed report; prints the first seven columns):
 
@@ -232,8 +232,8 @@ manifest (`data/derived/ingest/160165acd12d09cc/manifest.json`, rebuilt by `make
 > - **Engineering:** Next.js and TypeScript strict, FastAPI, Postgres with pgvector, Docker
 >   Compose, and a CI workflow with lint, types, about 1,500 automated tests (pytest and
 >   vitest, including property tests), Playwright E2E and axe. In a 50-session load test the
->   p95 was 23 ms for a reaction plus the next item and 34 ms for recommendations, measured on
->   an earlier 4,447-item version of the catalog. Lighthouse desktop gave 97–99 for performance
+>   p95 was 34 ms for a reaction plus the next item and 131 ms for recommendations, against
+>   budgets of 120 and 300 ms, on the current catalog. Lighthouse desktop gave 97–99 for performance
 >   and 100 for accessibility on that build. On the current build all six pages score 97–99,
 >   with 96 on the Evaluation page once it loaded a summary of its 8 MB report. CI runs every job
 >   locally; it has not run on GitHub yet.
@@ -246,7 +246,7 @@ manifest (`data/derived/ingest/160165acd12d09cc/manifest.json`, rebuilt by `make
 > deployment).
 
 Sources for the numbers in this answer: [RESULTS.md](eval/RESULTS.md) (sessions),
-[perf.md](perf.md) (latency, Lighthouse, including "Phase 6 re-check" and "Phase 6 fix"), [EVALUATION.md](EVALUATION.md)
+[perf.md](perf.md) (latency, Lighthouse, including "Phase 6 re-check", "Phase 6 fix" and "Phase 7 re-run"), [EVALUATION.md](EVALUATION.md)
 §6.8 (under-segmentation), [PHASE-5.md](reports/PHASE-5.md) ("My own
 verification": `make test-py` 1,264 passed, `make test-web` 263 passed, which is about 1,500 in
 total).

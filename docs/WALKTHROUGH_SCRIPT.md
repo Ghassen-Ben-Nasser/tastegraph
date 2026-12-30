@@ -257,14 +257,14 @@ there is time, scroll to "Deployment view" and "Production considerations".
 > system of record. Every reaction is an event in an append-only log, so a session can be
 > rebuilt bit for bit, which is what makes the live switch safe.
 >
-> On performance: under 50 concurrent sessions, on an earlier version of the catalog, the
-> slowest p95 was 23 milliseconds for the next item, against 120, and 34 for recommendations,
-> against 300, with no errors. That test still has to be repeated on the current catalog.
+> On performance: under 50 concurrent sessions on the current catalog, the slowest p95 was
+> 39 milliseconds for the next item, against 120, and 131 for recommendations, against 300,
+> with no errors.
 > Lighthouse gives 97 to 99 on every page. The evaluation page used to score 90 because it
 > loaded an 8-megabyte report. It now loads a summary with the same numbers and scores 96. The deployment target and its config templates
 > are written, but nothing is deployed yet.
 
-Sources: [perf.md](perf.md) ("Summary", runs 1–4, "Phase 6 re-check", "Phase 6 fix"); [EVALUATION.md](EVALUATION.md)
+Sources: [perf.md](perf.md) ("Summary", runs 1–4, "Phase 6 re-check", "Phase 6 fix", "Phase 7 re-run"); [EVALUATION.md](EVALUATION.md)
 §6.9 (in-process latency); `infra/deploy/` (templates); [ADR-0003](adr/ADR-0003-vector-store.md);
 [ADR-0005](adr/ADR-0005-state-persistence.md); [ADR-0009](adr/ADR-0009-deployment-target.md)
 (status Proposed).
@@ -306,5 +306,5 @@ PROPOSAL_NOTES section 3.
   with the demo and video URLs once they exist.
 - If the stack was re-seeded or re-evaluated before recording, re-check every spoken number
   against `docs/eval/RESULTS.md` and `docs/perf.md`. The numbers above are from run key
-  `bc91abbd2044`, the Phase 3 load test (earlier 4,447-item catalog) and the Phase 6
+  `bc91abbd2044`, the Phase 7 `hybrid` load test (current 3,465-item catalog) and the Phase 6
   Lighthouse runs (re-check and the run after the report fix).

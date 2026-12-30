@@ -1,6 +1,8 @@
 """Alembic environment (async, asyncpg).
 
-URL resolution order: ``alembic -x db_url=...`` > ``TASTEGRAPH_DATABASE_URL`` > local default.
+URL resolution order: ``alembic -x db_url=...`` (local use) > ``TASTEGRAPH_MIGRATION_DATABASE_URL``
+(the schema owner; ``tastegraph-migrate`` relies on it, so the owner password never reaches argv,
+review DS-P7-08) > ``TASTEGRAPH_DATABASE_URL`` > local default.
 """
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 import tastegraph_api.db.models  # noqa: F401  (registers tables on Base.metadata)
 from tastegraph_api.db.base import Base
-from tastegraph_api.db.engine import database_url_from_env, normalize_database_url
+from tastegraph_api.db.engine import normalize_database_url
+from tastegraph_api.db.wait import migration_url
 
 config = context.config
 if config.config_file_name is not None:
@@ -26,7 +29,7 @@ target_metadata = Base.metadata
 
 def _database_url() -> str:
     override = context.get_x_argument(as_dictionary=True).get("db_url")
-    return normalize_database_url(override) if override else database_url_from_env()
+    return normalize_database_url(override or migration_url())
 
 
 def _configure(connection: Connection | None = None, url: str | None = None) -> None:

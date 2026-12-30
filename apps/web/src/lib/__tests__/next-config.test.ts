@@ -36,4 +36,17 @@ describe("SEC-08: security headers", () => {
     const byKey = Object.fromEntries(SECURITY_HEADERS.map((h) => [h.key, h.value]));
     expect(byKey["Content-Security-Policy"]).toContain("connect-src 'self'");
   });
+
+  it("DS-P7-10: a Vercel Production or Preview build fails without the API and media origins", () => {
+    for (const VERCEL_ENV of ["production", "preview"]) {
+      expect(() => buildCsp({ NODE_ENV: "production", VERCEL_ENV })).toThrow(/NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MEDIA_URL/);
+      expect(() => buildCsp({ NODE_ENV: "production", VERCEL_ENV, NEXT_PUBLIC_API_URL: "https://api.example.test" })).toThrow(/NEXT_PUBLIC_MEDIA_URL/);
+      expect(() => buildCsp({ NODE_ENV: "production", VERCEL_ENV, NEXT_PUBLIC_API_URL: "not a url", NEXT_PUBLIC_MEDIA_URL: "https://m.example.test" })).toThrow(/NEXT_PUBLIC_API_URL/);
+      const csp = buildCsp({ NODE_ENV: "production", VERCEL_ENV, NEXT_PUBLIC_API_URL: "https://api.example.test", NEXT_PUBLIC_MEDIA_URL: "https://m.example.test" });
+      expect(csp).toContain("connect-src 'self' https://api.example.test");
+      expect(csp).not.toContain("localhost");
+    }
+    // Local and CI builds (no VERCEL_ENV) keep the localhost fallback.
+    expect(buildCsp({ NODE_ENV: "production" })).toContain("connect-src 'self' http://localhost:8000");
+  });
 });

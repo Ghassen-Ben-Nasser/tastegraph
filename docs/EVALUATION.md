@@ -90,8 +90,66 @@ Every top-level key of the new `report.json` was equal to the committed one, inc
 (176), `comparisons` (5,280), `gates` and `latency`, except `command`, `generated_at`,
 `git_sha` and `timings`. The four SVG charts were byte-identical, and `RESULTS.md` differed only in
 its three provenance lines. This shows the aggregation is deterministic from the stored
-sessions. It does not re-simulate the sessions; a full re-run from a clean commit (about
-43 minutes on 6 workers) is still owed (limitation 10).
+sessions. It does not re-simulate the sessions; the clean-commit re-run below does.
+
+**Clean-commit re-simulation (2026-12-30, Phase 7).** A fresh `git clone` of commit `cf35913`
+(clean tree, `git status` empty, code hash `fe5dff08a865`) ran plain `make eval`, without
+`--allow-dirty`, with an empty checkpoint directory inside the clone
+(`0 done, 19000 to run`). The only thing taken from the original checkout was the eval bundle,
+linked in at the same relative path rather than copied:
+
+```bash
+git clone --no-local <repo> p7-eval && cd p7-eval && git checkout cf35913
+mkdir -p data/derived/eval_bundle
+ln -s <repo>/data/derived/eval_bundle/pv2-af83dde02a35 data/derived/eval_bundle/
+uv sync --frozen
+nohup make eval > make-eval.log 2>&1 &   # 6 workers, load guard 16 (config defaults)
+```
+
+All 19,000 tasks were simulated again, with 0 errors, and all 12 gates passed. The run took
+1,992 s (simulation 1,711 s) on the shared machine, where the load guard paused submission
+9 times (`grep -c 'pausing task submission' make-eval.log`). The new report names
+`git_sha` `cf35913`, `git_dirty` false and run key `bc91abbd2044`, the same key as the committed
+run. Compared with the committed `docs/eval`:
+
+- **`report.json`**: every top-level key is equal, including `cells` (176), `comparisons`
+  (5,280), `gates`, `like_rate_checks`, `users`, `split_hashes`, `bundle` and `config`. The
+  exceptions are the volatile `command` (no `--allow-dirty`), `generated_at`, `git_sha`,
+  `git_dirty`, `timings` (the counts of tasks, sessions and workers are equal; the seconds are
+  not) and `latency`. Its per-call counts `n` are equal, but its milliseconds are not:
+  ```bash
+  M='del(.generated_at,.timings,.git_sha,.git_dirty,.command,.latency)'
+  cmp <(jq -S "$M" docs/eval/report.json) <(jq -S "$M" <rerun>/docs/eval/report.json)   # no output: equal
+  ```
+- **Session rows**: all 19,000 checkpoint tasks (`tasks.jsonl`, keyed by `task_id`) are
+  identical to the committed run's checkpoint once each row's `latency_ms` is dropped.
+- **Charts**: `learning_curves.svg`, `ndcg_by_family.svg` and `facet_recovery.svg` are
+  byte-identical. `latency.svg` differs, because it plots the machine-dependent latency.
+- **`RESULTS.md`**: 9 lines differ, as `diff` shows. Three are provenance: the Command line,
+  the Git line with its timestamp, and the seconds on the Sessions line. The other six are the
+  rows of the "Latency per call" table. Every other line is identical.
+
+No numeric result differs, so the committed `docs/eval` was kept as it is. Limitation 10 is
+updated to match.
+
+A note on the comparison script used for that run (review DC-8): it was a scratch script, and
+its last line read `RESULT: NUMERIC/CONTENT DIFFERENCE`. That verdict came only from two things
+it should have masked: the seconds on the `RESULTS.md` Sessions line and `latency.svg`. The
+only unmasked diff hunk was the Sessions line (`simulate 2139.6 s, total 2574.5 s` against
+`simulate 1710.5 s, total 1992.3 s`). The checker is now committed, with the masks listed
+above, as `scripts/eval/compare_runs.py` (tests in `scripts/eval/tests`, part of
+`make test-ci-scripts`). It ends with `RESULT: MATCH` or `RESULT: DIFFERENCE`:
+
+```bash
+uv run python scripts/eval/compare_runs.py docs/eval <rerun>/docs/eval \
+  --checkpoints data/derived/eval_runs/full-bc91abbd2044 <rerun>/data/derived/eval_runs/full-bc91abbd2044
+```
+
+Its tests feed it a copy of the committed `docs/eval` with only volatile values changed (MATCH)
+and copies with one real value changed (DIFFERENCE). Comparing the committed run with itself,
+checkpoint included, prints `RESULT: MATCH` (19,000 tasks). The Phase 7 re-run's files were
+deleted with its clone to free disk space, so the committed checker has **not** been run on
+that re-run: TBD at the next clean re-run.
 
 The rule outcomes are reproducible the same way. Re-applying the rules to the committed tuning
 report gives a byte-identical `rules.json`:
@@ -563,10 +621,15 @@ thread, 1-min load 8.0–17.3 during the run per [ANALYSIS.md](eval/ANALYSIS.md)
 jq -r '.latency.main | to_entries[] | [.key, .value.select_next.p95_ms, .value.recommend.p50_ms, .value.recommend.p95_ms] | @tsv' docs/eval/report.json
 ```
 
-Through the real API (50 concurrent sessions, 5 minutes, k6), [perf.md](perf.md) measured a
-recommendations p95 of 18.1 ms for `bayes_bt` and 34.4 ms for `hybrid`, against a 300 ms budget,
-and a next-item p95 of 11.0–17.5 ms against 120 ms. That run used the earlier 4,447-item catalog
-and has not been repeated on the current one.
+Through the real API (50 concurrent sessions, 5 minutes, k6), [perf.md](perf.md#phase-7-re-run-on-the-current-build-2026-12-30)
+re-ran the load test on the current build and catalog in Phase 7. For `hybrid` (the served
+default): next-item p95 16.0–39.0 ms against the 120 ms budget, recommendations p95 131.3 ms
+(p99 435.7 ms) against 300 ms, 0 errors in 14,530 requests. For `bayes_bt`: recommendations p95
+46.3 ms and next-item p95 11.0–19.5 ms, but a host disk stall near the end of that run lifted
+its tail (grid event p95 141.0 ms), so a clean re-run is TBD. The other strategies were not
+load-tested on this build: TBD. The earlier Phase 3 run, on the 4,447-item catalog, measured
+recommendations p95 18.1 ms (`bayes_bt`) and 34.4 ms (`hybrid`); both strategies' recommendations
+are slower on the current build.
 
 ### 6.10 Calibration and pairwise accuracy (G2)
 
@@ -703,12 +766,15 @@ and on a cleaner catalog with variants grouped. B finished first in every run. A
    span several categories. Their effect on NDCG@24 and ILD@24 is not measured: TBD.
 9. **The simulation caps grid picks at 4,** while the product lets a person pick all 9. The
    headline budget falls right after the grid, so the cap may understate the grid's value.
-10. **No commit backs these runs yet.** All three Phase 5 runs used `--allow-dirty`; the code is
+10. **Only the main run has been reproduced from a commit.** All three Phase 5 runs used `--allow-dirty`; the code is
     identified by its hash (`fe5dff08a865`, unchanged during each run), not by a commit. The rule
     application script (`tastegraph_eval.phase5_rules`) is not covered by that hash; its sha256
     is recorded in [section 2](#2-reproduce-it), and re-applying it reproduces `rules.json` byte
     for byte. Re-aggregating the main run from its checkpoint reproduces every result table
-    ([section 2](#2-reproduce-it)), but nobody has re-simulated the sessions from a commit yet.
+    ([section 2](#2-reproduce-it)). Since Phase 7, the main run is also backed by a commit: a
+    clean clone of `cf35913` re-simulated all 19,000 tasks with plain `make eval`, and every
+    result matched, apart from latency and timings ([section 2](#2-reproduce-it)). The tuning
+    and ablation runs have not been re-simulated from a commit.
 11. **The metadata-imputation sensitivity run** (`docs/eval/imputation/`) is from the Phase 3
     catalog and was not repeated on the current one.
 

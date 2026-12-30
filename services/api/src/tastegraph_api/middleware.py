@@ -33,7 +33,7 @@ access_log = logging.getLogger("tastegraph.access")
 error_log = logging.getLogger("tastegraph.errors")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-_UNVERSIONED_EXEMPT = ("/metrics", "/v1/health", "/v1/ready")
+_UNVERSIONED_EXEMPT = ("/metrics", "/v1/health", "/v1/ready", "/v1/serving")
 _LAB_COSTLY = re.compile(r"^/v1/sessions/[^/]+/(lab|strategy)$")
 _LAB_METHODS = frozenset({"POST", "PUT"})
 
@@ -105,7 +105,7 @@ class RequestContextMiddleware:
             self.metrics.http_duration.labels(
                 route=route, method=method, status=str(status)
             ).observe(elapsed)
-            if route not in ("/metrics", "/v1/health"):
+            if route not in ("/metrics", "/v1/health", "/v1/serving"):
                 access_log.info(
                     "request",
                     extra={
@@ -121,7 +121,9 @@ class RequestContextMiddleware:
             strategy_var.reset(tokens[2])
 
 
-def client_key(scope: Scope, trusted_proxy_hops: int = 0) -> str:
+def client_key(
+    scope: Scope, trusted_proxy_hops: int = 0, client_ip_header: str | None = None
+) -> str:
     """The rate-limit key of a request: the client address as seen by the last trusted proxy.
 
     With ``trusted_proxy_hops = 0`` it is the TCP peer. Behind ``n`` proxies that each *append*
@@ -130,7 +132,17 @@ def client_key(scope: Scope, trusted_proxy_hops: int = 0) -> str:
     everything to its left is client-controlled and is never used (taking the leftmost hop
     would let a client pick a fresh bucket per request). Missing / short headers fall back to
     the peer address.
+
+    ``client_ip_header`` (for example ``fly-client-ip``) takes precedence when it is set and the
+    request carries it: the edge proxy writes that header itself, overwriting any client value.
+    On Fly.io the rightmost ``X-Forwarded-For`` entry is the app's own (shared) IP, not the
+    client's, so ``trusted_proxy_hops = 1`` there would put every visitor in one bucket (review
+    DS-P7-01). Without the header the ``X-Forwarded-For`` / peer rules above apply.
     """
+    if client_ip_header:
+        value = Headers(scope=scope).get(client_ip_header, "").strip()
+        if value:
+            return value
     client: Any = scope.get("client")
     peer = str(client[0]) if client else "unknown"
     if trusted_proxy_hops <= 0:
@@ -145,8 +157,9 @@ def client_key(scope: Scope, trusted_proxy_hops: int = 0) -> str:
 class RateLimitMiddleware:
     """Per-client token bucket; 429 problem+json with ``Retry-After`` when exhausted.
 
-    The key is :func:`client_key` (peer address, or the ``trusted_proxy_hops``-th
-    ``X-Forwarded-For`` hop from the right). ``POST /v1/sessions`` additionally draws from a
+    The key is :func:`client_key` (the ``client_ip_header`` value if configured and present,
+    else the peer address or the ``trusted_proxy_hops``-th ``X-Forwarded-For`` hop from the
+    right). ``POST /v1/sessions`` additionally draws from a
     stricter ``session_limiter`` (anonymous session creation is the cheapest way to grow the
     database). ``POST .../lab`` and ``PUT .../strategy`` draw from ``lab_limiter`` (each
     replays up to ``max_session_events`` log rows into a strategy). Health, readiness, metrics,
@@ -160,6 +173,7 @@ class RateLimitMiddleware:
         metrics: Metrics,
         *,
         trusted_proxy_hops: int = 0,
+        client_ip_header: str | None = None,
         session_limiter: TokenBucketLimiter | None = None,
         lab_limiter: TokenBucketLimiter | None = None,
         enabled: Callable[[], bool] = lambda: True,
@@ -170,6 +184,7 @@ class RateLimitMiddleware:
         self.lab_limiter = lab_limiter
         self.metrics = metrics
         self.trusted_proxy_hops = trusted_proxy_hops
+        self.client_ip_header = client_ip_header
         self.enabled = enabled
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -183,7 +198,7 @@ class RateLimitMiddleware:
         ):
             await self.app(scope, receive, send)
             return
-        key = client_key(scope, self.trusted_proxy_hops)
+        key = client_key(scope, self.trusted_proxy_hops, self.client_ip_header)
         method = scope.get("method")
         decision = self.limiter.hit(key)
         if (

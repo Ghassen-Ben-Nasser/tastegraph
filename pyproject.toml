@@ -107,6 +107,12 @@ module = ["tastegraph_pipeline", "tastegraph_pipeline.*"]
 strict = false
 disallow_untyped_defs = false
 
+[[tool.mypy.overrides]]
+# asyncpg ships no type information (the SQLAlchemy driver underneath the API); used directly
+# only by the tastegraph-migrate helpers (tastegraph_api.db.wait / .grants).
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
 # ---------------------------------------------------------------- coverage (root run)
 # Gate: >= 85% line+branch coverage over the library packages (brief section 2.7). Enforced by
 # `make test-py` and CI via `pytest --cov=tastegraph_ml --cov=tastegraph_eval`.

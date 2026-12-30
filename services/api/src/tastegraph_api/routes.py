@@ -629,6 +629,23 @@ async def ready(rt: RT) -> JSONResponse:
     )
 
 
+@v1.get("/serving", include_in_schema=False)
+async def serving(rt: RT) -> JSONResponse:
+    """Routing probe for the edge (Fly ``[[http_service.checks]]``; review DS-P7-06).
+
+    200 once the catalog is in memory, without a database query while it stays loaded: a
+    database blip or a maintenance window must not take the only machine out of routing while
+    the in-memory catalog can still answer reads. ``GET /v1/ready`` (database, migrations,
+    catalog) stays the deploy gate and the monitoring check. Not part of the public API.
+    """
+    loaded = await rt.catalogs.ensure_loaded(rt.engine)
+    return JSONResponse(
+        {"status": "serving" if loaded else "not_serving", "catalog": "ok" if loaded else "fail"},
+        status_code=200 if loaded else 503,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @ops.get(
     "/metrics",
     tags=["ops"],

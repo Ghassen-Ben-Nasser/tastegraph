@@ -1,38 +1,22 @@
 #!/bin/sh
 # Tastegraph API container entrypoint.
 #
-# With TASTEGRAPH_MIGRATE_ON_START=1 (the image default, used by docker compose) it runs
-# `alembic upgrade head` before starting the server, retrying while the database comes up.
-# Alembic takes a transaction-level lock on alembic_version, and upgrading an up-to-date
-# schema is a no-op, so this is safe for the single-replica local stack. In production, set
-# TASTEGRAPH_MIGRATE_ON_START=0 and run the same command once as a release step
-# (docs/ARCHITECTURE.md §4) so that several replicas never race to migrate.
+# With TASTEGRAPH_MIGRATE_ON_START=1 (the image default, used by the local docker compose stack)
+# it runs `tastegraph-migrate` (alembic upgrade head as the schema owner, with retries) before
+# starting the server. That is safe for the single-replica local stack. In production
+# (infra/docker-compose.prod.yml, infra/deploy/fly.toml) TASTEGRAPH_MIGRATE_ON_START=0 and the
+# same command runs once as a separate job / release step, so replicas never race to migrate.
 #
-# Review SEC-P4-04: the server connects as a DML-only role (TASTEGRAPH_DATABASE_URL), which
-# cannot run DDL. When TASTEGRAPH_MIGRATION_DATABASE_URL is set, the migration uses that URL
-# (the schema owner) instead, through alembic's `-x db_url=` override; the server never sees it.
+# `tastegraph-migrate` given as the command is exec'd as is, with the owner URL still in its
+# environment (Phase 7: a release step run through this entrypoint must still see it).
 set -eu
 
+case "${1:-}" in
+    tastegraph-migrate) exec "$@" ;;
+esac
+
 if [ "${TASTEGRAPH_MIGRATE_ON_START:-0}" = "1" ]; then
-    attempts="${TASTEGRAPH_MIGRATE_ATTEMPTS:-30}"
-    i=1
-    migrate() {
-        if [ -n "${TASTEGRAPH_MIGRATION_DATABASE_URL:-}" ]; then
-            alembic -c "${TASTEGRAPH_ALEMBIC_INI:-/app/services/api/alembic.ini}" \
-                -x "db_url=${TASTEGRAPH_MIGRATION_DATABASE_URL}" upgrade head
-        else
-            alembic -c "${TASTEGRAPH_ALEMBIC_INI:-/app/services/api/alembic.ini}" upgrade head
-        fi
-    }
-    until migrate; do
-        if [ "$i" -ge "$attempts" ]; then
-            echo "entrypoint: alembic upgrade head failed after $attempts attempts" >&2
-            exit 1
-        fi
-        echo "entrypoint: database not ready, retrying migration ($i/$attempts)" >&2
-        i=$((i + 1))
-        sleep 2
-    done
+    tastegraph-migrate
 fi
 
 # The owner credentials are only for the migration above: keep them out of the server's env.

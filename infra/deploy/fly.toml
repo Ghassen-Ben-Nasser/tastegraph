@@ -1,45 +1,93 @@
-# Tastegraph API on Fly.io: a TEMPLATE, never executed (ADR-0009). Creating the app, the
-# database or any secret needs the user's approval first.
+# Tastegraph API on Fly.io (ADR-0009). Validated locally (Phase 7: TOML parse + key check in
+# services/api/tests/test_env_example.py), never deployed. Creating the app, the database or any
+# secret needs the user's go-ahead first: docs/DEPLOY.md lists the steps in order.
 #
 # Run from the repository root, so the Docker build context is the whole repo:
 #   fly deploy --config infra/deploy/fly.toml --dockerfile infra/docker/api/Dockerfile .
 # Secrets (values never go in this file; names in infra/deploy/env.production.example):
-#   fly secrets set TASTEGRAPH_DATABASE_URL=... TASTEGRAPH_MIGRATION_DATABASE_URL=... \
+#   fly secrets set --stage TASTEGRAPH_DATABASE_URL=... TASTEGRAPH_MIGRATION_DATABASE_URL=... \
 #     TASTEGRAPH_METRICS_TOKEN=...
+# Every [env] key below must be a real setting (the test fails on a typo); the generated
+# env.production.example copies these values.
 
-app = "tastegraph-api"   # TBD: the final app name
-primary_region = "iad"   # same region as Vercel's default functions region and the database
+app = "tastegraph-api"   # placeholder: the Fly app name chosen at `fly apps create`
+primary_region = "iad"   # placeholder region: same as Vercel's default functions region (iad1) and the database
 
 [deploy]
-  # Migrate once per release as the schema owner; the servers never migrate (entrypoint.sh).
-  release_command = "sh -c 'alembic -c /app/services/api/alembic.ini -x db_url=$TASTEGRAPH_MIGRATION_DATABASE_URL upgrade head'"
+  # Once per release, before new machines start, as the schema owner (infra/docker/api/migrate.sh,
+  # retrying only while the database is unreachable; then it narrows the API role's grants).
+  # The servers never migrate (TASTEGRAPH_MIGRATE_ON_START=0). The image entrypoint
+  # passes `tastegraph-migrate` through with TASTEGRAPH_MIGRATION_DATABASE_URL intact.
+  release_command = "tastegraph-migrate"
+  # Default (rolling) strategy: the new machine must pass the /v1/serving routing check below
+  # (catalog loaded, which needs the database; release_command already migrated it).
 
 [env]
   TASTEGRAPH_MIGRATE_ON_START = "0"
   TASTEGRAPH_DEFAULT_STRATEGY = "hybrid"
   TASTEGRAPH_DEFAULT_EMBEDDING = "hybrid"
-  TASTEGRAPH_TRUSTED_PROXY_HOPS = "1"           # one appending proxy (Fly's edge)
-  TASTEGRAPH_CORS_ORIGINS = "https://TBD.vercel.app"   # the Vercel production domain
+  # Rate-limit key (review DS-P7-01). Fly's edge sets Fly-Client-IP to the client address and
+  # appends TWO entries to X-Forwarded-For: the client's, then the app's own (shared) IP. With
+  # hops=1 every visitor would share one bucket. The header wins when present; hops=2 is the
+  # fallback. Confirm both on the first deploy (docs/DEPLOY.md §8, "independent buckets").
+  TASTEGRAPH_CLIENT_IP_HEADER = "fly-client-ip"
+  TASTEGRAPH_TRUSTED_PROXY_HOPS = "2"
+  # Exact origins, comma-separated: the Vercel production domain (and a custom domain if any).
+  TASTEGRAPH_CORS_ORIGINS = "https://TBD.vercel.app"
   TASTEGRAPH_MEDIA_BACKEND = "s3"
-  TASTEGRAPH_MEDIA_BASE_URL = "https://TBD-media-domain"  # R2 public bucket or custom domain
-  # The image does not contain docs/eval/report.json (compose mounts it). Before the first
-  # deploy, either COPY it into the image at this path or mount a volume holding it.
+  # The R2 bucket's public URL, no trailing slash: an R2 custom domain (docs/DEPLOY.md §4.1;
+  # r2.dev is rate-limited and meant for development). Its origin must equal the web's
+  # NEXT_PUBLIC_MEDIA_URL origin, or the CSP img-src blocks every image.
+  TASTEGRAPH_MEDIA_BASE_URL = "https://TBD-media-domain"
+  # The image carries the committed report at this path (infra/docker/api/Dockerfile).
   TASTEGRAPH_EVAL_REPORT_PATH = "/app/docs/eval/report.json"
+  TASTEGRAPH_EXPOSE_DOCS = "false"
+  TASTEGRAPH_RATE_LIMIT_ENABLED = "true"
+  TASTEGRAPH_WORKERS = "1"
+  TASTEGRAPH_LOG_JSON = "true"
 
 [http_service]
-  internal_port = 8000
+  internal_port = 8000          # TASTEGRAPH_API_PORT in the image
   force_https = true
   auto_stop_machines = "off"    # keep the in-memory catalog warm (ADR-0006, ADR-0009)
   auto_start_machines = true
   min_machines_running = 1
 
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 150
+    # Below TASTEGRAPH_LIMIT_CONCURRENCY (200; uvicorn answers 503 above it), so the routing
+    # check below always finds a free slot at saturation (review DS-P7-06).
+    hard_limit = 190
+
+  # Routing check (review DS-P7-06): 200 once the catalog is in memory, with no database query
+  # while it stays loaded. With one machine, routing on /v1/ready would turn every database blip
+  # or MPG maintenance window into a full outage, although the in-memory catalog can still
+  # answer reads (session writes fail until the database is back either way).
   [[http_service.checks]]
     method = "GET"
-    path = "/v1/ready"           # 200 only once the catalog is loaded
+    path = "/v1/serving"
     interval = "15s"
     timeout = "3s"
-    grace_period = "30s"
+    grace_period = "60s"         # catalog load after start (the local 1 GiB container: see docs/DEPLOY.md)
 
+# Full readiness (database, migrations at head, catalog): monitoring, not routing. Fly lists
+# top-level checks in `fly checks list`; whether `fly deploy` also waits on them is TBD (check
+# the Fly docs on the day; ADR-0009 Phase 7 amendment).
+[checks.ready]
+  type = "http"
+  port = 8000
+  method = "GET"
+  path = "/v1/ready"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "60s"
+
+# shared-cpu-1x: 1 GiB matches the local prod stack; the CPU does not (review DS-P7-02). A Fly
+# shared vCPU has a 6.25% baseline and runs at 100% only while its burst balance lasts, and all
+# latency numbers so far are from a full M3 Pro core. docs/DEPLOY.md §8 has the sustained-load
+# check; if p95 breaks the 300 ms budget once the balance is spent, move to performance-1x.
+# Catalog hot-reload memory peak: TBD (docs/DEPLOY.md §8); above ~850 MiB, use 2gb.
 [[vm]]
   size = "shared-cpu-1x"
   memory = "1gb"

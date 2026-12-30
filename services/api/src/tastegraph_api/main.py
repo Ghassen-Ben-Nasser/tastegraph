@@ -199,6 +199,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         lab_limiter=rt.lab_limiter,
         metrics=rt.metrics,
         trusted_proxy_hops=settings.trusted_proxy_hops,
+        client_ip_header=settings.client_ip_header,
         enabled=lambda: settings.rate_limit_enabled,
     )
     app.add_middleware(

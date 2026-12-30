@@ -75,6 +75,8 @@ services:
       # SEC-P4-04: the app serves as the DML-only role; the entrypoint migrates as the owner.
       TASTEGRAPH_DATABASE_URL: postgresql+asyncpg://${TASTEGRAPH_APP_DB_USER:-tastegraph_app}:${TASTEGRAPH_APP_DB_PASSWORD:-tastegraph-app}@postgres:5432/${POSTGRES_DB:-tastegraph}
       TASTEGRAPH_MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tastegraph}:${POSTGRES_PASSWORD:-tastegraph}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      # The role tastegraph-migrate narrows to the API's tables after migrating (DS-P7-05).
+      TASTEGRAPH_APP_DB_USER: ${TASTEGRAPH_APP_DB_USER:-tastegraph_app}
       # The entrypoint runs `alembic upgrade head` before uvicorn (the app never migrates).
       TASTEGRAPH_MIGRATE_ON_START: "1"
       # A name that is not registered falls back to rocchio_mmr (logged), never a crash.

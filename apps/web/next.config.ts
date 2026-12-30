@@ -27,6 +27,17 @@ function originOf(url: string | undefined): string | null {
  * asset this protects.
  */
 export function buildCsp(env: Record<string, string | undefined> = process.env): string {
+  // Review DS-P7-10: a Vercel build (Production or Preview) without these values would ship a
+  // CSP pointing at http://localhost:8000, and every API call and image would be blocked. Fail
+  // the build instead. Local and CI builds (no VERCEL_ENV) keep the localhost fallback.
+  if (env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview") {
+    const missing = ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_MEDIA_URL"].filter((k) => !originOf(env[k]));
+    if (missing.length > 0) {
+      throw new Error(
+        `${missing.join(", ")} must be set to an absolute URL for the Vercel ${env.VERCEL_ENV} environment (docs/DEPLOY.md §4.4)`,
+      );
+    }
+  }
   const api = originOf(env.NEXT_PUBLIC_API_URL) ?? "http://localhost:8000";
   const media = originOf(env.NEXT_PUBLIC_MEDIA_URL) ?? api;
   const dev = env.NODE_ENV === "development";

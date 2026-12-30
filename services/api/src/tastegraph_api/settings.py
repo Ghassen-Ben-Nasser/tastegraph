@@ -179,8 +179,17 @@ class Settings(BaseSettings):
         ge=0,
         le=8,
         description="Number of reverse proxies in front of the API that append to "
-        "X-Forwarded-For. 0 = use the TCP peer. 1 = one appending proxy (Render, Fly, nginx); "
-        "the client key is then the 1st hop from the right, never a client-written one.",
+        "X-Forwarded-For. 0 = use the TCP peer. n = the n-th hop from the right, never a "
+        "client-written one: 1 for one appending proxy whose own address is not appended "
+        "(nginx, Render). Fly.io appends the app's own IP after the client's, so it needs 2 "
+        "(or, better, client_ip_header=fly-client-ip; review DS-P7-01).",
+    )
+    client_ip_header: str | None = Field(
+        default=None,
+        description="Header the edge proxy sets to the client address, overwriting any client "
+        "value (Fly.io: `fly-client-ip`). When set and present it is the rate-limit key; "
+        "otherwise trusted_proxy_hops applies. Never set it when clients can reach the API "
+        "without that proxy: they could then pick their own bucket.",
     )
     max_body_bytes: int = Field(default=64 * 1024, ge=1024)
     metrics_token: SecretStr | None = Field(

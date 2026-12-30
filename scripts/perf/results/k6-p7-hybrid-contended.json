@@ -1,0 +1,383 @@
+{
+ "endpoints": [
+  {
+   "count": 585,
+   "endpoint": "POST /v1/sessions",
+   "failed": 174,
+   "max_ms": 666.661,
+   "p50_ms": 22.011,
+   "p95_ms": 219.4586,
+   "p99_ms": 397.4272799999993
+  },
+  {
+   "count": 411,
+   "endpoint": "GET \u2026/next?mode=swipe&k=3",
+   "failed": 0,
+   "max_ms": 834.565,
+   "p50_ms": 59.517,
+   "p95_ms": 336.6465,
+   "p99_ms": 528.1360000000001
+  },
+  {
+   "count": 4080,
+   "endpoint": "POST \u2026/events (swipe, next_mode=swipe)",
+   "failed": 7,
+   "max_ms": 1341.269,
+   "p50_ms": 87.751,
+   "p95_ms": 437.0572499999996,
+   "p99_ms": 721.68186
+  },
+  {
+   "count": 404,
+   "endpoint": "GET \u2026/next?mode=pair&k=1",
+   "failed": 0,
+   "max_ms": 1138.735,
+   "p50_ms": 75.21000000000001,
+   "p95_ms": 302.32259999999997,
+   "p99_ms": 508.3063399999983
+  },
+  {
+   "count": 4781,
+   "endpoint": "POST \u2026/events (pair, next_mode=pair)",
+   "failed": 10,
+   "max_ms": 1469.71,
+   "p50_ms": 115.394,
+   "p95_ms": 498.826,
+   "p99_ms": 768.4437999999999
+  },
+  {
+   "count": 390,
+   "endpoint": "GET \u2026/next?mode=grid&k=9",
+   "failed": 0,
+   "max_ms": 916.909,
+   "p50_ms": 138.4085,
+   "p95_ms": 420.67134999999973,
+   "p99_ms": 595.5864900000009
+  },
+  {
+   "count": 387,
+   "endpoint": "POST \u2026/events (grid)",
+   "failed": 0,
+   "max_ms": 1023.44,
+   "p50_ms": 60.581,
+   "p95_ms": 317.23509999999993,
+   "p99_ms": 465.0000199999991
+  },
+  {
+   "count": 754,
+   "endpoint": "GET \u2026/recommendations?n=24",
+   "failed": 3,
+   "max_ms": 1560.542,
+   "p50_ms": 489.817,
+   "p95_ms": 1057.63835,
+   "p99_ms": 1319.8154400000008
+  },
+  {
+   "count": 379,
+   "endpoint": "GET \u2026/items/{id}/explanation",
+   "failed": 0,
+   "max_ms": 1131.338,
+   "p50_ms": 98.268,
+   "p95_ms": 402.33809999999966,
+   "p99_ms": 674.1881799999999
+  },
+  {
+   "count": 378,
+   "endpoint": "GET \u2026/profile",
+   "failed": 1,
+   "max_ms": 907.485,
+   "p50_ms": 89.4,
+   "p95_ms": 415.6086999999999,
+   "p99_ms": 662.0438700000003
+  },
+  {
+   "count": 377,
+   "endpoint": "GET /v1/catalog/map (ETag)",
+   "failed": 0,
+   "max_ms": 131.143,
+   "p50_ms": 7.023,
+   "p95_ms": 36.006799999999984,
+   "p99_ms": 64.04904000000008
+  },
+  {
+   "count": 374,
+   "endpoint": "PATCH \u2026/profile (1 edit)",
+   "failed": 1,
+   "max_ms": 1288.328,
+   "p50_ms": 155.3915,
+   "p95_ms": 583.1938499999997,
+   "p99_ms": 856.6151099999996
+  }
+ ],
+ "overall": {
+  "duration_p50_ms": 98.151,
+  "duration_p95_ms": 550.925,
+  "duration_p99_ms": 891.013,
+  "http_429": 0,
+  "http_req_failed_rate": 0.014735734155326667,
+  "http_reqs": 13301,
+  "http_rps": 32.436390916886786,
+  "iterations": 563,
+  "journeys_completed": 370,
+  "test_run_duration_ms": 410064.117,
+  "thresholds": {
+   "ep_event_grid": false,
+   "ep_event_pair": false,
+   "ep_event_swipe": false,
+   "ep_next_grid": false,
+   "ep_next_pair": false,
+   "ep_next_swipe": false,
+   "ep_recommendations": false,
+   "http_req_failed": false
+  },
+  "vus_max": 50
+ },
+ "resources": {
+  "api_cpu_pct": {
+   "max": 137.84,
+   "mean": 93.77534482758621,
+   "n": 58
+  },
+  "api_mem_mib": {
+   "max": 520.5,
+   "mean": 476.2137931034483,
+   "n": 58
+  },
+  "host_load1": {
+   "max": 16.02,
+   "mean": 13.483793103448276,
+   "n": 58
+  },
+  "pg_conn_active": {
+   "max": 7.0,
+   "mean": 0.27586206896551724,
+   "n": 58
+  },
+  "pg_conn_idle": {
+   "max": 19.0,
+   "mean": 10.120689655172415,
+   "n": 58
+  },
+  "pg_conn_total": {
+   "max": 20.0,
+   "mean": 10.39655172413793,
+   "n": 58
+  },
+  "pg_cpu_pct": {
+   "max": 40.32,
+   "mean": 15.762413793103448,
+   "n": 58
+  },
+  "pg_mem_mib": {
+   "max": 209.8,
+   "mean": 187.13620689655173,
+   "n": 58
+  }
+ },
+ "server": [
+  {
+   "budget_s": null,
+   "count": 1,
+   "le_120ms": 1.0,
+   "le_25ms": 1.0,
+   "le_300ms": 1.0,
+   "le_50ms": 1.0,
+   "method": "GET",
+   "route": "/metrics",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 50,
+   "le_120ms": 1.0,
+   "le_25ms": 0.92,
+   "le_300ms": 1.0,
+   "le_50ms": 0.98,
+   "method": "GET",
+   "route": "/v1/catalog/map",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 327,
+   "le_120ms": 1.0,
+   "le_25ms": 0.9847094801223242,
+   "le_300ms": 1.0,
+   "le_50ms": 1.0,
+   "method": "GET",
+   "route": "/v1/catalog/map",
+   "status": "304",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 40,
+   "le_120ms": 1.0,
+   "le_25ms": 1.0,
+   "le_300ms": 1.0,
+   "le_50ms": 1.0,
+   "method": "GET",
+   "route": "/v1/health",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 1,
+   "le_120ms": 1.0,
+   "le_25ms": 0.0,
+   "le_300ms": 1.0,
+   "le_50ms": 1.0,
+   "method": "GET",
+   "route": "/v1/ready",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 411,
+   "le_120ms": 0.8394160583941606,
+   "le_25ms": 0.4793187347931874,
+   "le_300ms": 0.9659367396593674,
+   "le_50ms": 0.6618004866180048,
+   "method": "POST",
+   "route": "/v1/sessions",
+   "status": "201",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 174,
+   "le_120ms": 1.0,
+   "le_25ms": 0.9885057471264368,
+   "le_300ms": 1.0,
+   "le_50ms": 1.0,
+   "method": "POST",
+   "route": "/v1/sessions",
+   "status": "503",
+   "within_budget": null
+  },
+  {
+   "budget_s": 0.12,
+   "count": 9231,
+   "le_120ms": 0.5878019716173762,
+   "le_25ms": 0.11071389881919619,
+   "le_300ms": 0.8883111255551944,
+   "le_50ms": 0.2937926551836204,
+   "method": "POST",
+   "route": "/v1/sessions/{session_id}/events",
+   "status": "201",
+   "within_budget": 0.5878019716173762
+  },
+  {
+   "budget_s": 0.12,
+   "count": 17,
+   "le_120ms": 0.8235294117647058,
+   "le_25ms": 0.0,
+   "le_300ms": 0.9411764705882353,
+   "le_50ms": 0.0,
+   "method": "POST",
+   "route": "/v1/sessions/{session_id}/events",
+   "status": "503",
+   "within_budget": 0.8235294117647058
+  },
+  {
+   "budget_s": null,
+   "count": 379,
+   "le_120ms": 0.6226912928759895,
+   "le_25ms": 0.15567282321899736,
+   "le_300ms": 0.9155672823218998,
+   "le_50ms": 0.31926121372031663,
+   "method": "GET",
+   "route": "/v1/sessions/{session_id}/items/{item_id}/explanation",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": 0.12,
+   "count": 1205,
+   "le_120ms": 0.6182572614107884,
+   "le_25ms": 0.15186721991701244,
+   "le_300ms": 0.9219917012448133,
+   "le_50ms": 0.3369294605809129,
+   "method": "GET",
+   "route": "/v1/sessions/{session_id}/next",
+   "status": "200",
+   "within_budget": 0.6182572614107884
+  },
+  {
+   "budget_s": null,
+   "count": 377,
+   "le_120ms": 0.6419098143236074,
+   "le_25ms": 0.1883289124668435,
+   "le_300ms": 0.9045092838196287,
+   "le_50ms": 0.33421750663129973,
+   "method": "GET",
+   "route": "/v1/sessions/{session_id}/profile",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 1,
+   "le_120ms": 0.0,
+   "le_25ms": 0.0,
+   "le_300ms": 1.0,
+   "le_50ms": 0.0,
+   "method": "GET",
+   "route": "/v1/sessions/{session_id}/profile",
+   "status": "503",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 373,
+   "le_120ms": 0.43699731903485256,
+   "le_25ms": 0.0777479892761394,
+   "le_300ms": 0.7774798927613941,
+   "le_50ms": 0.20911528150134048,
+   "method": "PATCH",
+   "route": "/v1/sessions/{session_id}/profile",
+   "status": "200",
+   "within_budget": null
+  },
+  {
+   "budget_s": null,
+   "count": 1,
+   "le_120ms": 1.0,
+   "le_25ms": 0.0,
+   "le_300ms": 1.0,
+   "le_50ms": 0.0,
+   "method": "PATCH",
+   "route": "/v1/sessions/{session_id}/profile",
+   "status": "503",
+   "within_budget": null
+  },
+  {
+   "budget_s": 0.3,
+   "count": 753,
+   "le_120ms": 0.10889774236387782,
+   "le_25ms": 0.0026560424966799467,
+   "le_300ms": 0.32270916334661354,
+   "le_50ms": 0.02390438247011952,
+   "method": "GET",
+   "route": "/v1/sessions/{session_id}/recommendations",
+   "status": "200",
+   "within_budget": 0.32270916334661354
+  },
+  {
+   "budget_s": 0.3,
+   "count": 3,
+   "le_120ms": 1.0,
+   "le_25ms": 0.0,
+   "le_300ms": 1.0,
+   "le_50ms": 0.0,
+   "method": "GET",
+   "route": "/v1/sessions/{session_id}/recommendations",
+   "status": "503",
+   "within_budget": 1.0
+  }
+ ]
+}
