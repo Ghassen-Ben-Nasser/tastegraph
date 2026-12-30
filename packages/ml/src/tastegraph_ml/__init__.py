@@ -28,6 +28,7 @@ from tastegraph_ml.replay import (
     serve_recommendations,
     serve_selection,
 )
+from tastegraph_ml.score_parts import SCORE_PART_PREFIX, score_part_tags, score_parts
 from tastegraph_ml.serialization import (
     RngState,
     StrategyState,
@@ -69,6 +70,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "EVENT_KINDS",
+    "SCORE_PART_PREFIX",
     "STRATEGY_NAMES",
     "BoostFacetEvent",
     "CatalogMismatchError",
@@ -123,6 +125,8 @@ __all__ = [
     "log_event_from_dict",
     "register",
     "replay",
+    "score_part_tags",
+    "score_parts",
     "serve_recommendations",
     "serve_selection",
 ]

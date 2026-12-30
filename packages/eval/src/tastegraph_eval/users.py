@@ -25,16 +25,19 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.cluster.vq import kmeans2
 
-from tastegraph_eval.bundle import EvalBundle, ItemAttributes
+from tastegraph_eval.bundle import HELDOUT_SPACE, EvalBundle, ItemAttributes
 from tastegraph_eval.config import FAMILIES, USER_TYPES, ResponseConfig, UsersConfig
 
 __all__ = [
+    "G1_FIELDS",
     "AttributeIndex",
     "SimUser",
     "Truth",
     "UserFactory",
     "dense_truth",
+    "field_tokens",
     "g1_truth",
+    "imputed_tokens",
     "item_tokens",
     "stable_parity",
     "taste_group",
@@ -51,25 +54,71 @@ def stable_parity(text: str) -> int:
     return hashlib.blake2b(text.encode(), digest_size=8).digest()[0] & 1
 
 
+G1_FIELDS: tuple[str, ...] = ("material", "color", "style")
+_KNOWN_NO_TOKEN = ""  # a value that is present but gives no token (colour "multi")
+
+
+def field_tokens(attr: ItemAttributes) -> dict[str, str | None]:
+    """Per G1 field: its token, ``""`` if the value is known but gives no token, None if missing.
+
+    Colour ``gray`` is merged into ``grey`` and ``multi`` gives no token; the Stone & Beam
+    ``material == "stone"`` brand leak is treated as missing (ADR-0007).
+    """
+    material = (attr.material_bucket or "").strip().lower()
+    if material == "stone" and "stone & beam" in (attr.brand or "").lower():
+        material = ""
+    color = (attr.color or "").strip().lower().replace("gray", "grey")
+    style = (attr.style or "").strip().lower()
+    return {
+        "material": f"material={material}" if material else None,
+        "color": (_KNOWN_NO_TOKEN if color == "multi" else f"color={color}") if color else None,
+        "style": f"style={style}" if style else None,
+    }
+
+
 def item_tokens(attr: ItemAttributes) -> frozenset[str]:
     """Visual attribute tokens of one item (missing values contribute no token).
 
     Colour ``gray`` is merged into ``grey`` and ``multi`` is dropped; the Stone & Beam
     ``material == "stone"`` brand leak is treated as missing (ADR-0007).
     """
-    out: set[str] = set()
-    material = (attr.material_bucket or "").strip().lower()
-    if material == "stone" and "stone & beam" in (attr.brand or "").lower():
-        material = ""
-    if material:
-        out.add(f"material={material}")
-    color = (attr.color or "").strip().lower().replace("gray", "grey")
-    if color and color != "multi":
-        out.add(f"color={color}")
-    style = (attr.style or "").strip().lower()
-    if style:
-        out.add(f"style={style}")
-    return frozenset(out)
+    return frozenset(t for t in field_tokens(attr).values() if t)
+
+
+def imputed_tokens(
+    attributes: Sequence[ItemAttributes], embeddings: NDArray[np.floating[Any]], k: int
+) -> list[frozenset[str]]:
+    """Item tokens with every *missing* field imputed by its ``k`` nearest donors (threat 3).
+
+    For each field, the donors are the items whose value is known (``multi`` counts as known
+    and is never imputed nor donated as a token). A missing value becomes the majority token
+    among the ``k`` most cosine-similar donors in ``embeddings`` (the held-out CLIP space, which
+    no tested strategy sees). Ties: larger summed similarity, then the token string. Known
+    values are never changed. Deterministic.
+    """
+    per_item = [field_tokens(a) for a in attributes]
+    out = [set(t for t in f.values() if t) for f in per_item]
+    x = np.asarray(embeddings, dtype=np.float64)
+    for name in G1_FIELDS:
+        donors = np.asarray([i for i, f in enumerate(per_item) if f[name]], dtype=np.int64)
+        missing = [i for i, f in enumerate(per_item) if f[name] is None]
+        if donors.size == 0 or not missing:
+            continue
+        values = [per_item[int(d)][name] for d in donors]
+        kk = min(k, donors.size)
+        sims = x[missing] @ x[donors].T
+        near = np.argsort(-sims, axis=1, kind="stable")[:, :kk]
+        for row, i in enumerate(missing):
+            votes: dict[str, list[float]] = {}
+            for j in near[row]:
+                tok = values[int(j)]
+                assert tok is not None  # donors have a known token  # noqa: S101
+                votes.setdefault(tok, [0.0, 0.0])
+                votes[tok][0] += 1.0
+                votes[tok][1] += float(sims[row, j])
+            best = min(votes, key=lambda t: (-votes[t][0], -votes[t][1], t))
+            out[i].add(best)
+    return [frozenset(t) for t in out]
 
 
 @dataclass(frozen=True, eq=False)
@@ -144,10 +193,18 @@ class AttributeIndex:
     singles: tuple[str, ...]
 
     @classmethod
-    def build(cls, attributes: Sequence[ItemAttributes], min_support: int) -> AttributeIndex:
+    def build(
+        cls,
+        attributes: Sequence[ItemAttributes],
+        min_support: int,
+        tokens: Sequence[frozenset[str]] | None = None,
+    ) -> AttributeIndex:
         """Index tokens; feasible sets are single tokens and cross-field pairs with
-        ``>= min_support`` items, split 50/50 by a stable hash of the canonical string."""
-        tokens = [item_tokens(a) for a in attributes]
+        ``>= min_support`` items, split 50/50 by a stable hash of the canonical string.
+
+        ``tokens`` overrides :func:`item_tokens` per item (the imputation sensitivity run).
+        """
+        tokens = list(tokens) if tokens is not None else [item_tokens(a) for a in attributes]
         vocab = sorted({t for ts in tokens for t in ts})
         masks = {t: np.array([t in ts for ts in tokens], dtype=np.bool_) for t in vocab}
         singles = tuple(t for t in vocab if int(masks[t].sum()) >= min_support)
@@ -299,7 +356,16 @@ class UserFactory:
     def attribute_index(self) -> AttributeIndex:
         """Lazily built G1 index."""
         if self._attr is None:
-            self._attr = AttributeIndex.build(self.bundle.attributes, self.users.g1_min_support)
+            tokens = None
+            if self.users.g1_impute == "knn":
+                tokens = imputed_tokens(
+                    self.bundle.attributes,
+                    self.bundle.embeddings[HELDOUT_SPACE],
+                    self.users.g1_impute_k,
+                )
+            self._attr = AttributeIndex.build(
+                self.bundle.attributes, self.users.g1_min_support, tokens
+            )
         return self._attr
 
     def dense_space(self, family: str) -> _DenseSpace:

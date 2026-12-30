@@ -20,8 +20,21 @@ uv run tastegraph-eval run --config packages/eval/configs/tuning.toml --out docs
     --checkpoint-dir data/derived/eval_runs
 # checkpoint-level analysis (identical top-24 lists, facet counts, facet-recovery populations):
 uv run tastegraph-eval analyze --checkpoint data/derived/eval_runs/<config>-<key> --out <json>
+# Phase 3 tuning stages (tuning split; ADR-0004 amendment 2026-12-30, Phase 3):
+uv run tastegraph-eval run --config packages/eval/configs/tuning_p3_scoping.toml \
+    --out docs/eval/tuning/p3_scoping --checkpoint-dir data/derived/eval_runs
+uv run tastegraph-eval run --config packages/eval/configs/tuning_p3_stage2.toml \
+    --out docs/eval/tuning/p3_stage2 --checkpoint-dir data/derived/eval_runs
+# ADR-0007 threat 3: G1 with kNN-imputed missing attributes (evaluation users, no gates):
+uv run tastegraph-eval run --config packages/eval/configs/imputation.toml \
+    --out docs/eval/imputation --checkpoint-dir data/derived/eval_runs
 ```
 
+- **Imputation sensitivity (`imputation.toml`, ADR-0007 threat 3).** `[users] g1_impute =
+  "knn"` fills every missing material / colour / style with the majority value of its
+  `g1_impute_k` (10) nearest held-out-CLIP neighbours that have one (colour `multi` counts as
+  known). The G1 feasible sets and users are then rebuilt, so the run is reported **next to**
+  the main G1 numbers (a different population, not a paired comparison).
 - **Two configs, two user splits (ADR-0007).** `full.toml` runs *evaluation* users once per
   frozen configuration and holds the pre-registered gates. `tuning.toml` runs *tuning* users
   (disjoint constraint sets, seed clusters and personas) and holds every ablation; a default is
@@ -156,8 +169,10 @@ catalog.
 
 ## Full run (real bundle)
 
-`make eval` (2026-12-30, second run; the first, 2026-12-29, is superseded): `report.json`,
-`RESULTS.md` and the charts in this folder. 9,500 tasks, 57,000 sessions, 0 errors,
-`total=1286.3s` on 6 workers. All 9 gates pass. The tuning study is in [tuning/](tuning/)
-(5,040 tasks, 15,120 sessions, 0 errors, `total=475.9s` on 5 workers). What the numbers mean,
-the caveats and the served-default recommendation are in [ANALYSIS.md](ANALYSIS.md).
+`make eval` (2026-12-30, sixth run, at the Phase 3 gate; earlier runs are superseded):
+`report.json`, `RESULTS.md` and the charts in this folder. 9,500 tasks, 57,000 sessions,
+0 errors, `total=1145.4s` on 6 workers, run key `63c9007cfdc3`. All 9 gates pass. It differs
+from the fifth run (run key `afca9453e4f4`, on which the served default was decided) only in
+hybrid's pairwise-accuracy rows (review RV3-03). The tuning study is in [tuning/](tuning/)
+(6,480 tasks, 18,000 sessions, 0 errors, `total=501.5s` on 6 workers, run key `51ee172b21c5`).
+What the numbers mean, the caveats and the served-default recommendation are in [ANALYSIS.md](ANALYSIS.md).

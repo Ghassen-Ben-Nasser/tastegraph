@@ -113,10 +113,10 @@ export function PickGrid({ api, onStageComplete, onProgress, goneAction, exhaust
     }
   };
 
-  if (status === "full") return <SessionFullPanel sessionId={api.sessionId} />;
+  if (status === "full") return <SessionFullPanel level={1} sessionId={api.sessionId} />;
   if (status === "gone") {
     return (
-      <ErrorPanel title="That session isn't available any more." action={goneAction}>
+      <ErrorPanel level={1} title="That session isn't available any more." action={goneAction}>
         Start a new one; it only takes a minute.
       </ErrorPanel>
     );
@@ -124,6 +124,7 @@ export function PickGrid({ api, onStageComplete, onProgress, goneAction, exhaust
   if (status === "error") {
     return (
       <ErrorPanel
+        level={1}
         title="Couldn't load the next pieces."
         action={
           <Button variant="outline" onClick={model.reload}>
@@ -137,7 +138,7 @@ export function PickGrid({ api, onStageComplete, onProgress, goneAction, exhaust
   }
   if (status === "exhausted") {
     return (
-      <EmptyState title="There's nothing new to pick from right now." action={exhaustedAction}>
+      <EmptyState level={1} title="There's nothing new to pick from right now." action={exhaustedAction}>
         Your picks are saved, and your recommendations draw on all of them.
       </EmptyState>
     );

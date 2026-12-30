@@ -91,6 +91,10 @@ describe("progress", () => {
   };
   it("labels counts in words and adjusts optimistically without going negative", () => {
     expect(countLabel(p.stages[0]!)).toBe("3 of about 10");
+    // QA3: no "Round 1 of about 1".
+    expect(countLabel({ mode: "grid", completed: 0, target: 1 } as never)).toBe("last round");
+    expect(countLabel({ mode: "grid", completed: 0, target: 3 } as never)).toBe("Round 1 of about 3");
+    expect(countLabel({ mode: "grid", completed: 5, target: 3 } as never)).toBe("Round 3 of about 3");
     expect(adjustCompleted(p, "swipe", 2)!.stages[0]!.completed).toBe(5);
     expect(adjustCompleted(p, "swipe", -9)!.stages[0]!.completed).toBe(0);
   });

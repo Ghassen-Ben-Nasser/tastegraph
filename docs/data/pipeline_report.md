@@ -1,4 +1,4 @@
-# Pipeline report (Phase 2)
+# Pipeline report (Phase 2, Phase 3 dedupe update)
 
 What `tastegraph-pipeline` does to the Amazon Berkeley Objects (ABO) data, which thresholds it
 uses, and what came out of the real runs on the **whole capped catalog** (the served catalog
@@ -59,6 +59,50 @@ uv run tastegraph-pipeline bench-embed --model siglip2-base --n 512   # ADR-0002
 - **Load target:** the compose Postgres at `localhost:${POSTGRES_PORT:-5432}`.
 - **Media:** `data/media/` (`TASTEGRAPH_MEDIA_BACKEND=local`, served by the API at `/media`), or
   MinIO with `TASTEGRAPH_MEDIA_BACKEND=s3`.
+
+## Phase 3 run (2026-12-30): visible near-duplicates (UX2-17-dup-visible)
+
+**Problem.** Lists still showed near-identical products side by side: the same design in
+another size, colour or listing. The strict duplicate rule fired only at SigLIP 2 cosine
+≥ 0.98.
+
+**How the threshold was chosen (contact sheets).**
+
+- Every pair of the 4,664 served items was scored with SigLIP 2 base and DINOv2 base cosine. A
+  one-off script outside the repo did this from the cached `embed/3c3085cf738f432f` vectors and
+  the `dedupe/30b5f6b9e3eade06` kept list.
+- Kept pairs at SigLIP 2 cosine ≥ c: 0.97 → 81, 0.96 → 273, 0.95 → 592, 0.94 → 1,132,
+  0.92 → 3,411.
+- For each band, a contact sheet showed 18 random pairs (seed 0) with titles. I labelled
+  each pair "same design" or "distinct design":
+
+  | SigLIP 2 cosine band | Pairs in band | Same design among the 18 shown |
+  |---|---:|---:|
+  | 0.97–0.98 | 81 | 18 |
+  | 0.96–0.97 | 186 | 14 |
+  | 0.95–0.96 | 327 | 6 |
+  | 0.94–0.95 | 526 | not labelled (below the chosen cut) |
+  | 0.92–0.94 | 2,263 | not labelled |
+
+- DINOv2 cosine did not separate the labels. Same-design pairs ranged from 0.67 to 0.99, and
+  distinct pairs from 0.76 to 0.97.
+- **Decision:** `COSINE_STRICT = 0.96`, down from 0.98. Below 0.96, distinct designs are the
+  majority. `dedupe/v4`; regression test `services/pipeline/tests/test_phase3_dedupe.py`.
+
+**Effect (the catalog changed, so the bundle was regenerated).** Command:
+`uv run tastegraph-pipeline bundle`, 1 m 31 s wall; upstream stages were cache hits.
+
+| Stage | Key (dir) | Result (stage log line) |
+|---|---|---|
+| dedupe | `be35e4fd474dcfa7` | **4,447 kept** (was 4,664). Removed: 38 non-product, 164 room scenes, 1,014 near-duplicate (was 406), 51 pHash near-duplicate (was 205), 667 variants (was 904). Photo kinds: studio_white 3,847, studio_tinted 600 |
+| project | `6bf62ff330e9…` | `projection_version = pv2-6bf62ff330e9` (72.7 s) |
+| eval bundle | `eval_bundle/pv2-6bf62ff330e9/` | 4,447 items, 40 personas |
+
+- Net effect: 217 more items removed. Rule codes are reassigned, not added: the strict rule
+  takes precedence, so pairs that pHash or variant used to catch now carry the strict code.
+- **Not run here:** `make seed` (Postgres load) and the `originals` step for the new selection.
+  The selection is a subset of the previous one, so every original is already on disk. The
+  next `make seed` builds the 512 / 1024 px variants for it without fetching anything.
 
 ## Second fixer pass run (2026-12-30): studio alternates, room scenes out, more curation
 

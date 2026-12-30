@@ -72,7 +72,7 @@ export function StrategySwitcher({ active, available, busy = false, onSwitch }: 
       {proposed && (
         <div role="alertdialog" aria-labelledby={switchQId} className="flex flex-wrap items-center gap-3 rounded-control bg-lab-raised p-3 text-lab text-lab-ink">
           <p id={switchQId} className="mr-auto max-w-[52ch]">
-            Switch to {strategyMeta(proposed).name}? Your reactions are kept and replayed into the new model.
+            Switch to {strategyMeta(proposed).name}? Your reactions are kept and replayed into the new model. Facet edits (boost, mute) belong to the current model&apos;s facets, so they do not carry over.
           </p>
           <button
             type="button"

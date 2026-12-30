@@ -1,0 +1,28 @@
+/*
+ * Applied only while visual.spec.ts takes a screenshot (Playwright `stylePath`). Product photos
+ * are masked, but a few boxes size themselves from the photo (the swipe stage is 360 or 480 px
+ * wide depending on the widest variant): pin them so a masked box has the same size every run.
+ */
+[data-testid="swipe-deck"] .max-w-\[480px\] {
+  max-width: 360px !important;
+}
+/* Sonner toasts and the Next dev indicator are not part of a resting screen. */
+[data-sonner-toaster],
+nextjs-portal {
+  display: none !important;
+}
+/* Wall labels (item titles) are masked; pin them to one line so a two-line title cannot move
+   what sits below it. */
+main p[title] {
+  -webkit-line-clamp: 1 !important;
+  line-clamp: 1 !important;
+}
+/* A masked label is drawn as wide as its text: give every label the full column so the mask's
+   box does not depend on the title's length. */
+main div:has(> p[title]) {
+  flex: 1 1 auto !important;
+}
+main p[title],
+main p[title] + p {
+  width: 100% !important;
+}

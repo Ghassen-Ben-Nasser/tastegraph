@@ -56,8 +56,8 @@ STRATEGY_NAMES: tuple[str, ...] = (
   EIG pair selection and Thompson sampling (:mod:`tastegraph_ml.strategies.bayes_bt`, ADR-0004).
 * ``multifacet`` — model C, a mixture of taste facets (online DP-means over the likes) with a
   Laplace posterior per facet (:mod:`tastegraph_ml.strategies.multi_facet`).
-* ``hybrid`` — coverage, then B's EIG pairs, then C's facets
-  (:mod:`tastegraph_ml.strategies.hybrid`).
+* ``hybrid`` — v2 (Phase 3): ``bayes_bt``'s posterior ranks inside ``multifacet``'s facet
+  slots; facets and profile from ``multifacet`` (:mod:`tastegraph_ml.strategies.hybrid`).
 """
 
 type StrategyFactory = Callable[..., Strategy[Any]]

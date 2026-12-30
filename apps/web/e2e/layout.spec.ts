@@ -214,3 +214,31 @@ test("SEC-P2-04: the CSP is sent and the app runs under it without violations", 
   await expect(page.getByRole("heading", { level: 1, name: "Evaluation" })).toBeVisible();
   expect(violations).toEqual([]);
 });
+
+/**
+ * Review RV3-06 (b): the layout-shift guard checked for a class name only. This checks the
+ * behaviour: while the report loads and after it renders, the site footer starts below the first
+ * viewport, so its arrival cannot shift anything inside the viewport.
+ */
+test("Evaluation: the footer stays below the fold before and after the report renders", async ({ page }) => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("**/v1/eval/report", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto("/evaluation");
+  await expect(page.getByRole("heading", { level: 1, name: "Evaluation" })).toBeVisible();
+  const footerTop = () =>
+    page.evaluate(() => {
+      const f = document.querySelector("footer");
+      return f ? { top: f.getBoundingClientRect().top + window.scrollY, vh: window.innerHeight } : null;
+    });
+  const loading = await footerTop();
+  expect(loading).not.toBeNull();
+  expect(loading!.top).toBeGreaterThanOrEqual(loading!.vh);
+  release();
+  await expect(page.getByTestId("eval-report").or(page.getByTestId("eval-empty")).first()).toBeVisible({ timeout: 20_000 });
+  const ready = await footerTop();
+  expect(ready!.top).toBeGreaterThanOrEqual(ready!.vh);
+});

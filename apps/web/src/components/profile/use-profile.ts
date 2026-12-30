@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ApiError, newIdempotencyKey, type ProfileEdit, type SessionApi, type TasteProfile } from "@/lib/api";
-import { asApiError, DEFAULT_RETRY_DELAYS_MS, withRetry } from "@/lib/retry";
+import { asApiError, DEFAULT_RETRY_DELAYS_MS, withBusyRetry, withRetry } from "@/lib/retry";
+import { subscribeStrategySwitched } from "@/lib/session-events";
 
 export type ProfileStatus = "loading" | "ready" | "error" | "gone";
 
@@ -61,6 +62,15 @@ function failureText(error: ApiError, label: string): string {
   return `${label} didn't save. The server had a problem. Try again.`;
 }
 
+/**
+ * Read the profile, waiting out a busy API (429 with `Retry-After`, or 503) instead of showing
+ * "the server didn't respond" at once: reading stores nothing, so it is safe to repeat (Phase 3
+ * QA: a profile opened right after a burst of reactions hit the per-client rate limit).
+ */
+export function readProfile(api: Pick<SessionApi, "getProfile">, wait?: (ms: number) => Promise<void>): Promise<TasteProfile> {
+  return withBusyRetry(() => api.getProfile(), 2, wait);
+}
+
 export interface UseProfileOptions {
   api: SessionApi;
   retryDelaysMs?: readonly number[];
@@ -89,7 +99,7 @@ export function useProfile({ api, retryDelaysMs = DEFAULT_RETRY_DELAYS_MS }: Use
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      const p = await api.getProfile();
+      const p = await readProfile(api);
       if (!mounted.current) return;
       confirmed.current = p;
       setProfile(p);
@@ -99,10 +109,29 @@ export function useProfile({ api, retryDelaysMs = DEFAULT_RETRY_DELAYS_MS }: Use
     }
   }, [api]);
 
+  // QA3: a strategy switch (Lab drawer) replaces the facets, the recommendations and the edit
+  // history server-side. Refetch the profile quietly, drop the local undo stack (its seqs belong
+  // to the old strategy's edits) and bump the revision so the recommendation strip refetches.
+  useEffect(
+    () =>
+      subscribeStrategySwitched(api.sessionId, () => {
+        readProfile(api)
+          .then((p) => {
+            if (!mounted.current) return;
+            confirmed.current = p;
+            setProfile(p);
+            setStatus("ready");
+            setUndoStack([]);
+            setRevision((r) => r + 1);
+          })
+          .catch(() => {});
+      }),
+    [api],
+  );
+
   useEffect(() => {
     mounted.current = true;
-    api
-      .getProfile()
+    readProfile(api)
       .then((p) => {
         if (!mounted.current) return;
         confirmed.current = p;

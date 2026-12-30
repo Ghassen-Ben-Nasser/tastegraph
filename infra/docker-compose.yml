@@ -55,7 +55,7 @@ services:
       # The entrypoint runs `alembic upgrade head` before uvicorn (the app never migrates).
       TASTEGRAPH_MIGRATE_ON_START: "1"
       # A name that is not registered falls back to rocchio_mmr (logged), never a crash.
-      TASTEGRAPH_DEFAULT_STRATEGY: ${TASTEGRAPH_DEFAULT_STRATEGY:-hybrid}
+      TASTEGRAPH_DEFAULT_STRATEGY: ${TASTEGRAPH_DEFAULT_STRATEGY:-bayes_bt}
       # ADR-0002: Phase 2 serves the SigLIP 2 + DINOv2 hybrid space by default (`make seed` loads it).
       TASTEGRAPH_DEFAULT_EMBEDDING: ${TASTEGRAPH_DEFAULT_EMBEDDING:-hybrid}
       # SEC-04: per-session log cap (422 problem past it); idle-session purge horizon used by

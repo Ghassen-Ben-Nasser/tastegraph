@@ -117,3 +117,61 @@ def test_labels_never_rank(make: type) -> None:
 
 def _pairs(phrases: tuple[str, ...]) -> list[tuple[str, str]]:
     return [(a, b) for a in phrases for b in phrases if a != b]
+
+
+def test_one_facet_gets_the_same_name_under_every_strategy() -> None:
+    """QA3 (Phase 3): a facet holding the same likes is named the same by B, C and hybrid.
+
+    B used to name its facet from its 5 highest-utility likes and C from the 4 likes nearest
+    its centroid, so one taste could show two names after a Lab switch.
+    """
+    vocab = vocabulary(margin=0.0)
+    sims = CAT.embeddings @ CAT.embeddings[0]
+    liked = [int(r) for r in np.argsort(-sims, kind="stable")[:8]]  # item 0 and its neighbours
+    events = [SwipeEvent(IDS[i], SwipeVerdict.LIKE) for i in liked]
+    labels: dict[str, set[str | None]] = {}
+    for make in (BayesBTStrategy, MultiFacetStrategy, HybridStrategy):
+        strat = make(label_vocabulary=vocab)
+        state = strat.init_state(CAT, 3)
+        for ev in events:
+            state = strat.update(state, ev)
+        prof = strat.profile(state)
+        labels[strat.name] = {f.label for f in prof.facets}
+    multi = MultiFacetStrategy(label_vocabulary=vocab)
+    st_m = multi.init_state(CAT, 3)
+    for ev in events:
+        st_m = multi.update(st_m, ev)
+    facets = st_m.facets.facets
+    assert len(facets) == 1
+    assert sorted(int(r) for r in facets[0].members) == sorted(liked)
+    expected = facet_label(CAT, liked, None, vocab)
+    assert expected is not None
+    assert labels == {"bayes_bt": {expected}, "multifacet": {expected}, "hybrid": {expected}}
+
+
+def test_every_strategy_labels_a_facet_from_all_its_members(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """QA3: the label's input is the facet's whole member set, not a strategy-specific subset."""
+    import tastegraph_ml.strategies.bayes_bt as bb  # noqa: PLC0415
+    import tastegraph_ml.strategies.multi_facet as mf  # noqa: PLC0415
+
+    seen: list[list[int]] = []
+
+    def spy(catalog: object, rows: list[int], *args: object) -> str:
+        seen.append(sorted(int(r) for r in rows))
+        return "x"
+
+    monkeypatch.setattr(bb, "facet_label", spy)
+    monkeypatch.setattr(mf, "facet_label", spy)
+    sims = CAT.embeddings @ CAT.embeddings[0]
+    liked = sorted(int(r) for r in np.argsort(-sims, kind="stable")[:8])
+    for make in (BayesBTStrategy, MultiFacetStrategy, HybridStrategy):
+        strat = make()
+        state = strat.init_state(CAT, 3)
+        for i in liked:
+            state = strat.update(state, SwipeEvent(IDS[i], SwipeVerdict.LIKE))
+        seen.clear()
+        strat.profile(state)
+        assert seen, make
+        assert seen == [liked] * len(seen), make

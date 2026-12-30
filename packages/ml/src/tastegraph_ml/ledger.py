@@ -63,8 +63,15 @@ from tastegraph_ml.types import (
 
 __all__ = ["DEFAULT_EXPLORATION", "Comparison", "InteractionLedger", "Observation"]
 
-DEFAULT_EXPLORATION = 0.5
-"""Initial exploration slider value."""
+DEFAULT_EXPLORATION = 0.3
+"""Initial exploration slider value (the slider position before any ``set_exploration``).
+
+0.3 since 2026-12-30 (was 0.5): chosen by the rule pre-registered in the ADR-0007 amendment of
+that date, on the tuning split only (``make eval-tuning``, run key ``51ee172b21c5``). 0.3 was the
+only candidate that beat 0.5 on G2 NDCG@24 for both ``bayes_bt`` and ``hybrid`` while keeping
+multi-modal facet recovery and at least 90% of the list diversity (ILD@24); 0.1 lost more than
+10% of the diversity. See ``docs/DECISIONS_LOG.md``.
+"""
 
 type Comparison = tuple[str, str, PairOutcome]
 """``(left_id, right_id, outcome)`` of one pairwise judgement."""

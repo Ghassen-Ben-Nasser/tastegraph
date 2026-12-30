@@ -45,7 +45,7 @@ from typing import Any
 from PIL import Image
 
 from tastegraph_pipeline import images as _images
-from tastegraph_pipeline.cache import StageDir, code_digest, file_fingerprint, stage_dir, stage_key
+from tastegraph_pipeline.cache import StageDir, code_digest, stage_dir, stage_key
 from tastegraph_pipeline.config import Paths, repo_root
 from tastegraph_pipeline.dedupe import load_kept, load_photo
 from tastegraph_pipeline.images import (
@@ -340,6 +340,38 @@ def process_original(job: HiresJob) -> dict[str, Any]:
     }
 
 
+MAX_DEFAULT_WORKERS = 6
+"""Default worker cap (QA3): ``cpu_count - 1`` = 11 encoders took a shared 12-core machine to a
+1-minute load of 58. ``TASTEGRAPH_PIPELINE_WORKERS`` overrides it."""
+
+
+def default_workers() -> int:
+    """``TASTEGRAPH_PIPELINE_WORKERS`` if set (>= 1), else ``min(cpu_count - 1, 6)``."""
+    raw = os.environ.get("TASTEGRAPH_PIPELINE_WORKERS", "").strip()
+    if raw:
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            pass
+    return max(1, min((os.cpu_count() or 2) - 1, MAX_DEFAULT_WORKERS))
+
+
+def originals_fingerprint(jobs: list[HiresJob], root: pathlib.Path) -> str:
+    """Digest of the selected originals: item, image, path relative to ``root`` and byte size.
+
+    Independent of the checkout location (relative paths) and of ``manifest.jsonl`` bookkeeping.
+    """
+    h = hashlib.sha256()
+    for j in sorted(jobs, key=lambda j: (j.item_id, j.image_id)):
+        src = pathlib.Path(j.source)
+        try:
+            rel = src.relative_to(root).as_posix()
+        except ValueError:
+            rel = src.name
+        h.update(f"{j.item_id}\t{j.image_id}\t{rel}\t{src.stat().st_size}\n".encode())
+    return h.hexdigest()
+
+
 def run(
     paths: Paths,
     ingest_sd: StageDir,
@@ -375,7 +407,9 @@ def run(
     inputs = {
         "dedupe": dedupe_sd.key,
         "ingest": ingest_sd.key,
-        "originals_manifest": file_fingerprint(manifest),
+        # QA3: keyed on the selected originals themselves, not on manifest.jsonl, which the
+        # originals stage rewrites on every run (per-row status) and so missed the cache.
+        "originals": originals_fingerprint(jobs, out_dir / "original"),
         "n_originals": str(len(jobs)),
     }
     sd = stage_dir(paths.derived_dir, STAGE, stage_key(STAGE, CODE_VERSION, params, inputs))
@@ -383,7 +417,7 @@ def run(
         return sd
     sd.prepare()
     jobs = [HiresJob(j.item_id, j.image_id, j.source, str(sd.path)) for j in jobs]
-    n_workers = workers or max(1, (os.cpu_count() or 2) - 1)
+    n_workers = workers or default_workers()
     t0 = time.perf_counter()
     if n_workers == 1:
         results = [process_original(j) for j in jobs]

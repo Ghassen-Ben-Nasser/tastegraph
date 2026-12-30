@@ -180,6 +180,7 @@ import numpy as np
 
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.ledger import InteractionLedger
+from tastegraph_ml.score_parts import score_part_tags
 from tastegraph_ml.serialization import JSONValue, RngState, StrategyState, require_keys
 from tastegraph_ml.strategies._common import (
     F32,
@@ -358,6 +359,17 @@ class TasteEvidence:
     positive_mass: float
     negative_mass: float
     pair_mass: float = 0.0
+    components: tuple[tuple[str, F64], ...] = ()
+    """The terms of ``taste`` (``prior``, ``likes``, ``dislikes``, ``pairs``), each already divided
+    by the shared normalizer, so they add up to ``taste`` (score parts, P2-COR-05)."""
+
+    def score_parts(self, x_row: F32) -> dict[str, float]:
+        """``x . q_term / ||q||`` per term of ``q``: additive parts of ``x . unit_taste``."""
+        norm = float(np.linalg.norm(self.taste))
+        if norm < 1e-12:
+            return {name: 0.0 for name, _ in self.components}
+        xv = x_row.astype(np.float64)
+        return {name: float(xv @ vec) / norm for name, vec in self.components}
 
     @property
     def mass(self) -> float:
@@ -469,10 +481,24 @@ def derive_evidence(  # noqa: PLR0912, PLR0915 (one branch per event kind)
     w_pos = float(weights[pos].sum()) if rows.size else 0.0
     w_neg = float(-weights[~pos].sum()) if rows.size else 0.0
     coef = np.where(pos, p.beta * weights, p.gamma * weights)
-    raw = p.alpha * p.prior_mass * catalog_stats(catalog).centroid + pair_vec
+    denom = p.prior_mass + w_pos + w_neg + pair_mass
+    prior_vec = p.alpha * p.prior_mass * catalog_stats(catalog).centroid.astype(np.float64)
+    like_vec = np.zeros(x.shape[1], dtype=np.float64)
+    dislike_vec = np.zeros(x.shape[1], dtype=np.float64)
+    if rows.size:
+        emb = catalog.embeddings[rows].astype(np.float64)
+        like_vec = coef[pos] @ emb[pos]
+        dislike_vec = coef[~pos] @ emb[~pos]
+    raw = prior_vec + pair_vec
     if rows.size:
         raw = raw + coef @ catalog.embeddings[rows].astype(np.float64)
-    taste = raw / (p.prior_mass + w_pos + w_neg + pair_mass)
+    taste = raw / denom
+    components = (
+        ("prior", prior_vec / denom),
+        ("likes", like_vec / denom),
+        ("dislikes", dislike_vec / denom),
+        ("pairs", pair_vec / denom),
+    )
     return TasteEvidence(
         rows=rows,
         weights=weights,
@@ -484,6 +510,7 @@ def derive_evidence(  # noqa: PLR0912, PLR0915 (one branch per event kind)
         positive_mass=w_pos,
         negative_mass=w_neg,
         pair_mass=pair_mass,
+        components=components,
     )
 
 
@@ -919,6 +946,7 @@ class RocchioMMRStrategy:
             reasoning=reason,
             because_item_ids=because,
             facet_id=FACET_ID,
+            tags=score_part_tags(state.evidence.score_parts(state.catalog.embeddings[row])),
             slot=slot,
         )
 

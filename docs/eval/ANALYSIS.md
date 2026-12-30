@@ -1,85 +1,124 @@
 # Evaluation analysis: which algorithm wins where, and why
 
-Human-written commentary on the fourth full evaluation run (`make eval` config, 2026-12-30, on
-the studio-photo catalog `pv2-9554f8297ba5`) and the tuning-split study on the same catalog. The
-tables are generated in [RESULTS.md](RESULTS.md) and [tuning/RESULTS.md](tuning/RESULTS.md);
-the raw output is [report.json](report.json) and [tuning/report.json](tuning/report.json).
-Session-level counts (identical top-24 lists, facet counts, facet-recovery populations) come
-from the committed `tastegraph-eval analyze` command, written to [analysis.json](analysis.json)
-and [tuning/analysis.json](tuning/analysis.json). Every number below is copied from one of
-these files; the commands are under "Provenance". Numbers for earlier runs are quoted from
-[ADR-0007](../adr/ADR-0007-simulation-ground-truth.md) "Results", from
-[analysis_first_run.json](analysis_first_run.json) and from
-[analysis_third_run.json](analysis_third_run.json). The protocol is ADR-0007. Notation:
-`diff [95% CI]` is a paired difference in NDCG@24 after 40 interactions, bootstrapped over
-users (10,000 resamples), with replicates averaged per user first. A second interval, the
-*cluster CI*, resamples hidden-taste seeds and then users (ADR-0007 amendment 2026-12-30).
+This is the human-written commentary on the **fifth full evaluation run** (Phase 3,
+2026-12-30, catalog `pv2-6bf62ff330e9`) and on the Phase 3 tuning-split studies behind it.
+
+- **Sixth run (Phase 3 gate, the current `report.json`).** The gate fixed a short-list bug in
+  hybrid v2's `recommend` (review RV3-03: muted or too-small facet regions left slots
+  unfilled) and re-ran `make eval` (run key `63c9007cfdc3`, code hash `54507dbc9b94`, 57,000
+  sessions, 0 errors, `total=1145.4s`, 9 of 9 gates pass). Every NDCG, precision, ILD,
+  coverage, facet-recovery and facet-confidence ECE number is identical to the fifth run's, and
+  `analysis.json` is identical apart from its provenance. Two things moved, both hybrid's and
+  both computed on its long recommendation list, which the fix now fills: its held-out pairwise
+  accuracy (see "Pairwise accuracy" below) and its predictive calibration (ECE / expected
+  Brier, see "Calibration" below). The pre-registered decision used the fifth run and is
+  unaffected: its inputs (the G2 NDCG@24 comparison row and the G2 multimodal facet recovery)
+  are unchanged.
+
+- **Sources.** The tables are generated in [RESULTS.md](RESULTS.md) and
+  [tuning/RESULTS.md](tuning/RESULTS.md). The raw output is [report.json](report.json) and
+  [tuning/report.json](tuning/report.json). Session-level counts come from `tastegraph-eval
+  analyze`, written to [analysis.json](analysis.json) and
+  [tuning/analysis.json](tuning/analysis.json).
+- **Previous run.** The fourth run, with hybrid v1 on 4,664 items, is kept as
+  [RESULTS_fourth_run.md](RESULTS_fourth_run.md) and
+  [analysis_fourth_run.json](analysis_fourth_run.json). Older runs are summarised in
+  [ADR-0007](../adr/ADR-0007-simulation-ground-truth.md) "Results".
+- **Every number below** is copied from one of these files. The commands are under
+  "Provenance".
+- **Notation.** `diff [95% CI]` is a paired difference in NDCG@24 after 40 interactions,
+  bootstrapped over users (10,000 resamples, seed 7), with replicates averaged per user first.
+  The *cluster CI* resamples hidden-taste seeds and then users.
 
 ## TL;DR
 
-1. **All 9 pre-registered gates pass**, with unchanged gate definitions. The smallest margin is
-   `hybrid` over `popularity` on G1: +0.073 [0.065, 0.081], cluster CI [0.047, 0.102].
-2. **`bayes_bt` (B) still ranks best, by less than in the third run.** G2 (headline) NDCG@24: B
-   0.371, C 0.337, hybrid 0.335. `hybrid − bayes_bt` = **−0.036 [−0.045, −0.027]** (cluster CI
-   [−0.085, −0.001]). The third run had −0.050, the second −0.021 and the first −0.069. After
-   Holm correction over the 9 G2 user types, B's lead is significant for 3 of them
-   (`position_biased`, `fatigued`, `noisy_20`); for the other 6 it is not (Holm p 0.58–0.81).
-3. **Only the catalog changed since the third run.** The code hash is the same
-   (`05a465eefd34`) and so is the config. The second fixer pass (UX2-07) removed 164 room-scene
-   photos and bed pillows / device stands, and serves 717 items from a studio alternate photo
-   (4,819 → 4,664 items; new embeddings for the swapped photos, new clusters, medoids and
-   maps). On G2, B fell 0.391 → 0.371, C 0.341 → 0.337 and the popularity proxy 0.091 → 0.070.
-   The run cannot say which part of the catalog change caused this.
-4. **C and the hybrid recover more hidden modes than B.** For the 100 `multimodal` G2 users: C
-   0.486 [0.453, 0.520], hybrid 0.495, B 0.354. On G2, C builds 1.26–1.60 profile facets per
-   session (by user type and number of hidden modes), and it **under-segments**: 388 of 500 G2
-   `multimodal` sessions end with fewer facets than hidden modes.
-5. **The hybrid is still effectively C.** `hybrid − multifacet` = −0.002 [−0.005, 0.001] on G2,
-   and the two final top-24 lists are identical in 3,636 of 4,500 G2 sessions.
-6. **Recommendation:** keep **`bayes_bt` as the default ranking**, now by about 11% of NDCG@24
-   on G2, and keep C's facets for the profile. The tuning study's largest effect is again
-   exploration (0.1 vs 0.5: +0.095 to +0.120 on G2). It was measured on tuning users, so the
-   API / UI owners can act on it.
+1. **The served default is decided by a rule written before the run.** The ADR-0007 amendment
+   of 2026-12-30 (Phase 3) was written before any Phase 3 run on evaluation users. It serves
+   hybrid v2 only if (1) the lower bound of `hybrid − bayes_bt` on G2 NDCG@24 is above −0.01
+   and (2) hybrid's G2 multi-modal facet recovery is at least B's.
+   - The result: −0.015 [−0.023, −0.006], so (1) fails. Recovery is 0.510 vs 0.372, so (2)
+     holds.
+   - **The served default is `bayes_bt`** (it was `hybrid`). `hybrid` stays in the Lab.
+2. **hybrid v2 closes most of the gap, but not enough.**
+   - In v2, facets, profile and slots come from C, and ranking inside each facet's region
+     blends B's posterior with the facet's own (`facet_blend` 0.5, chosen on tuning users), so
+     ranking is half B, half C.
+   - Its gap to B on G2 shrinks from −0.036 (v1, fourth run) to **−0.015**. The cluster CI is
+     [−0.030, +0.002], so over taste groups the gap is not detectable.
+   - After Holm over the 9 G2 user types, only `drifting` is significant: −0.037, Holm p
+     0.006.
+   - It keeps C's facet recovery: 0.510 vs C 0.507.
+3. **All 9 pre-registered gates pass**, with unchanged definitions. The smallest margin is
+   `hybrid` over `popularity` on G1: +0.082 [0.073, 0.091].
+4. **Exploration default 0.5 → 0.3**, chosen on tuning users by a pre-registered rule.
+   - At 0.3, G2 NDCG@24 rises for B by +0.094 [+0.056, +0.133] and for hybrid by +0.070
+     [+0.030, +0.109], while keeping more than 90% of the list diversity.
+   - 0.1 gained more but failed the diversity condition.
+   - All strategies' levels rose in this run: B G2 0.371 → 0.435. That rise is a cross-run
+     comparison with three changes at once (catalog, exploration, hybrid code), so it is
+     descriptive only.
+5. **C still under-segments (MLR-04 residual not fixed).** The penalised split / merge pass was
+   tuned in two pre-registered stages and found no setting that raises multi-modal recovery
+   within 0.01 NDCG. It ships off. 388 of 500 G2 `multimodal` sessions end with fewer facets
+   than modes.
+6. **Visible near-duplicates were removed** (strict dedupe cosine 0.98 → 0.96, chosen from
+   contact sheets). The catalog went from 4,664 to 4,447 items
+   ([pipeline report](../data/pipeline_report.md)).
 
 ## What was run
 
 | | |
 |---|---|
-| Evaluation command | `make eval` = `uv run tastegraph-eval run --config packages/eval/configs/full.toml --out docs/eval --checkpoint-dir data/derived/eval_runs` (6 workers by default) |
-| Tuning command | `make eval-tuning` = `uv run tastegraph-eval run --config packages/eval/configs/tuning.toml --out docs/eval/tuning --checkpoint-dir data/derived/eval_runs` (6 workers) |
-| Bundle | `pv2-9554f8297ba5`, 4,664 items (studio_white 4,030, studio_tinted 634, lifestyle 0), bundle format 2 (per-space clusters, medoids and maps, 48 clusters per space); served spaces SigLIP 2 / DINOv2 / hybrid, held-out CLIP B/32 for G2 only |
-| Strategies | all 6 registered: `random`, `popularity`, `rocchio_mmr` (A), `bayes_bt` (B), `multifacet` (C), `hybrid` |
+| Evaluation command | `make eval` = `uv run tastegraph-eval run --config packages/eval/configs/full.toml --out docs/eval --checkpoint-dir data/derived/eval_runs` (6 workers) |
+| Tuning commands | `make eval-tuning` (`tuning.toml`), plus the Phase 3 stages `tuning_p3_scoping.toml` and `tuning_p3_stage2.toml` (tuning users only) |
+| Sensitivity command | `uv run tastegraph-eval run --config packages/eval/configs/imputation.toml --out docs/eval/imputation --checkpoint-dir data/derived/eval_runs` (ADR-0007 threat 3) |
+| Bundle | `pv2-6bf62ff330e9`, 4,447 items (studio_white 3,847, studio_tinted 600), bundle format 2, 40 personas; served spaces SigLIP 2 / DINOv2 / hybrid, held-out CLIP B/32 for G2 only |
+| Strategies | all 6 registered: `random`, `popularity`, `rocchio_mmr` (A), `bayes_bt` (B), `multifacet` (C), `hybrid` (v2) |
 | Evaluation users | run `main` only: 100 per type × 19 (family, type) cells = 1,900 designers, 5 replicates. G1 800 users (8 types), G2 900 (9 types incl. 100 text personas), G3 200 |
-| Tuning users | 30 per type, 2 replicates, G1 + G2 × unimodal / multimodal / noisy_20 (90 users per family), 14 runs |
-| Volume | evaluation: 9,500 tasks, 57,000 sessions, **0 errors**; tuning: 5,040 tasks, 15,120 sessions, 0 errors |
-| Wall time | evaluation `total=1614.8s` (simulate 1,565.3 s, aggregate 49.5 s; `make eval` 26 m 59 s wall); tuning `total=352.1s` (5 m 56 s wall) |
-| Code | git `5472378` plus the uncommitted Phase 2 tree (`git_dirty: true`); code hash `05a465eefd34` for both runs; evaluation run key `2f7020f4f619`, config sha256 prefix `f0e5986d78ce`; tuning run key `ab03446ee5d8`, config sha256 prefix `25a4c112638e` |
-| Machine | Apple M3 Pro, BLAS pinned to 1 thread; shared with other work (1-min load average 9.9–15.7 in the evaluation progress lines, 5.8–12.3 in the tuning run; the evaluation run paused submission 4 times at load > 16) |
+| Volume | evaluation: 9,500 tasks, 57,000 sessions, **0 errors**; tuning (`make eval-tuning`): 6,480 tasks, 18,000 sessions, 0 errors |
+| Wall time | evaluation `total=1313.3s` (simulate 1,260.7 s); tuning `total=501.5s` |
+| Code | git `ff63ba3` plus the uncommitted Phase 3 tree (`git_dirty: true`); evaluation code hash `87e7ec75822a`, run key `afca9453e4f4` (sixth run at the gate: `54507dbc9b94`, `63c9007cfdc3`), config sha256 prefix `9c4876b6a679`; tuning code hash `3e239ee795b9`, run key `51ee172b21c5` |
+| Machine | Apple M3 Pro, BLAS pinned to 1 thread, shared with other work. 1-min load average 5.0–19.3 (the peaks are the guard's pause checks; it paused submission 8 times). A Playwright e2e job ran during the evaluation, so latency is not comparable across runs |
 
-The gate block and the evaluation config are unchanged from the second and third runs (same
-config sha256). The schedule simulates 4 grids where the product shows 1 (ADR-0007 amendment
-2026-12-30). The first run's power check (100 users per type, minimum detectable G2 difference
-about 0.023–0.034) still applies to `main`.
+- **Config.** The `full.toml` content and gate block are unchanged. Its sha256 changed
+  (`f0e5986d78ce` → `9c4876b6a679`) only because the parsed config gained the two new
+  `[users]` fields at their defaults (`g1_impute = "none"`, `g1_impute_k = 10`).
+- **Exploration between the two runs.** The tuning run used the then-default exploration of
+  0.5. It is the run that decided 0.3. The evaluation run used 0.3.
 
 ## Gates (pre-registered in `full.toml`, never tuned)
 
 | Gate | diff [95% CI] | cluster CI | Holm p | Status |
 |---|---|---|---|---|
-| rocchio_mmr > random, G2 | 0.238 [0.225, 0.251] | [0.191, 0.297] | <1e-4 | pass |
-| bayes_bt > random, G2 | 0.342 [0.331, 0.353] | [0.312, 0.373] | <1e-4 | pass |
-| bayes_bt > popularity, G2 | 0.300 [0.287, 0.313] | [0.246, 0.347] | <1e-4 | pass |
-| multifacet > random, G2 | 0.308 [0.297, 0.319] | [0.269, 0.351] | <1e-4 | pass |
-| multifacet > popularity, G2 | 0.266 [0.253, 0.279] | [0.215, 0.316] | <1e-4 | pass |
-| hybrid > random, G2 | 0.306 [0.295, 0.317] | [0.267, 0.348] | <1e-4 | pass |
-| hybrid > popularity, G2 | 0.264 [0.251, 0.277] | [0.213, 0.314] | <1e-4 | pass |
-| hybrid > random, G1 | 0.109 [0.101, 0.118] | [0.082, 0.140] | <1e-4 | pass |
-| hybrid > popularity, G1 | 0.073 [0.065, 0.081] | [0.047, 0.102] | <1e-4 | pass |
+| rocchio_mmr > random, G2 | 0.221 [0.210, 0.232] | [0.178, 0.261] | <1e-4 | pass |
+| bayes_bt > random, G2 | 0.406 [0.395, 0.419] | [0.368, 0.446] | <1e-4 | pass |
+| bayes_bt > popularity, G2 | 0.355 [0.341, 0.370] | [0.286, 0.420] | <1e-4 | pass |
+| multifacet > random, G2 | 0.390 [0.378, 0.404] | [0.346, 0.437] | <1e-4 | pass |
+| multifacet > popularity, G2 | 0.339 [0.324, 0.355] | [0.259, 0.411] | <1e-4 | pass |
+| hybrid > random, G2 | 0.392 [0.379, 0.405] | [0.350, 0.437] | <1e-4 | pass |
+| hybrid > popularity, G2 | 0.341 [0.325, 0.356] | [0.262, 0.412] | <1e-4 | pass |
+| hybrid > random, G1 | 0.130 [0.120, 0.140] | [0.098, 0.166] | <1e-4 | pass |
+| hybrid > popularity, G1 | 0.082 [0.073, 0.091] | [0.054, 0.117] | <1e-4 | pass |
 
-Every cluster CI (31 G2 seed clusters, 27 G1 constraint sets) excludes 0. The synthetic smoke
-bundle still fails the three G2 "vs popularity" gates
-([README](README.md#smoke-run-preliminary-synthetic-bundle-not-results)); a clean-clone
-`make eval-smoke` reproduced the committed smoke tables (only latency, timing and provenance
-lines differ).
+Every cluster CI excludes 0. There are 31 G2 seed clusters and 26 G1 constraint sets.
+
+## The pre-registered served-default decision
+
+The rule is the amendment of 2026-12-30 in ADR-0007. Its SHA-256 prefix is
+`7c4320dce65a`: `sed -n '410,476p' docs/adr/ADR-0007-simulation-ground-truth.md | shasum -a
+256` gives `7c4320dce65ad5ac…`. It was hashed at 04:28 CET, before the run (the fifth run's
+checkpoint was created at 05:03:25 CET, `meta.json` `created_at` 04:03:25Z). The hash file was
+kept outside the repo, so this timing cannot be checked from the repo alone (review P3-INT-05). It uses the `comparisons` row `hybrid` vs `bayes_bt`,
+G2, all types, NDCG@24, budget 40, user bootstrap.
+
+| Condition | Threshold | Observed | Result |
+|---|---|---|---|
+| (1) `hybrid − bayes_bt` CI lower bound | > −0.01 | −0.015 [**−0.023**, −0.006] (n 900; W/L 413/487) | **fails** |
+| (2) G2 `multimodal` facet recovery, hybrid vs B | hybrid ≥ B | 0.510 vs 0.372 | holds |
+
+**Outcome: `bayes_bt` is served.** It is set in the `services/api` settings default and in
+`infra/docker-compose.yml`. The cluster CI [−0.030, +0.002] is reported, as the rule says, and
+not used.
 
 ## Who wins where
 
@@ -87,242 +126,284 @@ NDCG@24 after 40 interactions, all user types pooled (RESULTS.md, run `main`):
 
 | Strategy | G1 attributes (800) | G2 held-out CLIP (900) | G3 in-space, upper bound (200) |
 |---|---|---|---|
-| random | 0.055 [0.052, 0.058] | 0.029 [0.028, 0.029] | 0.027 [0.026, 0.029] |
-| popularity (proxy) | 0.091 [0.085, 0.097] | 0.070 [0.065, 0.077] | 0.096 [0.076, 0.117] |
-| rocchio_mmr (A) | 0.151 [0.140, 0.163] | 0.266 [0.254, 0.279] | 0.363 [0.340, 0.386] |
-| **bayes_bt (B)** | **0.187 [0.175, 0.200]** | **0.371 [0.359, 0.382]** | **0.528 [0.508, 0.549]** |
-| multifacet (C) | 0.164 [0.154, 0.175] | 0.337 [0.325, 0.348] | 0.520 [0.499, 0.540] |
-| hybrid | 0.164 [0.154, 0.175] | 0.335 [0.323, 0.346] | 0.517 [0.496, 0.537] |
+| random | 0.055 [0.052, 0.059] | 0.028 [0.027, 0.029] | 0.028 [0.026, 0.030] |
+| popularity (proxy) | 0.103 [0.095, 0.111] | 0.079 [0.072, 0.088] | 0.163 [0.135, 0.193] |
+| rocchio_mmr (A) | 0.169 [0.156, 0.181] | 0.249 [0.238, 0.260] | 0.389 [0.359, 0.419] |
+| **bayes_bt (B)** | **0.212 [0.198, 0.226]** | **0.435 [0.423, 0.447]** | **0.626 [0.603, 0.648]** |
+| multifacet (C) | 0.187 [0.175, 0.198] | 0.419 [0.406, 0.432] | 0.601 [0.579, 0.622] |
+| hybrid (v2) | 0.185 [0.174, 0.197] | 0.420 [0.408, 0.433] | 0.601 [0.579, 0.623] |
 
-Head-to-head, paired (strategy minus other; cluster CI in the second line of each cell):
+Head-to-head, paired (strategy minus other; the second line of each cell is the cluster CI):
 
 | | G1 | G2 | G3 |
 |---|---|---|---|
-| hybrid − bayes_bt | −0.023 [−0.029, −0.018]<br>[−0.046, −0.009] | −0.036 [−0.045, −0.027]<br>[−0.085, −0.001] | −0.012 [−0.026, 0.002]<br>[−0.035, 0.011] |
-| bayes_bt − multifacet | +0.023 [0.017, 0.029]<br>[0.008, 0.046] | +0.034 [0.025, 0.043]<br>[−0.001, 0.082] | +0.009 [−0.005, 0.023]<br>[−0.014, 0.033] |
-| hybrid − multifacet | −0.000 [−0.002, 0.001] | −0.002 [−0.005, 0.001] | −0.003 [−0.006, 0.000] |
-| hybrid − rocchio_mmr | +0.013 [0.004, 0.021]<br>[−0.018, 0.039] | +0.068 [0.054, 0.082]<br>[−0.019, 0.136] | +0.153 [0.127, 0.180]<br>[0.102, 0.206] |
-| multifacet − rocchio_mmr | +0.013 [0.005, 0.022]<br>[−0.017, 0.039] | +0.070 [0.056, 0.085]<br>[−0.017, 0.138] | +0.156 [0.131, 0.183]<br>[0.105, 0.210] |
+| bayes_bt − hybrid | +0.026 [0.020, 0.033]<br>[0.011, 0.047] | +0.015 [0.006, 0.023]<br>[−0.002, 0.030] | +0.024 [0.005, 0.044]<br>[−0.012, 0.066] |
+| bayes_bt − multifacet | +0.025 [0.019, 0.032]<br>[0.009, 0.046] | +0.016 [0.007, 0.024]<br>[−0.001, 0.033] | +0.025 [0.006, 0.044]<br>[−0.010, 0.064] |
+| hybrid − multifacet | −0.001 [−0.003, 0.001] | +0.001 [−0.002, 0.005] | +0.000 [−0.006, 0.006] |
+| bayes_bt − rocchio_mmr | +0.043 [0.036, 0.050]<br>[0.029, 0.058] | +0.186 [0.175, 0.196]<br>[0.156, 0.220] | +0.237 [0.209, 0.265]<br>[0.185, 0.291] |
 
 Read the results in this order:
 
-- **The ordering B > C ≈ hybrid > A > popularity > random holds in all three families.** On G3
-  (the upper bound, 12 seed clusters) B's lead over C and the hybrid is not detectable. B's G2
-  lead over C is detectable over users but its cluster CI touches 0 ([−0.001, 0.082]); over
-  the hybrid the cluster CI just excludes 0 ([−0.085, −0.001]). The lead of C and the hybrid
-  over Rocchio on G1 and G2 is detectable over users but not over taste groups.
-- **B's lead by user type.** G2 `hybrid − bayes_bt` per type ranges from −0.074
-  (`position_biased`, Holm p 0.0001) to −0.009 (`text_persona`, Holm p 0.81). It is significant
-  after Holm for `position_biased`, `fatigued` (−0.056, 0.0018) and `noisy_20` (−0.049,
-  0.0050), and not for the other six types (Holm p 0.58–0.81). On G1 it is significant for
-  `multimodal` (−0.049, 0.0022), `noisy_05` (−0.036, 0.014), `unimodal` (−0.025, 0.016) and
-  `position_biased` (−0.020, 0.044), and not for the other four (Holm p 0.052–0.73).
-- **Multi-modal users are where C should win on accuracy; it does not, and it no longer
-  clearly loses.** G2 `multimodal` NDCG@24: B 0.417 [0.393, 0.440], C 0.399 [0.372, 0.426],
-  hybrid 0.400 [0.373, 0.427]; B − C = +0.018 [−0.005, 0.042], Holm p 0.80 (third run:
-  +0.055, Holm p 0.0001).
-- **Facet structure: C and the hybrid recover more modes than B.** Fraction of hidden modes
-  recovered (top-20 precision ≥ 0.5 per facet, Hungarian matching). Two populations (MLR-14):
-  the `multimodal` type alone, and all users with ≥ 2 hidden modes, which on G2 adds the 49
-  two-prompt text personas (analysis.json):
+- **The ordering B > hybrid ≈ C > A > popularity > random holds in all three families.**
+  - B's lead over hybrid and C is detectable over users everywhere.
+  - Over taste groups it holds only on G1. The G2 and G3 cluster CIs include 0.
+- **B's lead by user type (G2, hybrid − B, Holm over the 9 types).**
+  - Significant only for `drifting`: −0.037 [−0.060, −0.014], Holm p 0.006.
+  - The other eight range from +0.003 (`unimodal`) to −0.024 (`fatigued`), all with Holm
+    p ≥ 0.56.
+  - In the fourth run, three types were significant (`position_biased`, `fatigued`,
+    `noisy_20`).
+- **Multi-modal users.** G2 `multimodal` NDCG@24: B 0.496 [0.471, 0.521], C 0.481 [0.454,
+  0.509], hybrid 0.479 [0.452, 0.506]. hybrid − B = −0.017 [−0.043, 0.010], so no difference
+  is detectable for the users facets are meant for.
+- **Facet structure: hybrid and C recover more modes than B.** The measure is the fraction of
+  hidden modes recovered (top-20 precision ≥ 0.5 per facet, Hungarian matching), from
+  analysis.json and RESULTS.md:
 
-  | | G1 multimodal (100) | G2 multimodal (100) | G2 all multi-mode (149) | G3 multimodal (100) |
+  | | G1 multi-mode | G2 multimodal (100) | G2 all multi-mode (149) | G3 multi-mode |
   |---|---|---|---|---|
-  | bayes_bt | 0.080 [0.057, 0.105] | 0.354 [0.336, 0.373] | 0.369 [0.353, 0.385] | 0.377 [0.359, 0.395] |
-  | multifacet | 0.097 [0.068, 0.129] | 0.486 [0.453, 0.520] | 0.482 [0.455, 0.509] | 0.479 [0.455, 0.504] |
-  | hybrid | 0.096 [0.067, 0.127] | 0.495 [0.461, 0.531] | 0.487 [0.460, 0.516] | 0.481 [0.457, 0.505] |
-  | rocchio_mmr | 0.062 [0.040, 0.087] | 0.302 [0.279, 0.323] | 0.284 [0.264, 0.303] | 0.330 [0.313, 0.348] |
+  | bayes_bt | 0.105 [0.077, 0.134] | 0.372 [0.354, 0.389] | 0.392 | 0.381 [0.364, 0.399] |
+  | multifacet | 0.114 [0.085, 0.144] | 0.507 [0.477, 0.540] | 0.494 | 0.532 [0.498, 0.568] |
+  | hybrid | 0.113 [0.084, 0.143] | 0.510 [0.478, 0.544] | 0.498 | 0.529 [0.495, 0.564] |
+  | rocchio_mmr | 0.096 [0.067, 0.126] | 0.278 [0.256, 0.299] | 0.271 | 0.315 [0.296, 0.334] |
 
-  In the third run the G2 `multimodal` values were C 0.553, hybrid 0.560, B 0.368; in the
-  second run C 0.453, hybrid 0.448, B 0.359 (ADR-0007).
+- **hybrid v2 is no longer "effectively C" in its lists, but it scores like C.**
+  - Its final top 24 equals C's in 807 of 4,500 G2 sessions. In the fourth run, v1 matched
+    C in 3,636 of 4,500.
+  - It never equals B's top 24 (0 of 4,500).
+  - Even so, NDCG is the same as C's (+0.001 [−0.002, 0.005]). Inside the same facet slots,
+    re-ranking each facet's region by B's posterior moves the lists but not the score.
 - **Facet counts: C under-segments.** Mean profile facets per session for C on G2
   (analysis.json):
 
   | G2 type (hidden modes) | sessions | mean facets | sessions at the cap of 5 |
   |---|---|---|---|
-  | unimodal (1) | 500 | 1.29 | 0 |
-  | noisy_20 (1) | 500 | 1.48 | 1 |
+  | unimodal (1) | 500 | 1.28 | 0 |
+  | noisy_20 (1) | 500 | 1.43 | 2 |
   | fatigued (1) | 500 | 1.38 | 2 |
-  | multimodal (2 / 3) | 230 / 270 | 1.42 / 1.60 | 1 / 1 |
+  | multimodal (2 / 3) | 230 / 270 | 1.38 / 1.64 | 0 / 1 |
 
-  C's number of facets only loosely follows the number of hidden modes: 388 of 500 G2
-  `multimodal` sessions end with fewer facets than hidden modes (148 of 230 two-mode and 240
-  of 270 three-mode sessions; third run: 323 of 500), and 173 of 245 two-prompt text-persona
-  sessions do. The Evaluation page states this caveat whenever C is in the report (MLR-04);
-  a facet-count fix is Phase 3 work.
+  - 388 of 500 G2 `multimodal` sessions end with fewer facets than hidden modes: 153 of 230
+    two-mode and 235 of 270 three-mode sessions.
+  - 192 of 245 two-prompt text-persona sessions do too.
+  - The fourth run also had 388 of 500. The Evaluation page keeps the MLR-04 caveat.
 - **Speed of learning.** G2 NDCG@24 at 5 / 10 / 20 / 30 / 40 interactions:
 
   | | 5 | 10 | 20 | 30 | 40 |
   |---|---|---|---|---|---|
-  | popularity | 0.086 | 0.097 | 0.086 | 0.078 | 0.070 |
-  | rocchio_mmr | 0.136 | 0.158 | 0.236 | 0.277 | 0.266 |
-  | bayes_bt | 0.129 | 0.134 | 0.179 | 0.337 | 0.371 |
-  | multifacet | 0.129 | 0.138 | 0.178 | 0.305 | 0.337 |
-  | hybrid | 0.136 | 0.134 | 0.173 | 0.307 | 0.335 |
+  | popularity | 0.078 | 0.086 | 0.075 | 0.085 | 0.079 |
+  | rocchio_mmr | 0.107 | 0.155 | 0.249 | 0.267 | 0.249 |
+  | bayes_bt | 0.120 | 0.154 | 0.221 | 0.406 | 0.435 |
+  | multifacet | 0.120 | 0.150 | 0.213 | 0.386 | 0.419 |
+  | hybrid | 0.119 | 0.151 | 0.215 | 0.387 | 0.420 |
 
-  On this catalog the learners are above the popularity proxy from 5 interactions. Rocchio
-  leads at 10 and 20; B, C and the hybrid gain most between 20 and 30, the window with the
-  simulated grids. Rocchio falls after 30. The schedule confounds stage with time, so this run
-  cannot isolate the grids' effect.
-- **Pairwise accuracy** (all strategies scored on the same held-out pairs; ties count 0.5 in
-  "rank-500", which is not a full-catalog AUC), G2: B 0.644 [0.641, 0.648], A 0.616, C 0.599,
-  hybrid 0.599, popularity 0.534, random 0.500. 61–79% of pairs are ties because an item is
-  outside the 500-item list. On pairs where both items are ranked: B 0.605, A 0.586, C 0.566,
-  hybrid 0.566.
+  - Rocchio leads at 20 interactions.
+  - B, C and hybrid gain most between 20 and 30, the window with the simulated grids.
+  - The schedule confounds stage with time.
+- **Pairwise accuracy, G2.** All strategies are scored on the same held-out pairs; ties count
+  0.5 in "rank-500".
+  - Rank-500: B 0.656 [0.652, 0.660], hybrid 0.629 [0.626, 0.632], A 0.618, C 0.601,
+    popularity 0.519, random 0.500.
+  - On pairs where both items are ranked: B 0.626, C 0.606, A 0.596, hybrid 0.570.
+  - Hybrid's numbers are the sixth run's. In the fifth run hybrid's long lists were cut short
+    (RV3-03), so 0.725 of its held-out pairs were ties (now 0.617); it read 0.601 rank-500 and
+    0.608 ranked-only there. The fix fills those slots with Thompson wildcards from B's
+    posterior, which ranks more pairs but less sharply.
 - **Interactions to "useful"** (share of G2 users whose P@10 reaches 0.6 within 40
-  interactions): B 0.684 [0.666, 0.703], hybrid 0.668, C 0.661, A 0.547, popularity 0.206,
-  random 0.000.
-- **Calibration.** *Predictive* (recommendation score `P(like)` vs the simulated user's true
-  `P(like)`, G2): ECE B 0.152, C 0.150, hybrid 0.151; expected Brier B 0.246, C and hybrid
-  0.234. On G1 the ECE is 0.308–0.321 for all three. None is well calibrated as a probability
-  of a like. The facet-confidence ECE (G2: C 0.140, hybrid 0.144, B 0.154) compares a variance
-  reduction share with a hit outcome. It is a heuristic and supports no claim about B vs C.
-  The UI shows confidence as words, not as a percentage.
+  interactions): B 0.751 [0.735, 0.767], hybrid 0.720, C 0.720, A 0.533, popularity 0.184.
+- **Calibration (predictive, G2).**
+  - ECE: B 0.153, C 0.150, hybrid 0.172. Expected Brier: B 0.248, C 0.232, hybrid 0.243.
+  - Hybrid's numbers are the sixth run's. Its predictive scores now cover the full 500-item
+    list (2,250,000 points on G2, was 1,354,260), including the wildcards that fill the slots
+    the fifth run left empty (RV3-03); there it read ECE 0.156, expected Brier 0.232.
+  - Hybrid v2 scores are B's `P(like)`, so its calibration is B's evaluated on a different
+    list.
+  - None of them is calibrated as a probability of a like.
+- **Latency** (`recommend` p50 / p95 ms, busy shared laptop, 6 workers): B 1.72 / 15.57, C
+  4.57 / 44.69, hybrid v2 13.73 / 40.42.
+  - Hybrid v2's p50 is the highest. Its facet-region step computes each candidate's nearest
+    facet, which is a cost of v2.
+  - ADR-0006 budgets are checked by `packages/ml/benchmarks`, not here.
 
-## Why B wins on accuracy
+## Imputation sensitivity (ADR-0007 threat 3)
 
-- **One likelihood for everything.** B folds swipes, strict pairs, both / neither and grid
-  picks into a single Bradley–Terry / logistic posterior and recommends by its mean.
-- **The simulator speaks B's language (threat 5).** Simulated answers are logistic in a latent
-  utility, which is B's model family. Part of B's lead is surely that match. B's largest lead
-  is on `position_biased` G2 users (+0.074), a misspecified type, so the match is not the
-  whole story.
-- **C pays for structure.** C splits the 24 slots across facets. The cost (B − C on G2) was
-  0.078 in the first run, 0.019 in the second, 0.050 in the third and 0.034 in this run. The
-  runs cannot say why it moves with the catalog.
-- **The hybrid inherits C's ranking.** The hybrid recommends with C and uses B only to pick
-  Stage-2 pairs. Better pair choices barely reach the final list.
+Command: `imputation.toml`, run key `c5da2ccefb8a`, same code hash `87e7ec75822a`. It ran
+4,000 tasks, 24,000 sessions, 0 errors, `total=556.5s`, with no gates. Output is in
+[imputation/RESULTS.md](imputation/RESULTS.md).
 
-## Tuning-split ablations (tuning users only)
+**Method.** G1 treats a missing attribute as "not relevant". To test that, every missing
+material / colour / style was filled with the majority value of the 10 nearest held-out-CLIP
+neighbours that have one. Colour `multi` counts as known. G1's feasible sets and users were
+then rebuilt.
 
-Paired against `tune_base` (served defaults), same tuning users and replicates
-([tuning/RESULTS.md](tuning/RESULTS.md), "Ablations"). At 90 users per family the 95% CI
-half-widths of the B / C / hybrid comparisons are 0.007–0.048. The table holds 68 such
-comparisons with no multiplicity correction, so a few nominal "detectable" effects are expected
-by chance; the cluster CI (12 G2 seed clusters) is the stricter reading. The space runs use
-each space's own clusters, medoids and map (bundle format 2, MLR-01).
+**Caveat: a different population.** Imputation enlarges the relevant sets: the largest is 1,088
+items, against 500 without imputation. A random item's mean like-probability for `unimodal`
+users goes from 0.082 to 0.170. So the levels rise for every strategy, the random baseline
+included. Read the **ordering and the gaps**, not the levels.
 
-- **C merge / prune.** The defaults (merge quantile 0.95, ≥ 2 likes, no like-share prune) were
-  chosen on the first tuning run on the old catalog (ADR-0004). On this catalog:
-  - Turning it off (`facet_prune_off`) costs C **−0.051 [−0.081, −0.021]** on G2 (cluster CI
-    [−0.096, −0.011]) and −0.023 [−0.042, −0.005] on G1. It raises `noisy_20` profile facets
-    from 1.37 to 4.37 (G2) and multi-mode recovery from 0.414 to 0.483 (G2, C, 30 users).
-  - Tighter merging is no longer detectably better for C: `merge_q0.75` +0.016 [−0.007, 0.039]
-    (C, G2; the hybrid +0.024 [0.002, 0.046], cluster CI [−0.008, 0.062]) and
-    `like_share_0.5` +0.009 [−0.021, 0.039]. Both drop C's G2 recovery to about B's level
-    (0.319 and 0.342 vs B 0.322).
-  - `merge_q0.99` costs −0.026 [−0.041, −0.012]; `birth_q0.85` −0.022 [−0.043, −0.001].
-  - The defaults stay: they remain a compromise between accuracy and facet recovery, and any
-    change needs its own ADR-0004 amendment and a new evaluation run.
-- **Exploration** is the largest effect, as in every run so far. At 0.1 instead of 0.5: B
-  +0.095 [0.049, 0.142], C +0.103 [0.061, 0.146], hybrid +0.120 [0.078, 0.161] on G2, and
-  each cluster CI excludes 0. At 0.9: −0.049 to −0.057. NDCG penalizes wildcard slots by
-  construction, so a lower default also needs a diversity / discovery check. The default
-  belongs to the API / UI.
-- **Grid evidence.** ADR-0004's unary negatives (`grid_unary`) are not detectably different
-  from the normalized pairwise rows on this catalog: C −0.005 [−0.027, 0.016], hybrid +0.001
-  [−0.020, 0.021], B +0.014 [−0.012, 0.041] on G2 (the third run had +0.028 for C). It is no
-  longer a candidate on this evidence.
-- **Space (per-space geometry).** DINOv2 is worse for C (−0.130 [−0.169, −0.090], G2) and the
-  hybrid (−0.118 [−0.157, −0.078]), and not detectably for B (−0.009 [−0.049, 0.034]).
-  SigLIP 2 alone is indistinguishable from the hybrid space on G2 (B +0.007 [−0.042, 0.053],
-  C +0.003 [−0.041, 0.047], hybrid +0.017 [−0.025, 0.058]); on G1 it is +0.043 to +0.046 over
-  users, and only the hybrid's cluster CI ([0.000, 0.088]) does not include 0. The served
-  hybrid space stays; it is defensible, not proven better. Linear CKA against the held-out
-  CLIP space: SigLIP 2 0.864, hybrid 0.833, DINOv2 0.748.
-- **PCA dimension and evidence weights.** None is detectable for C or the hybrid on G2.
-  PCA 32 is +0.046 [0.000, 0.091] for B (cluster CI [−0.017, 0.112]); PCA 128 −0.001 for B and
-  −0.035 [−0.073, 0.004] for C. Weights × 2: B +0.019 [−0.011, 0.050], C +0.011 [−0.025,
-  0.049]. None is strong enough to change a default without a confirming run.
+| G1 NDCG@24 (800 users) | as run (missing = not relevant) | kNN-imputed |
+|---|---|---|
+| random | 0.055 [0.052, 0.059] | 0.104 [0.098, 0.111] |
+| popularity | 0.103 [0.095, 0.111] | 0.176 [0.166, 0.186] |
+| rocchio_mmr | 0.169 [0.156, 0.181] | 0.242 [0.229, 0.256] |
+| **bayes_bt** | **0.212 [0.198, 0.226]** | **0.338 [0.322, 0.354]** |
+| multifacet | 0.187 [0.175, 0.198] | 0.322 [0.308, 0.337] |
+| hybrid | 0.185 [0.174, 0.197] | 0.322 [0.307, 0.337] |
+
+| Paired diff (G1) | as run | kNN-imputed |
+|---|---|---|
+| bayes_bt − hybrid | +0.026 [0.020, 0.033] | +0.016 [0.009, 0.023] |
+| bayes_bt − multifacet | +0.025 [0.019, 0.032] | +0.015 [0.009, 0.022] |
+| hybrid − multifacet | −0.001 [−0.003, 0.001] | −0.001 [−0.004, 0.003] |
+| bayes_bt − rocchio_mmr | +0.043 [0.036, 0.050] | +0.095 [0.087, 0.104] |
+| hybrid − popularity | +0.082 [0.073, 0.091] | +0.146 [0.134, 0.157] |
+| hybrid − random | +0.130 [0.120, 0.140] | +0.218 [0.206, 0.229] |
+
+**Reading.**
+
+- The ordering B > C ≈ hybrid > A > popularity > random is unchanged.
+- Every learner's lead over the baselines grows.
+- B's lead over C and hybrid shrinks (+0.026 → +0.016) but stays detectable over users.
+- So "missing ≠ disliked" does not explain B's G1 lead, and it does not change the G1 gate
+  conclusions. The gates themselves were not re-applied to this run (ADR-0007 amendment).
+
+## Phase 3 tuning (tuning users only)
+
+All defaults were chosen on tuning users, by rules pre-stated in ADR-0004 / ADR-0007
+amendments before the relevant run. The detailed tables are in ADR-0004, "Phase 3 scoping
+result", "stage 2 result" and "Tuning-split ablations, fourth run".
+
+- **Scoping run** (`tuning_p3_scoping.toml`, run key `d060eaae06da`, 6,480 sessions):
+  - The rule: highest G2 NDCG@24 among hybrid candidates whose multi-modal recovery is at
+    least B's (0.311).
+  - Blend 0.5 with selections from C won: 0.348, recovery 0.489, +0.004 [−0.001, +0.009] vs
+    `p3_base`.
+  - The others: blend 0.25 0.346, `p3_base` 0.344, selections from B 0.340.
+  - Rule outcome: `facet_blend` 0.5, selections from C.
+  - Hybrid's code changed after this run (its rows do not reproduce at code hash
+    `87e7ec75822a`; multifacet's do). The chosen defaults were re-checked on the final code in
+    run `51ee172b21c5` (`hybrid_blend_0`, `hybrid_select_bayes`), and neither alternative beat
+    them (review P3-INT-04).
+  - The `run_key` / `code_hash` inside `p3_scoping/report.json` and `p3_stage2/report.json`
+    were taken at the end of those runs, after edits made during them. The checkpoint keys
+    quoted here (`d060eaae06da`, `374c92045c15`) are authoritative (review P3-INT-01).
+- **C's penalised split / merge** (stage 2, run key `374c92045c15`, 600 G2 users per
+  candidate).
+  - The penalty trades accuracy against multi-modal recovery along a frontier:
+
+    | penalty | NDCG diff vs off | multi-modal recovery |
+    |---|---|---|
+    | off (base) | — | 0.512 |
+    | 1.25 | −0.027 [−0.038, −0.017] | 0.561 |
+    | 1.5 | −0.010 to −0.012 | 0.520–0.536 |
+    | 1.75 | +0.006 [−0.005, +0.016] | 0.485–0.500 |
+
+  - Penalty 1.75 removes unimodal / noisy over-segmentation: `noisy_20` facets 1.43 → 1.07.
+  - No setting meets both conditions, so the penalty ships off.
+- **Exploration** (`make eval-tuning`, run key `51ee172b21c5`, G2, paired vs 0.5):
+
+  | Value | `bayes_bt` diff | `hybrid` diff | ILD ratio (B / hybrid) | Rule |
+  |---|---|---|---|---|
+  | 0.1 | +0.133 [+0.096, +0.172] | +0.092 [+0.057, +0.127] | 0.847 / 0.855 | fails (c): less than 0.9 of the diversity |
+  | 0.3 | +0.094 [+0.056, +0.133] | +0.070 [+0.030, +0.109] | 0.903 / 0.905 | **qualifies** |
+  | 0.9 | −0.056 [−0.087, −0.025] | −0.043 [−0.080, −0.005] | n/a | not a candidate |
+
+  NDCG penalises wildcard slots by construction, which is why the rule also required
+  diversity (ILD@24) and facet recovery to hold.
+- **Other ablations on the new catalog** (G2, vs `tune_base`), all measured at exploration 0.5
+  (the default when the study ran), not at the served 0.3. A default chosen from them later
+  needs a re-run at 0.3. `tuning.toml` now pins 0.5 for these runs (review P3-INT-02; ADR-0004
+  "Tuning-split ablations, fourth run"):
+  - `facet_prune_off` costs C −0.031 [−0.061, −0.001].
+  - `space_dinov2` costs C −0.075 [−0.111, −0.040] and hybrid −0.071.
+  - `space_siglip2` is +0.043 [+0.004, +0.083] for C, and not detectable for B or hybrid.
+  - `pca_32` is +0.046 [+0.012, +0.082] for C and +0.042 [+0.004, +0.081] for hybrid.
+  - None of these was in a pre-registered rule, so no default changed. The tuning report holds
+    82 such B / C / hybrid comparisons (G1 + G2) with no multiplicity correction, a few nominal effects are expected by chance.
 
 ## Honest caveats
 
-1. **C's fix was motivated by evaluation users.** The over-segmentation was found in the first
-   evaluation run. The merge / prune values were chosen on tuning users, but the decision to
-   add a merge / prune at all was not blind. Treat C and hybrid numbers as "after one round of
-   review fixes", not as a pristine held-out test.
-2. **The catalog changed between runs.** The third and fourth runs differ only in catalog
-   (4,819 → 4,664 items, 717 items with a different photo, new clusters); the code hash is the
-   same. The second and third runs differed in catalog and code. Comparisons across runs are
-   descriptive.
-3. **C under-segments.** Its facet count only loosely follows the number of hidden modes (388
-   of 500 G2 `multimodal` sessions end with fewer facets than modes). C's mode-recovery lead is
-   real but partial; the Evaluation page carries the same caveat. Phase 3.
-4. **G3 is an upper bound.** G3 users are defined in the tested space itself. They are never
-   the headline.
-5. **Simulated users are not people.** The response model is logistic (threat 5), fatigue and
-   drift are stylized, and position bias is one constant. The simulation can rank algorithms
-   under stated assumptions. It cannot predict real save rates.
-6. **The popularity baseline is a proxy** ("cluster-size density prior + centroid of likes";
-   ABO has no sales data). It moved with every catalog change (G2 0.145 → 0.091 → 0.070), which
-   shows how much it depends on the cluster structure.
-7. **G2 depends on a second model** (CLIP B/32). CLIP and SigLIP 2 are related (CKA 0.864), so
-   SigLIP-flavoured spaces get a small home advantage. G1 is the space-neutral check, with the
-   same ordering.
-8. **Users are clustered by taste seed.** The cluster CIs account for it. On G3 (12 clusters)
-   they make B's lead over C and the hybrid inconclusive, and on G2 B's lead over C has a
-   cluster CI that touches 0.
-9. **The simulated schedule shows 4 grids; the product shows 1** (P2-COR-06). The 20 → 30 gain
-   above includes 3 grids a real user would not see.
-10. **Not yet measured:** the imputation sensitivity run (threat 3), calibration of pairwise
-    `P(a ≻ b)`, and a per-stage ablation.
-11. **Latency numbers are from a busy shared laptop** with 6 workers: `recommend` p50 / p95
-    B 1.88 / 16.58 ms, C 4.08 / 38.62 ms, hybrid 4.07 / 39.05 ms. The bucket includes the
-    500-item end-of-session call. Use these for relative comparison only. ADR-0006 budgets are
-    checked by `packages/ml/benchmarks`.
-12. **Most hyperparameters are still untuned *(Proposed)* defaults** (ADR-0004). The tuning
-    studies changed only C's merge / prune.
-13. **Facet labels are not evaluated.** The SigLIP 2 text-tower labels (UX2-03) name facets in
-    the product; the simulation does not use them and never ranks with them.
+1. **Three changes since the fourth run.** The catalog (4,664 → 4,447 items), the exploration
+   default (0.5 → 0.3) and the hybrid algorithm (v1 → v2) all changed. Cross-run comparisons
+   (for example B 0.371 → 0.435) are descriptive. The decision uses only the within-run
+   paired comparison.
+2. **The decision rule is a margin, and the margin was missed narrowly.** The CI lower bound
+   is −0.023 against a −0.01 threshold; the point estimate is −0.015. The cluster CI, which
+   the rule does not use, includes 0. A different reasonable margin could have chosen hybrid.
+   The rule was fixed in advance precisely so that this run could not choose the margin.
+3. **C's earlier fix was motivated by evaluation users** (first run). Phase 3 tuning was blind
+   to evaluation users, but the C / hybrid design history is not. In particular, hybrid v2's
+   design ("ranking from B, facets from C") and the 0.01 margin were chosen after seeing the
+   fourth run's evaluation-split result on the same users and seeds. The rule fixes the
+   decision procedure, not the design's independence from those users (review P3-INT-06). A
+   fresh evaluation-user salt, pre-registered before the Phase 6 final run, would remove this.
+4. **C under-segments.** MLR-04's residual is not fixed. C's mode-recovery lead over B is real
+   but partial.
+5. **G3 is an upper bound.** G3 users are defined in the tested space itself.
+6. **Simulated users are not people.** The response model is logistic (threat 5), which is
+   B's model family. Fatigue and drift are stylised, and position bias is one constant.
+7. **The popularity baseline is a proxy** (cluster-size prior; ABO has no sales data). It moves
+   with every catalog change: G2 0.070 → 0.079.
+8. **G2 depends on a second model** (CLIP B/32). G1 is the space-neutral check, and it shows
+   the same ordering.
+9. **The simulated schedule shows 4 grids; the product shows 1** (P2-COR-06).
+10. **Not yet measured:** calibration of pairwise `P(a ≻ b)`, and a per-stage ablation.
+11. **Latency numbers come from a busy shared laptop.** Use them for relative comparison only.
+12. **Facet labels are not evaluated.** The simulation never uses them.
 
 ## What would change with real users
 
-- Answers are not logistic. Position bias, satisficing and "I'll know it when I see it" work
-  against B's likelihood, although B leads most on the simulated position-biased users.
-- Designers usually have several aesthetics. If editing facets ("mute this look", "more of
-  this one") is the main way people use the product, C's mode recovery (0.486 vs 0.354 for G2
-  multimodal users) may matter more than a 0.03 NDCG difference, which for those users is not
-  even detectable (+0.018 [−0.005, 0.042]).
-- The metrics to collect are the ones in ADR-0007 threat 6: time to first save, save rate,
-  session length and profile edits. An A/B of B against the hybrid on those would settle the
-  default; the simulation cannot.
+- **Answers are not logistic.** Position bias, satisficing and "I'll know it when I see it"
+  all work against B's likelihood.
+- **Facet editing may matter more than a small NDCG gap.** If mute / boost is the main way
+  people use the product, C's and hybrid's mode recovery (0.51 vs 0.37) could outweigh a
+  0.015 NDCG difference, which for multi-modal users is not detectable here.
+- **Data to collect.** The metrics are those in ADR-0007 threat 6: time to first save, save
+  rate, session length and profile edits. An A/B test of `bayes_bt` against `hybrid` would
+  settle the default; the simulation cannot.
 
 ## Recommendation: what to serve
 
-- **Default ranking: `bayes_bt`.** It is the most accurate in G1 and G2 (G2 +0.036 over the
-  hybrid, cluster CI [0.001, 0.085]), has the best pairwise accuracy and the cheapest
-  `recommend` among the posterior strategies (p50 1.88 ms vs 4.07 ms). Calibration is not part
-  of this argument: no strategy's `P(like)` is calibrated, and the facet-confidence ECE is a
-  heuristic.
-- **Profile and facet editing: C's facets** (`multifacet` / `hybrid`). They recover about 13
-  points more of the hidden modes for G2 multimodal users, with the under-segmentation caveat
-  above.
-- **Phase 3 candidates, tuning split first:** a hybrid that ranks with B's posterior mean and
-  uses C only for facets; a facet-count fix for C's under-segmentation, judged on accuracy and
-  recovery together; a lower exploration default with a discovery criterion. Each needs a
-  dated ADR-0004 amendment and a new `make eval` run (27 minutes on this machine).
-- The served **space** stays hybrid.
+- **Default strategy: `bayes_bt`**, by the pre-registered rule. It is the most accurate in
+  G1, G2 and G3. It also has the best pairwise accuracy and the cheapest `recommend`.
+- **Profile and facet editing.** B's profile has a single facet. Users who want several
+  editable looks get them from `hybrid` (C's facets with B's ranking), which the Lab offers.
+- **Exploration default: 0.3** for every strategy (`tastegraph_ml.ledger.DEFAULT_EXPLORATION`).
+- **Served space:** hybrid (SigLIP 2 + DINOv2), unchanged.
+- **Next candidates, tuning split first:**
+  - `pca_32` for C / hybrid.
+  - A facet-count method that does not trade recovery for accuracy, since the DP-means
+    penalty frontier did not work.
+  - A real-user A/B test.
 
 ## Provenance
 
-- Evaluation numbers: `docs/eval/report.json` / `RESULTS.md` from `make eval` (checkpoint
-  `data/derived/eval_runs/full-2f7020f4f619/tasks.jsonl`).
-- Tuning numbers: `docs/eval/tuning/report.json` / `RESULTS.md` from `make eval-tuning`
-  (checkpoint `data/derived/eval_runs/tuning-ab03446ee5d8/tasks.jsonl`).
-- Session-level counts: `uv run --frozen tastegraph-eval analyze --checkpoint
-  data/derived/eval_runs/full-2f7020f4f619 --out docs/eval/analysis.json` and
-  `uv run --frozen tastegraph-eval analyze --checkpoint
-  data/derived/eval_runs/tuning-ab03446ee5d8 --out docs/eval/tuning/analysis.json`
-  (bootstrap over users, 10,000 resamples, seed 7). Identical final top 24, hybrid vs
-  multifacet: G1 3,150 / 4,000, G2 3,636 / 4,500, G3 911 / 1,000 sessions; bayes_bt vs hybrid:
-  0 in every family. The first run's counts are in `analysis_first_run.json` (checkpoint
-  `full-637b1a79270e`), the third run's in `analysis_third_run.json` (checkpoint
-  `full-ed63b8e90128`).
-- The 95% CI half-width range of the tuning comparisons was computed from
-  `docs/eval/tuning/report.json` (`ablations`, metric `ndcg@24`, all user types, G1 + G2,
-  strategies B / C / hybrid).
-- Earlier runs: the first (2026-12-29, config sha256 prefix `ea419d864fca`, checkpoint
-  `full-637b1a79270e`, `total=2334.8s`) and the second (2026-12-30, code hash `804c0abe156f`,
-  run key `d793bc4f2ef1`, `total=1286.3s`), both on `pv2-a9aca7b182b7`; the third (2026-12-30,
-  code hash `05a465eefd34`, run key `ed63b8e90128`, `total=1688.1s`) on `pv2-23bd83d6c991`.
-  Their reports were replaced; their headline numbers are kept in ADR-0007 "Results".
+- **Evaluation numbers:** the fifth run's checkpoint is
+  `data/derived/eval_runs/full-afca9453e4f4/tasks.jsonl`. The current `docs/eval/report.json` /
+  `RESULTS.md` are the sixth run's (`make eval` at the Phase 3 gate, checkpoint
+  `full-63c9007cfdc3`); they differ from the fifth only in hybrid's rows: the 8,355 rows that
+  differ (of 57,000) change `pairwise_accuracy`, `pairwise_accuracy_ranked_only`,
+  `pairwise_tie_fraction` and `predictive` only, so the cells that move are hybrid's held-out
+  pairwise accuracy and predictive calibration.
+- **Session-level counts:** `uv run tastegraph-eval analyze --checkpoint
+  data/derived/eval_runs/full-63c9007cfdc3 --out docs/eval/analysis.json` (57,000 sessions;
+  identical to the fifth run's apart from provenance).
+- **git_sha (Phase 2 carry-over).** Both runs report `git_sha` `ff63ba3` with `git_dirty:
+  true`: the Phase 3 tree was not committed when they ran (agents do not commit). The code hash
+  pins the simulation code instead; re-checking it at the Phase 3 commit closes this.
+  Determinism: an in-process re-run of 12 evenly spaced tasks of the sixth run's checkpoint
+  gave 12 of 12 byte-identical rows (latency excluded), and `code_hash()` of the tree is
+  `54507dbc9b94`, the sixth run's (Phase 3 gate, 2026-12-30; review P3-INT-09).
+- **Tuning:**
+  - `docs/eval/tuning/` from `make eval-tuning` (checkpoint `tuning-51ee172b21c5`); its
+    `analysis.json` was written by `tastegraph-eval analyze` on that checkpoint.
+  - The Phase 3 stages are in `docs/eval/tuning/p3_scoping/` (checkpoint
+    `tuning-p3-scoping-d060eaae06da`) and `docs/eval/tuning/p3_stage2/` (checkpoint
+    `tuning-p3-stage2-374c92045c15`), each with its own `analysis.json`.
+- **Imputation:** `docs/eval/imputation/` (see the section above).
+- **Decision-rule inputs:** the `comparisons` row (`main`, `hybrid` vs `bayes_bt`,
+  `g2_heldout`, `all`, `ndcg@24`, budget 40) in `report.json`, and `facet_recovery[...].
+  multimodal_type_only.mean` for `g2_heldout` in `analysis.json`.
+- **Previous run:** the fourth run (run key `2f7020f4f619`, `pv2-9554f8297ba5`,
+  `total=1614.8s`) is in `RESULTS_fourth_run.md` and `analysis_fourth_run.json`. Older runs
+  are in ADR-0007 "Results" and `analysis_first_run.json` / `analysis_third_run.json`.

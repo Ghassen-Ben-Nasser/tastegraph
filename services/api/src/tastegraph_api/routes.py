@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import re
@@ -100,6 +101,56 @@ def _etag_matches(request: Request, etag: str) -> bool:
         return False
     tags = {t.strip().removeprefix("W/") for t in header.split(",")}
     return "*" in tags or etag.removeprefix("W/") in tags
+
+
+def accepts_gzip(header: str | None) -> bool:
+    """Whether an ``Accept-Encoding`` header accepts gzip (RFC 9110 12.5.3, review RV3-07).
+
+    True iff a ``gzip`` (or ``x-gzip``) coding, or else ``*``, is listed with ``q > 0``. An
+    explicit ``gzip;q=0`` refuses gzip even when ``*`` is accepted.
+    """
+    if not header:
+        return False
+    qs: dict[str, float] = {}
+    for part in header.lower().split(","):
+        coding, *params = (p.strip() for p in part.split(";"))
+        if not coding:
+            continue
+        q = 1.0
+        for param in params:
+            key, _, value = param.partition("=")
+            if key.strip() == "q":
+                try:
+                    q = float(value)
+                except ValueError:
+                    q = 0.0
+        qs["gzip" if coding == "x-gzip" else coding] = q
+    if "gzip" in qs:
+        return qs["gzip"] > 0
+    return qs.get("*", 0.0) > 0
+
+
+def gzip_etag(etag: str) -> str:
+    """The strong validator of the gzip variant: distinct per encoding (RFC 9110 8.8.3)."""
+    return etag[:-1] + '-gz"'
+
+
+def _negotiated(
+    request: Request, *, body: bytes, gzip_body: bytes, etag: str, headers: dict[str, str]
+) -> Response:
+    """Identity or gzip variant of a cached JSON body, each with its own ``ETag``.
+
+    ``If-None-Match`` with either variant's tag answers 304 (both carry the same content).
+    """
+    gz = accepts_gzip(request.headers.get("accept-encoding"))
+    variant = gzip_etag(etag) if gz else etag
+    headers = {**headers, "ETag": variant, "Vary": "Accept-Encoding"}
+    if _etag_matches(request, etag) or _etag_matches(request, gzip_etag(etag)):
+        return Response(status_code=304, headers=headers)
+    if gz:
+        headers["Content-Encoding"] = "gzip"
+        return Response(gzip_body, media_type="application/json", headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
 
 
 # ------------------------------------------------------------------------------ sessions
@@ -417,17 +468,13 @@ async def get_catalog_map(
         raise ProblemError(
             404, "not-found", "Catalog map not found", f"No catalog is loaded for {name.value!r}."
         )
-    headers = {
-        "Cache-Control": "public, max-age=300",
-        "ETag": cat.map.etag,
-        "Vary": "Accept-Encoding",
-    }
-    if _etag_matches(request, cat.map.etag):
-        return Response(status_code=304, headers=headers)
-    if "gzip" in request.headers.get("accept-encoding", "").lower():
-        headers["Content-Encoding"] = "gzip"
-        return Response(cat.map.gzip_body, media_type="application/json", headers=headers)
-    return Response(cat.map.body, media_type="application/json", headers=headers)
+    return _negotiated(
+        request,
+        body=cat.map.body,
+        gzip_body=cat.map.gzip_body,
+        etag=cat.map.etag,
+        headers={"Cache-Control": "public, max-age=300"},
+    )
 
 
 # ------------------------------------------------------------------------------------ eval
@@ -440,6 +487,7 @@ class _ReportFile:
     size: int
     body: bytes
     etag: str
+    gzip_body: bytes
 
 
 _REPORT_CACHE: dict[FsPath, _ReportFile] = {}
@@ -463,7 +511,10 @@ def _load_report(candidates: tuple[FsPath, ...]) -> _ReportFile | None:
         if not isinstance(doc, dict):
             continue
         etag = '"eval-' + hashlib.sha256(body).hexdigest()[:20] + '"'
-        report = _ReportFile(path, stat.st_mtime_ns, stat.st_size, body, etag)
+        # Compressed once per file version (perf: the full report is ~2 MB of JSON and ~10x
+        # smaller gzipped; compressing it per request would cost CPU on every page view).
+        gz = gzip.compress(body, 6, mtime=0)
+        report = _ReportFile(path, stat.st_mtime_ns, stat.st_size, body, etag, gz)
         _REPORT_CACHE[path] = report
         return report
     return None
@@ -487,10 +538,13 @@ async def get_eval_report(rt: RT, request: Request) -> Response:
             "Evaluation report not found",
             "No evaluation report yet: run `make eval` to generate docs/eval/report.json.",
         )
-    headers = {"Cache-Control": "public, max-age=60", "ETag": report.etag}
-    if _etag_matches(request, report.etag):
-        return Response(status_code=304, headers=headers)
-    return Response(report.body, media_type="application/json", headers=headers)
+    return _negotiated(
+        request,
+        body=report.body,
+        gzip_body=report.gzip_body,
+        etag=report.etag,
+        headers={"Cache-Control": "public, max-age=60"},
+    )
 
 
 # ------------------------------------------------------------------------------------- ops

@@ -113,6 +113,11 @@ class UsersConfig:
     dense_kmeans_k: int = 24
     dense_jitter: float = 0.3
     dense_max_mode_cos: float = 0.5
+    # ADR-0007 threat 3 (missing != disliked): "none" treats a missing material / colour /
+    # style as no match (the protocol); "knn" imputes it as the majority value of the
+    # ``g1_impute_k`` nearest items that have it, in the held-out CLIP space (sensitivity run).
+    g1_impute: str = "none"
+    g1_impute_k: int = 10
 
     def types_for(self, family: str) -> tuple[str, ...]:
         """The user types generated for ``family``."""
@@ -268,6 +273,11 @@ def _validate_runs_gates(cfg: Config) -> None:
 def _validate_sources(cfg: Config) -> None:
     if cfg.users.split not in ("evaluation", "tuning"):
         raise ConfigError("users.split must be 'evaluation' or 'tuning'")
+    if cfg.users.g1_impute not in ("none", "knn"):
+        raise ConfigError("users.g1_impute must be 'none' or 'knn'")
+    k = cfg.users.g1_impute_k
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ConfigError("users.g1_impute_k must be an int >= 1")
     if cfg.bundle.source not in ("synthetic", "path", "auto"):
         raise ConfigError("bundle.source must be synthetic, path or auto")
 

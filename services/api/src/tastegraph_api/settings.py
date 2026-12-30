@@ -71,7 +71,7 @@ class Settings(BaseSettings):
 
     # --- strategies / catalog
     default_strategy: str = Field(
-        default="hybrid",
+        default="bayes_bt",
         description="Strategy of new sessions. If it is not registered in tastegraph_ml (yet), "
         "sessions fall back to rocchio_mmr, then random (logged).",
     )

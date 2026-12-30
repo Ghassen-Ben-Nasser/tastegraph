@@ -9,7 +9,7 @@ MYPY_LENIENT := services/pipeline/src
 .PHONY: help install up down logs seed eval eval-tuning eval-smoke test test-py test-web lint typecheck fmt api-client
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install Python (uv) and JS (pnpm) dependencies
 	uv sync
@@ -66,3 +66,7 @@ fmt: ## Auto-format Python and apply safe lint fixes
 
 api-client: ## Generate the TS API client from the OpenAPI schema
 	pnpm -C packages/api-client generate
+
+.PHONY: e2e
+e2e: ## Playwright e2e on the running stack (make up && make seed first); desktop + mobile, one worker; E2E_ARGS="--repeat-each=3"
+	E2E_BASE_URL=$${E2E_BASE_URL:-http://localhost:$${WEB_PORT:-3000}} E2E_API_URL=$${E2E_API_URL:-http://localhost:$${API_PORT:-8000}} pnpm -C apps/web exec playwright test $(E2E_ARGS)

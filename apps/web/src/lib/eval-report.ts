@@ -78,10 +78,26 @@ export interface LatencyRow {
   p95: number | null;
 }
 
+/** A paired difference `strategy - baseline` over the same users (report `comparisons`). */
+export interface Comparison {
+  run: string;
+  strategy: string;
+  baseline: string;
+  family: string;
+  userType: string;
+  metric: string;
+  budget: number | null;
+  diff: Estimate;
+  /** Taste-group (cluster) bootstrap interval (review MLR-08). */
+  clusterCi: { low: number; high: number } | null;
+}
+
 export interface ParsedReport {
   generatedAt: string;
   command: string;
   gitSha: string | null;
+  /** The working tree had uncommitted changes when the report was generated. */
+  gitDirty: boolean;
   schemaVersion: number;
   preliminary: boolean;
   synthetic: boolean;
@@ -98,6 +114,7 @@ export interface ParsedReport {
   strategies: string[];
   cells: Cell[];
   gates: Gate[];
+  comparisons: Comparison[];
   latency: LatencyRow[];
   notes: string[];
   /** Written findings shipped in the report (`findings: string[]`), if any. */
@@ -194,6 +211,56 @@ function gate(v: unknown): Gate | null {
   };
 }
 
+function comparison(v: unknown): Comparison | null {
+  if (!isRecord(v)) return null;
+  const strategy = str(v.strategy);
+  const baseline = str(v.baseline);
+  const family = str(v.family);
+  const metric = str(v.metric);
+  const diff = estimate(v);
+  if (!strategy || !baseline || !family || !metric || !diff) return null;
+  const low = num(v.cluster_ci_low);
+  const high = num(v.cluster_ci_high);
+  return {
+    run: str(v.run) ?? "default",
+    strategy,
+    baseline,
+    family,
+    userType: str(v.user_type) ?? "all",
+    metric,
+    budget: num(v.budget),
+    diff,
+    clusterCi: low !== null && high !== null ? { low, high } : null,
+  };
+}
+
+/**
+ * The paired difference `a - b` (run, family, all users, metric, budget), in either orientation
+ * of the stored row: `b - a` rows are negated, intervals flipped. Null when the report has none.
+ */
+export function pairedDiff(
+  report: Pick<ParsedReport, "comparisons">,
+  q: { run: string | null; family: string; metric: string; budget: number | undefined; a: string; b: string },
+): { diff: Estimate; clusterCi: { low: number; high: number } | null } | null {
+  const match = (c: Comparison, s: string, t: string) =>
+    c.strategy === s &&
+    c.baseline === t &&
+    c.family === q.family &&
+    c.userType === "all" &&
+    c.metric === q.metric &&
+    (q.run === null || c.run === q.run) &&
+    (q.budget === undefined || c.budget === null || c.budget === q.budget);
+  const direct = report.comparisons.find((c) => match(c, q.a, q.b));
+  if (direct) return { diff: direct.diff, clusterCi: direct.clusterCi };
+  const flipped = report.comparisons.find((c) => match(c, q.b, q.a));
+  if (!flipped) return null;
+  const neg = (x: number | null) => (x === null ? null : -x);
+  return {
+    diff: { mean: -flipped.diff.mean, ciLow: neg(flipped.diff.ciHigh), ciHigh: neg(flipped.diff.ciLow) },
+    clusterCi: flipped.clusterCi ? { low: -flipped.clusterCi.high, high: -flipped.clusterCi.low } : null,
+  };
+}
+
 /** The protocol calls shown; per-mode `select_next:<mode>` and `init_state` stay in the raw report. */
 export const LATENCY_CALLS = ["select_next", "update", "recommend", "profile"] as const;
 
@@ -245,6 +312,7 @@ export function parseReport(report: EvalReport): ParsedReport {
     generatedAt: report.generated_at,
     command: report.command,
     gitSha: report.git_sha ?? null,
+    gitDirty: r.git_dirty === true,
     schemaVersion: report.schema_version,
     preliminary: r.preliminary === true,
     synthetic: bundle.synthetic === true,
@@ -266,6 +334,9 @@ export function parseReport(report: EvalReport): ParsedReport {
     strategies,
     cells,
     gates: (Array.isArray(r.gates) ? r.gates : []).map(gate).filter((g): g is Gate => g !== null),
+    comparisons: (Array.isArray(r.comparisons) ? r.comparisons : [])
+      .map(comparison)
+      .filter((c): c is Comparison => c !== null),
     latency: latency(r.latency, headline),
     notes,
     findings: Array.isArray(r.findings) ? r.findings.map(str).filter((x): x is string => x !== null) : [],
@@ -300,6 +371,8 @@ const METRIC_NAMES: Record<string, string> = {
   pairwise_accuracy: "Pairwise accuracy",
   "ild@24": "Diversity (ILD@24)",
   "mean_utility@24": "Mean utility@24",
+  pairwise_accuracy_ranked_only: "Pairwise accuracy (ranked pairs only)",
+  pairwise_tie_fraction: "Tied held-out pairs",
 };
 
 /** Plain words for a gate rule (SCHEMA.md, Gate). */
@@ -314,14 +387,32 @@ export function metricName(id: string): string {
   return METRIC_NAMES[id] ?? id;
 }
 
-/** DESIGN.md 9.9 leads with Precision@10; else the report's headline NDCG@24; else any curve. */
+/**
+ * The page opens on the report's headline metric, NDCG@24 (ADR-0007; QA3: it used to open on
+ * P@10), else Precision@10, else any curve.
+ */
 export function defaultMetric(cells: readonly Cell[]): string | null {
   const keys = new Set(cells.flatMap((c) => Object.keys(c.curves)));
-  for (const k of ["precision@10", "ndcg@24"]) if (keys.has(k)) return k;
+  for (const k of ["ndcg@24", "precision@10"]) if (keys.has(k)) return k;
   return [...keys][0] ?? null;
 }
 
+/** The headline family the page opens on: G2 (held-out users), else the first headline one. */
+export function defaultFamily(headlineFamilies: readonly string[]): string | null {
+  return headlineFamilies.includes("g2_heldout") ? "g2_heldout" : (headlineFamilies[0] ?? null);
+}
+
+/** `noisy_05` -> `Noisy 5%`, `text_persona` -> `Text persona` (QA3: no raw keys on the page). */
 export function userTypeWords(id: string): string {
   if (id === "all") return "All types";
+  const noisy = /^noisy_0*(\d+)$/.exec(id);
+  if (noisy) return `Noisy ${noisy[1]}%`;
   return id.replace(/[_-]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+/** Latency in ms at 2 significant digits (QA3: `0.3045` read as false precision). */
+export function formatMs(ms: number): string {
+  if (!Number.isFinite(ms)) return String(ms);
+  if (ms >= 100) return ms.toFixed(0);
+  return Number(ms.toPrecision(2)).toString();
 }

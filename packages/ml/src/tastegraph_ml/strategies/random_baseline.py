@@ -30,6 +30,7 @@ import numpy as np
 
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.ledger import InteractionLedger
+from tastegraph_ml.score_parts import score_part_tags
 from tastegraph_ml.serialization import JSONValue, RngState, StrategyState, require_keys
 from tastegraph_ml.types import (
     InteractionEvent,
@@ -43,6 +44,9 @@ from tastegraph_ml.types import (
 )
 
 __all__ = ["RandomState", "RandomStrategy"]
+
+_RANDOM_PARTS = score_part_tags({"random": 0.0})
+"""The score is not meaningful: one part, ``random`` = 0."""
 
 _NAME = "random"
 
@@ -153,6 +157,7 @@ class RandomStrategy:
                 item_id=state.catalog.item_ids[int(i)],
                 score=0.0,
                 reasoning=reason,
+                tags=_RANDOM_PARTS,
                 slot=SelectionSlot.EXPLORE,
             )
             for i in chosen

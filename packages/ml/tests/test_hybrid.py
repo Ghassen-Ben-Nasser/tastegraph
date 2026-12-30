@@ -1,4 +1,4 @@
-"""Hybrid (``hybrid``): routing to coverage / B / C, edit isolation, persistence."""
+"""Hybrid (``hybrid``, v2): routing to coverage / B / C, edit isolation, persistence."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def test_swipe_grid_feed_come_from_multifacet(mode: InteractionMode) -> None:
     assert all(it.reasoning.startswith(tag) for it in sel.items)
 
 
-def test_recommend_routes_rocchio_before_the_first_like_then_multifacet() -> None:
+def test_recommend_routes_rocchio_before_the_first_like_then_v2() -> None:
     cold = run([SwipeEvent(IDS[0], SwipeVerdict.DISLIKE)])
     recs, after = H.recommend(cold, 6, 0.3)
     ref, _ = RocchioMMRStrategy().recommend(cold.rocchio, 6, 0.3)
@@ -93,8 +93,10 @@ def test_recommend_routes_rocchio_before_the_first_like_then_multifacet() -> Non
     assert all(r.facet_id is None for r in recs)
     warm = run(WARM)
     recs, _ = H.recommend(warm, 8, 0.3)
-    ref_c = C.rank(warm.multifacet, 8, 0.7, warm.rng.generator())
-    assert [r.item_id for r in recs] == [r.item_id for r in ref_c]
+    post = warm.bayes.posterior
+    for r in recs:  # v2 scores are bayes_bt's P(like), whatever the slot
+        row = np.asarray([CATALOG.index_of(r.item_id)])
+        assert r.score == pytest.approx(float(post.like_probability(row)[0]), abs=1e-12)
     assert {r.facet_id for r in recs if r.slot is SelectionSlot.EXPLOIT} <= {
         f.facet_id for f in warm.multifacet.facets.facets
     }
@@ -106,7 +108,8 @@ def test_profile_is_multifacet_labelled_hybrid() -> None:
     ref = C.profile(state.multifacet)
     assert prof.strategy == "hybrid"
     assert prof.facets == ref.facets
-    assert prof.notes[0].startswith("hybrid:")
+    assert prof.notes[0].startswith("hybrid v2:")
+    assert prof.notes[2:] == ref.notes
 
 
 def test_facet_edits_reach_multifacet_only() -> None:
@@ -137,8 +140,11 @@ def test_diagnostics() -> None:
         "pair": "bayes_bt",
         "grid": "multifacet",
         "feed": "multifacet",
-        "recommend": "multifacet",
+        "recommend": "bayes_bt ranking in multifacet facet slots"
+        if state.multifacet.facets.facets
+        else "bayes_bt",
     }
+    assert diag["facet_blend"] == 0.5
     assert isinstance(diag["bayes"], dict)
     assert diag["bayes"]["exploration"] == 0.2
     assert isinstance(diag["multifacet"], dict)

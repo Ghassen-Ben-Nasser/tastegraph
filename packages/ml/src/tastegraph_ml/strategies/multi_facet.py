@@ -138,6 +138,7 @@ from numpy.typing import NDArray
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.labels import LabelVocabulary
 from tastegraph_ml.ledger import InteractionLedger
+from tastegraph_ml.score_parts import score_part_tags
 from tastegraph_ml.serialization import JSONValue, RngState, StrategyState, require_keys
 from tastegraph_ml.strategies._common import (
     F64,
@@ -198,8 +199,11 @@ __all__ = [
     "birth_threshold",
     "derive_facets",
     "facet_id_for",
+    "fill_facet_slots",
     "largest_remainder",
+    "penalised_split_merge",
     "smooth_round_robin",
+    "ward_cost",
 ]
 
 _NAME = "multifacet"
@@ -225,6 +229,10 @@ class MultiFacetParams(BayesParams):
             to hold slots (a region the user mostly rejects is noise).
         responsibility_temp: Softmax temperature ``T`` of dislike responsibilities.
         cross_pair_prob: Probability of a cross-facet pair when two facets are active.
+        facet_penalty: Penalised split / merge (Phase 3, MLR-04 residual): the cost of one more
+            cluster in the DP-means objective ``sum_k sum_{i in k} w_i ||x_i - m_k||^2 +
+            lambda K``, in units of the birth penalty ``2 (1 - tau_birth)``. ``0`` turns the pass
+            off (the Phase 2 behaviour).
     """
 
     birth_quantile: float = 0.75
@@ -234,8 +242,12 @@ class MultiFacetParams(BayesParams):
     min_like_share: float = 0.0
     responsibility_temp: float = 0.1
     cross_pair_prob: float = 0.3
+    facet_penalty: float = 0.0
 
     def __post_init__(self) -> None:
+        fp = self.facet_penalty
+        if isinstance(fp, bool) or not isinstance(fp, int | float) or not (0.0 <= fp < math.inf):
+            raise ValueError(f"facet_penalty must be a number >= 0, got {fp!r}")
         BayesParams.__post_init__(self)
         for name in ("birth_quantile", "merge_quantile", "cross_pair_prob", "min_like_share"):
             value = getattr(self, name)
@@ -264,6 +276,7 @@ class MultiFacetParams(BayesParams):
             "responsibility_temp",
             "min_facet_mass",
             "min_like_share",
+            "facet_penalty",
         ):
             object.__setattr__(self, name, float(getattr(self, name)))
 
@@ -458,6 +471,174 @@ def _merge(groups: list[_Group], threshold: float) -> list[_Group]:
     return out
 
 
+_SPLIT_ITERATIONS = 10
+_PENALTY_ROUNDS = 50
+
+
+def _sse(rows: F64, weights: F64) -> float:
+    """Weighted within-cluster sum of squares ``sum_i w_i ||x_i - m||^2`` (``m``: weighted mean)."""
+    total = float(weights.sum())
+    if total <= 0.0:
+        return 0.0
+    mean = weights @ rows / total
+    return float(weights @ np.sum((rows - mean) ** 2, axis=1))
+
+
+def _two_means(rows: F64, weights: F64, seeds: tuple[int, int]) -> NDArray[np.bool_]:
+    """Deterministic weighted 2-means: a boolean mask of the members on the second seed's side.
+
+    Seeds are row indices; Lloyd iterations stop at convergence or after ``_SPLIT_ITERATIONS``.
+    Ties go to the first side.
+    """
+    centres = rows[list(seeds)].copy()
+    side = np.zeros(rows.shape[0], dtype=np.bool_)
+    for _ in range(_SPLIT_ITERATIONS):
+        d0 = np.sum((rows - centres[0]) ** 2, axis=1)
+        d1 = np.sum((rows - centres[1]) ** 2, axis=1)
+        new = d1 < d0
+        if not new.any() or new.all():
+            return new
+        if np.array_equal(new, side):
+            break
+        side = new
+        for j, mask in enumerate((~side, side)):
+            centres[j] = weights[mask] @ rows[mask] / float(weights[mask].sum())
+    return side
+
+
+def _founder_key(group: _Group, established: frozenset[int]) -> tuple[bool, int]:
+    """Sort key of a founder: established founders (facet ids already handed out) first, then
+    the earlier founding verdict (review RV3-04)."""
+    founder, members, _ = group
+    return founder not in established, min(v.order for v in members if v.row == founder)
+
+
+def _try_split(
+    catalog: CatalogView, group: _Group, lam: float, established: frozenset[int] = frozenset()
+) -> tuple[_Group, _Group] | None:
+    """Split ``group`` in two when that lowers ``SSE + lambda K`` (SSE drop > ``lambda``).
+
+    The founder's side keeps the founder (so its facet id survives); the other side is founded
+    by its oldest ``established`` founder if it holds one (review RV3-04: an earlier merge may
+    have absorbed it), else by its earliest member in history order. Seeds: the founder and the
+    member farthest from it.
+    """
+    founder, members, _ = group
+    if len(members) < 2:
+        return None
+    x = catalog.embeddings
+    rows = np.vstack([x[v.row].astype(np.float64) for v in members])
+    weights = np.asarray([v.weight for v in members], dtype=np.float64)
+    first = next(k for k, v in enumerate(members) if v.row == founder)
+    far = int(np.argmax(np.sum((rows - rows[first]) ** 2, axis=1)))
+    if far == first:
+        return None
+    side = _two_means(rows, weights, (first, far))
+    if not side.any() or side.all():
+        return None
+    gain = _sse(rows, weights) - _sse(rows[~side], weights[~side]) - _sse(rows[side], weights[side])
+    if gain <= lam:
+        return None
+    if side[first]:
+        side = ~side
+    keep = [v for v, s in zip(members, side, strict=True) if not s]
+    move = [v for v, s in zip(members, side, strict=True) if s]
+    total_keep: F64 = weights[~side] @ rows[~side]
+    total_move: F64 = weights[side] @ rows[side]
+    held = [v for v in move if v.row in established]
+    new_founder = min(held or move, key=lambda v: v.order).row
+    return (founder, keep, total_keep), (new_founder, move, total_move)
+
+
+def ward_cost(a: _Group, b: _Group) -> float:
+    """SSE increase when ``a`` and ``b`` merge (Ward): ``W_a W_b / (W_a + W_b) ||m_a - m_b||^2``."""
+    wa = sum(v.weight for v in a[1])
+    wb = sum(v.weight for v in b[1])
+    if wa <= 0.0 or wb <= 0.0:
+        return 0.0
+    diff = a[2] / wa - b[2] / wb
+    return float(wa * wb / (wa + wb) * float(diff @ diff))
+
+
+def _split_pass(
+    catalog: CatalogView,
+    groups: list[_Group],
+    lam: float,
+    max_groups: int,
+    established: frozenset[int] = frozenset(),
+) -> tuple[list[_Group], bool]:
+    """Split every cluster (and its parts) while profitable; ``(groups, changed)``."""
+    out: list[_Group] = []
+    queue = list(groups)
+    changed = False
+    while queue:
+        g = queue.pop(0)
+        fits = len(out) + len(queue) + 1 < max_groups
+        parts = _try_split(catalog, g, lam, established) if fits else None
+        if parts is None:
+            out.append(g)
+        else:
+            queue[0:0] = list(parts)
+            changed = True
+    return out, changed
+
+
+def _merge_pass(
+    groups: list[_Group], lam: float, established: frozenset[int] = frozenset()
+) -> tuple[list[_Group], bool]:
+    """Merge the cheapest pair while its Ward cost is below ``lambda``; ``(groups, changed)``.
+
+    The merged cluster keeps the founder that sorts first by :func:`_founder_key` (an
+    established founder, then the older one) and takes that cluster's place in the list. List
+    position is not founding order once a split part has been inserted (review RV3-04).
+    """
+    out = list(groups)
+    changed = False
+    while len(out) > 1:
+        cost, i, j = min(
+            (ward_cost(out[a], out[b]), a, b)
+            for a in range(len(out))
+            for b in range(a + 1, len(out))
+        )
+        if cost >= lam:
+            break
+        if _founder_key(out[j], established) < _founder_key(out[i], established):
+            i, j = j, i
+        founder, members, total = out[i]
+        merged = sorted([*members, *out[j][1]], key=lambda v: v.order)
+        out[i] = (founder, merged, total + out[j][2])
+        del out[j]
+        changed = True
+    return out, changed
+
+
+def penalised_split_merge(
+    catalog: CatalogView, groups: list[_Group], lam: float, max_groups: int
+) -> list[_Group]:
+    """Lower the DP-means objective ``SSE + lambda K`` by splits and merges (MLR-04 residual).
+
+    * **Split:** a cluster splits in two (deterministic 2-means) when the SSE drop exceeds
+      ``lambda``; repeated on the parts, at most ``max_groups`` clusters in all.
+    * **Merge:** the pair with the smallest Ward cost merges while that cost is below ``lambda``;
+      an input founder beats a split part's new founder, then the older founder survives.
+
+    Facet ids are therefore stable (review RV3-04): a cluster holding input founders is always
+    founded by the oldest of them, so a mute or boost keyed by its facet id is not lost.
+
+    Split and merge passes alternate until neither changes anything (at most
+    ``_PENALTY_ROUNDS`` rounds). Every accepted move lowers the objective by a positive amount,
+    so the passes cannot cycle. A split part is placed right after its parent.
+    """
+    out = list(groups)
+    established = frozenset(g[0] for g in groups)
+    for _ in range(_PENALTY_ROUNDS):
+        out, split = _split_pass(catalog, out, lam, max_groups, established)
+        out, merged = _merge_pass(out, lam, established)
+        if not (split or merged):
+            break
+    return out
+
+
 def _slot_holders(
     catalog: CatalogView,
     groups: list[_Group],
@@ -500,10 +681,14 @@ def derive_facets(
 ) -> FacetSet:
     """Facets, per-facet posteriors and the global posterior (see the module docstring)."""
     threshold = birth_threshold(catalog, params.birth_quantile)
+    max_groups = _GROUP_FACTOR * params.max_facets
     clusters = _merge(
-        _cluster(catalog, evidence.positives, threshold, _GROUP_FACTOR * params.max_facets),
+        _cluster(catalog, evidence.positives, threshold, max_groups),
         birth_threshold(catalog, params.merge_quantile),
     )
+    if params.facet_penalty > 0.0:
+        lam = params.facet_penalty * 2.0 * (1.0 - threshold)
+        clusters = penalised_split_merge(catalog, clusters, lam, max_groups)
     groups = _slot_holders(catalog, clusters, evidence.negatives, threshold, params)
     global_post = fit_posterior(catalog, params, evidence)
     if not groups:
@@ -581,7 +766,7 @@ class MultiFacetState(StrategyState):
     """
 
     STRATEGY: ClassVar[str] = _NAME
-    SCHEMA_VERSION: ClassVar[int] = 2  # 2: params gained min_facet_mass (MLR-04)
+    SCHEMA_VERSION: ClassVar[int] = 3  # 2: min_facet_mass (MLR-04); 3: facet_penalty
 
     ledger: InteractionLedger = field(default_factory=InteractionLedger)
     params: MultiFacetParams = field(default_factory=MultiFacetParams)
@@ -653,10 +838,15 @@ class MultiFacetStrategy:
         )
 
     def label(self, state: MultiFacetState, facet: FacetModel) -> str | None:
-        """Best-guess words for ``facet`` (a label only)."""
+        """Best-guess words for ``facet`` (a label only), from all of its member likes.
+
+        QA3 (facet names across strategies): every strategy labels a facet from the facet's own
+        members with the shared :func:`facet_label`, so ``bayes_bt``'s single facet (all
+        likes) and a ``multifacet`` / ``hybrid`` facet holding the same likes get the same name.
+        """
         return facet_label(
             state.catalog,
-            _representatives(state.catalog, facet),
+            [int(r) for r in facet.members],
             self.item_attributes,
             self.label_vocabulary,
         )
@@ -1006,21 +1196,22 @@ class MultiFacetStrategy:
         for pos in range(len(chosen) + len(wild)):
             if pos in positions:
                 row, reason = next(wild_iter)
-                prob = float(
-                    fs.global_posterior.like_probability(np.asarray([row], dtype=np.int64))[0]
-                )
+                one = np.asarray([row], dtype=np.int64)
+                prob = float(fs.global_posterior.like_probability(one)[0])
                 out.append(
                     Scored(
                         item_id=cat.item_ids[row],
                         score=prob,
                         reasoning=f"{tag}{reason}; P(like) {prob:.2f}",
+                        tags=score_part_tags(fs.global_posterior.score_parts(one)[row]),
                         slot=SelectionSlot.EXPLORE,
                     )
                 )
                 continue
             row, j = next(chosen_iter)
             f = fs.facets[j]
-            prob = float(f.posterior.like_probability(np.asarray([row], dtype=np.int64))[0])
+            one = np.asarray([row], dtype=np.int64)
+            prob = float(f.posterior.like_probability(one)[0])
             near = nearest_rows(cat.embeddings, row, f.members, _NEAREST_LIKES)
             plural = "s" if len(near) > 1 else ""
             reason = (
@@ -1037,6 +1228,7 @@ class MultiFacetStrategy:
                     reasoning=reason,
                     because_item_ids=tuple(cat.item_ids[r] for r, _ in near),
                     facet_id=f.facet_id,
+                    tags=score_part_tags(f.posterior.score_parts(one)[row]),
                     slot=SelectionSlot.EXPLOIT,
                 )
             )
@@ -1119,6 +1311,7 @@ class MultiFacetStrategy:
             "min_facet_mass": p.min_facet_mass,
             "min_like_share": p.min_like_share,
             "merge_quantile": p.merge_quantile,
+            "facet_penalty": p.facet_penalty,
             "birth_threshold_cos": round(fs.threshold, 6),
             "birth_quantile": p.birth_quantile,
             "facets": rows,
@@ -1142,32 +1335,45 @@ def _facet_slots(
 ) -> tuple[list[tuple[int, int]], NDArray[np.bool_]]:
     """Fill the exploit slots: ``counts[j]`` per facet, interleaved by smooth round-robin.
 
-    Each slot takes its facet's best remaining candidate by MMR (min-max-normalized facet
-    utility vs the max cosine to everything already chosen); an exhausted facet's slot goes to
-    the next facet that still has candidates. Returns ``[(row, facet index)]`` and the taken mask.
+    Each facet ranks every candidate by its own posterior-mean utility; see
+    :func:`fill_facet_slots`. Returns ``[(row, facet index)]`` and the taken mask.
     """
-    fs = state.facets
     p = state.params
-    x = state.catalog.embeddings
     heads: list[I64] = []
     rels: list[F64] = []
-    for f in fs.facets:
+    for f in state.facets.facets:
         u = f.posterior.utility().astype(np.float64)
         order = ranked(u, candidates)
         heads.append(order[: p.shortlist])
         rels.append(mmr_relevance(u, order, p.shortlist))
-    taken = np.zeros(state.catalog.size, dtype=np.bool_)
+    return fill_facet_slots(state.catalog, heads, rels, counts, lam)
+
+
+def fill_facet_slots(
+    catalog: CatalogView, heads: list[I64], rels: list[F64], counts: list[int], lam: float
+) -> tuple[list[tuple[int, int]], NDArray[np.bool_]]:
+    """Fill ``counts[j]`` slots per facet ``j`` from its ranked ``heads[j]``, interleaved.
+
+    Slots are visited in smooth weighted round-robin order. Each takes its facet's best remaining
+    head row by MMR: ``lam * rels[j][row]`` (relevance, normalized over the head) minus
+    ``(1 - lam)`` times the max cosine to everything already chosen. An exhausted facet's slot
+    goes to the next facet that still has rows. Shared by ``multifacet`` (heads ranked by each
+    facet's posterior) and ``hybrid`` (heads ranked by ``bayes_bt``'s posterior inside each
+    facet's region). Returns ``[(row, facet index)]`` and the taken mask.
+    """
+    x = catalog.embeddings
+    taken = np.zeros(catalog.size, dtype=np.bool_)
     # Similarities are only ever read on the facet heads, so they are kept for the union of the
     # heads (at most K * shortlist rows) instead of the whole catalog: one |pool| x D GEMV per
     # slot rather than N x D.
     pool = np.unique(np.concatenate(heads)) if heads else np.zeros(0, dtype=np.int64)
-    pos = np.full(state.catalog.size, -1, dtype=np.int64)
+    pos = np.full(catalog.size, -1, dtype=np.int64)
     pos[pool] = np.arange(pool.size)
     x_pool = x[pool]
     max_sim = np.full(pool.size, -np.inf)
     chosen: list[tuple[int, int]] = []
     for slot_facet in smooth_round_robin(counts):
-        others = [q for q in range(len(fs.facets)) if q != slot_facet and counts[q] > 0]
+        others = [q for q in range(len(heads)) if q != slot_facet and counts[q] > 0]
         pick: tuple[int, int] | None = None
         for j in (slot_facet, *others):
             head = heads[j][~taken[heads[j]]]

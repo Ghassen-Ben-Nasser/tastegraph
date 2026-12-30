@@ -60,6 +60,7 @@ import numpy as np
 
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.ledger import InteractionLedger
+from tastegraph_ml.score_parts import score_part_tags
 from tastegraph_ml.serialization import JSONValue, RngState, StrategyState, require_keys
 from tastegraph_ml.strategies._common import (
     F64,
@@ -353,12 +354,18 @@ class PopularityStrategy:
             reason = _reason(state, rk, row, "exploit")
             if lam < 1.0:
                 reason += f"; MMR lambda={lam:.2f}"
+            score = float(rk.score[row])
+            prior_part = (
+                score if rk.centroid is None else state.params.beta * float(_prior(cat).prior[row])
+            )
+            parts = {"similarity": score - prior_part, "popularity_prior": prior_part}
             recs.append(
                 Scored(
                     item_id=cat.item_ids[row],
-                    score=float(rk.score[row]),
+                    score=score,
                     reasoning=reason,
                     because_item_ids=tuple(cat.item_ids[r] for r, _ in near),
+                    tags=score_part_tags(parts),
                 )
             )
         return recs, state

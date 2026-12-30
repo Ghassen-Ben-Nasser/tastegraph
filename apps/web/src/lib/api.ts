@@ -6,7 +6,7 @@
 import { createTastegraphClient, type components } from "@tastegraph/api-client";
 
 import { API_URL } from "./config";
-import { notifySessionChanged } from "./session-events";
+import { notifySessionChanged, notifyStrategySwitched } from "./session-events";
 
 export type Schemas = components["schemas"];
 export type Session = Schemas["Session"];
@@ -249,7 +249,10 @@ export function createSessionApi(sessionId: string, token: string, baseUrl: stri
 
     setStrategy: (strategy: StrategyName) =>
       unwrap(client.PUT("/v1/sessions/{session_id}/strategy", { params: { path }, body: { strategy } })).then(
-        changed(sessionId),
+        (value) => {
+          notifyStrategySwitched(sessionId);
+          return changed<typeof value>(sessionId)(value);
+        },
       ),
 
     /** Read-only: every strategy's recommendations for the same event log (Lab side by side). */

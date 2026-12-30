@@ -43,11 +43,12 @@ export function SessionRouter({ sessionId }: { sessionId: string }) {
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col items-center px-5 pt-16 pb-24 sm:px-8">
         {session.status === "missing" || failure === "gone" ? (
-          <ErrorPanel title="That session isn't available any more." action={<StartButton />}>
+          <ErrorPanel level={1} title="That session isn't available any more." action={<StartButton />}>
             Start a new one; it only takes a minute.
           </ErrorPanel>
         ) : failure === "error" ? (
           <ErrorPanel
+            level={1}
             title="Couldn't open your session."
             action={
               <Button

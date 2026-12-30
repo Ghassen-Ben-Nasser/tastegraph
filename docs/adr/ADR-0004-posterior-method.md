@@ -266,6 +266,176 @@ Every p95 is under the ADR-0006 budgets (selection < 120 ms, recommendations < 3
 - **Space (per-space geometry):** DINOv2 −0.009 [−0.049, 0.034] (B), −0.130 [−0.169, −0.090] (C), −0.118 [−0.157, −0.078] (hybrid) on G2; SigLIP 2 alone +0.007 [−0.042, 0.053] (B). The served hybrid space stays.
 - **PCA / weights:** PCA 128 −0.001 (B, G2), −0.035 [−0.073, 0.004] (C); PCA 32 +0.046 [0.000, 0.091] (B; cluster CI includes 0); weights × 2 +0.019 [−0.011, 0.050] (B), +0.011 [−0.025, 0.049] (C). 64 dimensions and the weights stay.
 
+## Amendment 2026-12-30 (Phase 3): hybrid v2, C's penalised split / merge, score parts
+
+Written before any Phase 3 tuning run. Selection rules for the new defaults are fixed here
+first, then applied to the tuning-split results; the evaluation split is never used for them
+(ADR-0007 amendment 2026-12-30, Phase 3).
+
+- **C's penalised split / merge (MLR-04 residual).** New `MultiFacetParams.facet_penalty`
+  (default 0 = off, the Phase 2 behaviour). After the online DP-means pass and the quantile
+  merge, clusters are split (deterministic weighted 2-means) while the drop in weighted SSE
+  exceeds `lambda`, then merged (smallest Ward cost first) while the Ward cost is below `lambda`.
+  This is coordinate descent on the DP-means objective `SSE + lambda K` (Kulis & Jordan 2012),
+  with `lambda = facet_penalty x 2 (1 - tau_birth)`: in units of the cost the online pass
+  already charges for opening a cluster. Splits keep the founder's id on the founder's side.
+- **hybrid v2.** `hybrid` ranks every exploit recommendation with `bayes_bt`'s global
+  posterior inside `multifacet`'s facet regions (nearest facet centroid). C's allocation sets
+  the slot counts; the profile and the editable facets are C's. New `HybridParams.facet_blend`
+  (weight of the facet posterior in the in-region relevance, default 0) and
+  `facet_selection` (swipe / grid / feed from C, default True, or from B). Docstring:
+  `tastegraph_ml.strategies.hybrid`.
+- **Score parts (P2-COR-05).** Every strategy writes the additive parts of `Scored.score`
+  into the frozen `Scored.tags` field as `score_part:<name>=<value>`.
+  `tastegraph_ml.score_parts` reads them back. For a posterior strategy, the parts are
+  `taste_match = sigma(w^T z + b)` and `uncertainty = P(like) - taste_match`. Each strategy's
+  names are listed in that module.
+- **Selection rules (tuning split, `packages/eval/configs/tuning_p3_scoping.toml`,
+  reference run `p3_base`):**
+  - *C's facet defaults.* Candidates: `facet_penalty` in {0, 0.5, 1, 2} and `min_facet_mass` in
+    {2, 1}, as run in the config. Choose the candidate with the highest G2 `multimodal` facet
+    recovery for `multifacet` (`tastegraph-eval analyze`), subject to two conditions:
+    - (i) its G2 NDCG@24 ablation difference vs `p3_base` has a paired 95% CI lower bound
+      > −0.01;
+    - (ii) the mean profile facet count of G2 `unimodal` sessions is at most the base value
+      + 0.25.
+    Ties go to the candidate closest to the base.
+  - *hybrid v2.* Candidates: `facet_blend` in {0, 0.25, 0.5} and `facet_selection` in
+    {True, False}, as run. Choose the candidate with the highest G2 NDCG@24 for `hybrid`, among
+    those whose G2 `multimodal` facet recovery is ≥ `bayes_bt`'s in `p3_base`. If none
+    qualifies, choose the highest facet recovery.
+  - If C's defaults change, the hybrid candidates are re-checked with the new C defaults in
+    the final `make eval-tuning` run before the defaults are frozen.
+
+### Phase 3 scoping result and stage 2 (pre-registered 2026-12-30, after the scoping run)
+
+The scoping run is `tuning_p3_scoping.toml`: run key `d060eaae06da`, 3,600 tasks, 6,480
+sessions, 0 errors, `total=205.7s`. It ran on bundle `pv2-6bf62ff330e9` (4,447 items,
+near-duplicate cosine 0.96). The tables are in `docs/eval/tuning/p3_scoping/`. The penalised
+runs used a single split-then-merge pass. The code now alternates the two passes until neither
+changes anything, which is a fixed point of the objective. Each rule above was applied as
+written:
+
+- **C's facet defaults: the rule keeps the base** (`facet_penalty` 0, `min_facet_mass` 2). No
+  other candidate meets both conditions.
+  - Condition (i) fails for every candidate: each G2 NDCG@24 CI lower bound is ≤ −0.017
+    (90 G2 users).
+  - Condition (ii) fails for every candidate that improves facet recovery. With
+    `min_facet_mass` 1, G2 `multimodal` facet recovery rises to 0.611 (base 0.481), but G2
+    `unimodal` sessions carry 1.82 facets against a limit of 1.37.
+  - `facet_penalty` 2 removes the over-segmentation: 1.02 facets for unimodal sessions and 1.07
+    for `noisy_20`. But it lowers multimodal recovery to 0.408.
+  - `facet_penalty` 1 sits between: 1.73 unimodal facets, recovery 0.597.
+- **hybrid v2: `facet_blend` 0.5, `facet_selection` True.** Every hybrid candidate's G2
+  multimodal recovery (0.475–0.492) is ≥ `bayes_bt`'s 0.311. The highest G2 NDCG@24 is at
+  blend 0.5 (0.348). The others: blend 0.25 0.346, blend 0 0.344, selections from B 0.340.
+
+**Provenance and code drift (Phase 3 gate, reviews P3-INT-01 and P3-INT-04).**
+
+- The `run_key` and `code_hash` inside `docs/eval/tuning/p3_scoping/report.json` (`d0430d843557`
+  / `8a1dabe2755b`) and `docs/eval/tuning/p3_stage2/report.json` (`56a7b737d979` /
+  `3e239ee795b9`) were taken at the **end** of those runs, after source files had been edited
+  while the runs were in flight. The checkpoint keys `d060eaae06da` (scoping) and
+  `374c92045c15` (stage 2) are the authoritative provenance: they were fixed at the start of each
+  run, and the spawned workers imported the code once, at the start. The runner now takes both
+  values once at the start and flags a change during the run (`code_changed_during_run`,
+  `code_hash_end`, and a warning in RESULTS.md; `packages/eval/tests/test_checkpoint.py`).
+- Besides the penalised C runs, **hybrid's code also changed after the scoping run**. Its rows
+  do not reproduce at code hash `87e7ec75822a`; the multifacet rows of the same tasks do. The
+  hybrid defaults chosen here (blend 0.5, selection True, a +0.004 margin, which is noise) were
+  re-checked on the final code in run `51ee172b21c5` (`hybrid_blend_0`, `hybrid_select_bayes`
+  below), and neither alternative beat them.
+
+**Stage 2 (C only).** Written before it runs; its results are the ones that count. The scoping
+frontier lies between penalties 1 and 2, and 90 users cannot resolve a 0.01 margin (CI
+half-width about 0.026). So stage 2 runs the same rule with more power.
+
+- **Setup:** `packages/eval/configs/tuning_p3_stage2.toml`, tuning split, G2 only, types
+  `unimodal` / `multimodal` / `noisy_20`, 200 users per type, 2 replicates, `multifacet` only,
+  the fixed-point code.
+- **Candidates:** `facet_penalty` in {1.25, 1.5, 1.75} × `min_facet_mass` in {2, 1}, against
+  the base (0, 2).
+- **Rule:** unchanged. Highest G2 multimodal recovery, subject to (i) a G2 NDCG@24 CI lower
+  bound > −0.01 vs the base and (ii) unimodal facets ≤ base + 0.25. If nothing qualifies, the
+  base stays and MLR-04's residual is reported as not fixed.
+
+### Phase 3 stage 2 result: C's penalty stays off (MLR-04 residual not fixed)
+
+The stage-2 run is `tuning_p3_stage2.toml`: run key `374c92045c15`, 8,400 tasks, 8,400
+sessions, 0 errors, `total=393.6s`. Output is in `docs/eval/tuning/p3_stage2/`; facet numbers
+come from `tastegraph-eval analyze`. All rows are G2 users of the tuning split, 600 per
+candidate (200 per type).
+
+| Candidate | NDCG@24 | diff vs base [95% CI] | multimodal recovery | facets: unimodal / multimodal / noisy_20 |
+|---|---:|---|---:|---|
+| base (penalty 0, mass 2) | 0.351 | — | 0.512 | 1.23 / 1.59 / 1.43 |
+| penalty 1.25, mass 2 | 0.324 | −0.027 [−0.038, −0.017] | 0.561 | 1.46 / 1.74 / 1.41 |
+| penalty 1.25, mass 1 | 0.325 | −0.026 [−0.037, −0.015] | 0.578 | 1.44 / 1.75 / 1.42 |
+| penalty 1.5, mass 2 | 0.340 | −0.012 [−0.023, −0.001] | 0.520 | 1.25 / 1.54 / 1.18 |
+| penalty 1.5, mass 1 | 0.342 | −0.010 [−0.021, +0.001] | 0.536 | 1.24 / 1.56 / 1.18 |
+| penalty 1.75, mass 2 | 0.357 | +0.006 [−0.005, +0.016] | 0.485 | 1.10 / 1.39 / 1.07 |
+| penalty 1.75, mass 1 | 0.357 | +0.006 [−0.005, +0.017] | 0.500 | 1.10 / 1.41 / 1.07 |
+
+- **Applying the rule.** Only penalty 1.75 passes condition (i), and its multimodal recovery
+  is below the base's. **The default stays `facet_penalty = 0`.** No other default changes.
+- **The trade-off is clear.**
+  - A smaller penalty (more splits) gives multimodal users more facets and better recovery,
+    but costs ranking accuracy.
+  - A larger penalty removes C's over-segmentation of unimodal and noisy users. For
+    `noisy_20` sessions it goes from 1.43 to 1.07 facets, with no loss of NDCG. But it also
+    merges true second tastes.
+  - No setting on this frontier improves multimodal recovery while keeping NDCG within the
+    0.01 margin.
+- **MLR-04's residual (C under-segments multi-modal users) is therefore not fixed.** The
+  penalised pass stays in the code (`facet_penalty`, off by default). Its frontier is
+  documented here, in `docs/eval/tuning/p3_stage2/` and in `docs/eval/ANALYSIS.md`.
+
+### Tuning-split ablations, fourth run (2026-12-30, Phase 3, catalog `pv2-6bf62ff330e9`)
+
+The run is `make eval-tuning` (`tuning.toml` plus `explore_0.3`, `facet_penalty_1.75`,
+`hybrid_blend_0` and `hybrid_select_bayes`): run key `51ee172b21c5`, code hash `3e239ee795b9`,
+6,480 tasks, 18,000 sessions, 0 errors, `total=501.5s`. It ran with the Phase 3 code at the
+defaults then in force: hybrid v2 with `facet_blend` 0.5, C's penalty off, exploration
+**0.5**. So `tune_base` is the 0.5 reference that the exploration rule compares against.
+
+*Reproducibility (Phase 3 gate, review P3-INT-02).* The run took exploration 0.5 from the then
+ledger default, which is 0.3 since. `tuning.toml` now pins `exploration = 0.5` in `tune_base`
+and in every run that is not an `explore_*` run, so a re-run measures the same design (0.5 base;
+the other ablations at 0.5) instead of silently comparing `explore_0.3` with 0.3. The pin sends
+a `set_exploration` event at session start, which re-keys the strategies' RNG, so the rows are
+not byte-identical: a re-run of 8 evenly spaced tasks of this checkpoint with the pinned config
+gave 1 of 8 identical rows (the `explore_*` task; `det.py` sample, 2026-12-30). Byte-identical
+reproduction of `51ee172b21c5` needs code hash `3e239ee795b9` (ledger default 0.5). All the
+non-exploration ablations below were measured at exploration 0.5, not at the served 0.3; a
+default chosen from them later needs a re-run at 0.3.
+
+Tables: `docs/eval/tuning/RESULTS.md`. Facet numbers come from
+`docs/eval/tuning/analysis.json`. All values below are G2, paired vs `tune_base`, with the
+95% CI over 90 users.
+
+- **`tune_base` NDCG@24:** `bayes_bt` 0.354, `hybrid` (v2) 0.348, `multifacet` 0.347,
+  `rocchio_mmr` 0.291. Multimodal facet recovery: 0.311 / 0.489 / 0.481 / 0.317.
+- **Exploration.** This is the pre-registered rule; the decision is in the ADR-0007 amendment
+  and `docs/DECISIONS_LOG.md`.
+
+  | Run | `bayes_bt` diff | `hybrid` diff | ILD@24 ratio vs 0.5 (B / hybrid) | multimodal recovery (B / hybrid) |
+  |---|---|---|---|---|
+  | `explore_0.1` | +0.133 [+0.096, +0.172] | +0.092 [+0.057, +0.127] | 0.847 / 0.855 | 0.364 / 0.475 |
+  | `explore_0.3` | +0.094 [+0.056, +0.133] | +0.070 [+0.030, +0.109] | 0.903 / 0.905 | 0.356 / 0.503 |
+  | `explore_0.9` | −0.056 [−0.087, −0.025] | −0.043 [−0.080, −0.005] | n/a | 0.300 / 0.444 |
+
+  0.1 fails condition (c): it loses more than 10% of the diversity. **0.3 qualifies, so the
+  default becomes 0.3** (`tastegraph_ml.ledger.DEFAULT_EXPLORATION`).
+- **hybrid v2 around its defaults.**
+  - `facet_blend` 0 (pure B ranking): −0.004 [−0.009, +0.001].
+  - Selections from B: −0.006 [−0.042, +0.029], multimodal recovery 0.492 vs 0.489.
+  - Neither beats the chosen defaults.
+- **`facet_penalty` 1.75:** −0.001 [−0.028, +0.027] for `multifacet`, with multimodal recovery
+  0.453 vs 0.481. Not adopted (stage-2 rule above).
+- **Observation outside the pre-registered set (no default changed):** `pca_32` gives
+  `hybrid` +0.042 [+0.004, +0.081] and `multifacet` +0.046 [+0.012, +0.082]. A future tuning
+  round could pick that up with its own pre-registered rule.
+
 ## References
 
 - Bradley, R. A. & Terry, M. E. (1952). *Rank analysis of incomplete block designs: I. The method of paired comparisons.* Biometrika 39(3/4), 324–345.

@@ -47,7 +47,7 @@ export function ProfileView({ sessionId }: { sessionId: string }) {
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-6 pb-20 sm:px-8 sm:pt-10 lg:px-16">
         {session.status === "resolving" && <ProfileSkeleton />}
         {session.status === "missing" && (
-          <ErrorPanel title="That session isn't available any more." action={<StartButton />}>
+          <ErrorPanel level={1} title="That session isn't available any more." action={<StartButton />}>
             Start a new one; it only takes a minute.
           </ErrorPanel>
         )}
@@ -117,7 +117,7 @@ export function ProfileBody({
 
   if (status === "gone") {
     return (
-      <ErrorPanel title="That session isn't available any more." action={<GoneAction sessionId={sessionId} />}>
+      <ErrorPanel level={1} title="That session isn't available any more." action={<GoneAction sessionId={sessionId} />}>
         Start a new one; it only takes a minute.
       </ErrorPanel>
     );
@@ -125,6 +125,7 @@ export function ProfileBody({
   if (status === "error") {
     return (
       <ErrorPanel
+        level={1}
         title="Couldn't load your profile."
         action={
           <Button variant="outline" onClick={model.reload}>
@@ -211,6 +212,7 @@ export function ProfileBody({
                   <FacetCard
                     facet={facet}
                     index={i}
+                    only={facets.length === 1}
                     onMute={(muted) =>
                       void model.patch(
                         [{ kind: muted ? "mute_facet" : "unmute_facet", facet_id: facet.id }],

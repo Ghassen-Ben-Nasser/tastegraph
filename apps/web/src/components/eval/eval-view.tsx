@@ -6,12 +6,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPublicApi, type PublicApi } from "@/lib/api";
 import { useBodyFlag } from "@/lib/body-flag";
 import {
+  defaultFamily,
   defaultMetric,
   familyWords,
   formatMetric,
+  formatMs,
   formatP,
   LATENCY_CALLS,
   metricName,
+  pairedDiff,
   parseReport,
   PRODUCT_GRIDS,
   ruleWords,
@@ -25,7 +28,6 @@ import { asApiError } from "@/lib/retry";
 import { strategyMeta, strategyOrder } from "@/lib/strategies";
 import { cn } from "@/lib/utils";
 
-import { formatNumber } from "../lab/lab-data";
 import { SiteHeader } from "../site-header";
 import { DotIntervalChart } from "./dot-interval";
 import { EvalHeaderActions } from "./eval-header-actions";
@@ -112,7 +114,12 @@ export function EvalView({ api }: { api?: PublicApi }) {
   return (
     <div data-register="lab" data-lab-page className="flex flex-1 flex-col bg-lab-bg text-lab-ink">
       <SiteHeader actions={<EvalHeaderActions />} />
-      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-6 px-5 pt-4 pb-20 sm:px-8 sm:pt-8 lg:px-16">
+      {/*
+        min-h-dvh: the report renders after a client fetch and the page grows to several screens,
+        so the footer would jump from the bottom of the first viewport (CLS 0.14 in Lighthouse,
+        docs/perf.md). Reserving one viewport keeps the footer below the fold from the start.
+      */}
+      <main className="mx-auto flex min-h-dvh w-full max-w-[1280px] flex-1 flex-col gap-6 px-5 pt-4 pb-20 sm:px-8 sm:pt-8 lg:px-16">
         <h1 ref={heading} tabIndex={-1} className="text-h1 font-medium text-lab-ink focus:outline-none">
           Evaluation
         </h1>
@@ -153,7 +160,7 @@ export function ReportBody({ report }: { report: ParsedReport }) {
     return { short: familyWords(id).short, title: f?.label ?? familyWords(id).title, upperBound: f ? !f.headline : familyWords(id).upperBound };
   };
   const headlineFamilies = families.filter((f) => !info(f).upperBound);
-  const [family, setFamily] = useState(headlineFamilies[0] ?? families[0] ?? "");
+  const [family, setFamily] = useState(defaultFamily(headlineFamilies) ?? families[0] ?? "");
   const userTypes = [...new Set(cells.filter((c) => c.family === family).map((c) => c.userType))].sort((a, b) =>
     a === "all" ? -1 : b === "all" ? 1 : a.localeCompare(b),
   );
@@ -167,7 +174,7 @@ export function ReportBody({ report }: { report: ParsedReport }) {
 
   const provenance = [
     `generated ${new Date(report.generatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC`,
-    report.gitSha ? `git ${report.gitSha.slice(0, 10)}` : null,
+    report.gitSha ? `git ${report.gitSha.slice(0, 7)}${report.gitDirty ? " (uncommitted changes)" : ""}` : null,
     report.configName ? `config ${report.configName}` : null,
     report.nItems !== null ? `${report.nItems.toLocaleString("en-US")} catalog items` : null,
     report.sessions !== null ? `${report.sessions.toLocaleString("en-US")} simulated sessions` : null,
@@ -197,7 +204,7 @@ export function ReportBody({ report }: { report: ParsedReport }) {
         {headlineFamilies.length > 0 && (
           <Segmented
             label="Users"
-            options={headlineFamilies.map((f) => ({ id: f, label: info(f).short }))}
+            options={headlineFamilies.map((f) => ({ id: f, label: f === "g2_heldout" ? `${info(f).short} (headline)` : info(f).short }))}
             value={family}
             onChange={setFamily}
           />
@@ -321,8 +328,9 @@ export function ReportBody({ report }: { report: ParsedReport }) {
           {report.strategies.includes("multifacet") && (
             <li data-testid="eval-facet-count-caveat">
               C&apos;s number of facets only loosely follows the number of hidden tastes: it often ends a session with fewer
-              facets than the simulated user has tastes (under-segmentation). Session counts are in ANALYSIS.md; a penalised
-              rule for when to split or merge facets is planned for Phase 3.
+              facets than the simulated user has tastes (under-segmentation). Session counts are in ANALYSIS.md. A penalised
+              split/merge rule was tuned on tuning users and not adopted: no setting raised facet recovery within the 0.01
+              accuracy margin (ANALYSIS.md).
             </li>
           )}
           <li>
@@ -442,9 +450,10 @@ function LatencyCharts({ report }: { report: ParsedReport }) {
             <DotIntervalChart
               rows={rows}
               unit=" ms"
+              format={formatMs}
               caption={`${call}: the dot is p95, the line runs from p50 to p95, in ms`}
               reference={target !== undefined ? { value: target, label: `target ${target} ms` } : undefined}
-              valueText={(v) => `p50 ${v.ciLow !== null ? formatNumber(v.ciLow) : "–"}, p95 ${formatNumber(v.mean)} ms`}
+              valueText={(v) => `p50 ${v.ciLow !== null ? formatMs(v.ciLow) : "–"}, p95 ${formatMs(v.mean)} ms`}
             />
           </div>
         );
@@ -502,14 +511,30 @@ function GatesSummary({ gates }: { gates: Gate[] }) {
   );
 }
 
+/** `+0.015` / `-0.023`: a paired difference with its sign. */
+function signed(n: number): string {
+  return `${n >= 0 ? "+" : "−"}${formatMetric(Math.abs(n)).replace(/^-/, "")}`;
+}
+
+function intervalWords(low: number, high: number): string {
+  return `[${signed(low)}, ${signed(high)}]`;
+}
+
+/** Served-default rule of the ADR-0007 amendment (2026-12-30): its margin, not a result. */
+const SERVED_RULE_MARGIN = -0.01;
+
 /**
  * What won and what lost (brief 1.1.8). The report's own `findings` when it ships them; otherwise
  * the leader and the trailer at the final budget per headline family, read straight off the cells
  * (no number here is typed by hand), plus a pointer to the written analysis.
+ *
+ * Whether the lead is established comes from the report's **paired** comparison of the leader and
+ * the runner-up over the same users (review P3-INT-03): overlapping marginal intervals say little
+ * about paired data. The marginal wording is a fallback for reports without that comparison.
  */
-function Findings({ report, cells, metric }: { report: ParsedReport; cells: Cell[]; metric: string }) {
+export function findingsText(report: ParsedReport, cells: Cell[], metric: string): { id: string; text: string }[] {
   const final = report.budgets[report.budgets.length - 1];
-  const derived = report.families
+  return report.families
     .filter((f) => f.headline)
     .map((f) => {
       const rows = cells
@@ -520,14 +545,66 @@ function Findings({ report, cells, metric }: { report: ParsedReport; cells: Cell
       const best = rows[0]!;
       const worst = rows[rows.length - 1]!;
       const second = rows[1]!;
-      const separated = best.e.ciLow !== null && second.e.ciHigh !== null && best.e.ciLow > second.e.ciHigh;
+      const bestName = strategyMeta(best.strategy).name;
+      const secondName = strategyMeta(second.strategy).name;
       const interval = (e: Estimate) => (e.ciLow !== null && e.ciHigh !== null ? ` [${formatMetric(e.ciLow)}, ${formatMetric(e.ciHigh)}]` : "");
+      const paired = pairedDiff(report, {
+        run: report.headlineRun,
+        family: f.id,
+        metric,
+        budget: final,
+        a: best.strategy,
+        b: second.strategy,
+      });
+      let gap: string;
+      if (paired && paired.diff.ciLow !== null && paired.diff.ciHigh !== null) {
+        const established = paired.diff.ciLow > 0;
+        gap =
+          `paired over the same users it leads ${secondName} by ${signed(paired.diff.mean)} ` +
+          `${intervalWords(paired.diff.ciLow, paired.diff.ciHigh)}, ${established ? "so the lead is established" : "so that gap is not established"}`;
+        if (paired.clusterCi) {
+          const clusterOk = paired.clusterCi.low > 0;
+          gap += `; over taste groups ${intervalWords(paired.clusterCi.low, paired.clusterCi.high)}, ${clusterOk ? "established too" : "not established"}`;
+        }
+      } else {
+        const separated = best.e.ciLow !== null && second.e.ciHigh !== null && best.e.ciLow > second.e.ciHigh;
+        gap = separated
+          ? `its interval clears the runner-up, ${secondName}`
+          : `its interval overlaps the runner-up, ${secondName}, and this report has no paired comparison, so that gap is not established`;
+      }
       return {
         id: f.id,
-        text: `${familyWords(f.id).title}: ${strategyMeta(best.strategy).name} leads ${metricName(metric)}${final ? ` at ${final} interactions` : ""} with ${formatMetric(best.e.mean)}${interval(best.e)}; ${separated ? `its interval clears the runner-up, ${strategyMeta(second.strategy).name}` : `its interval overlaps the runner-up, ${strategyMeta(second.strategy).name}, so that gap is not established`}. Lowest: ${strategyMeta(worst.strategy).name}, ${formatMetric(worst.e.mean)}${interval(worst.e)}.`,
+        text: `${familyWords(f.id).title}: ${bestName} leads ${metricName(metric)}${final ? ` at ${final} interactions` : ""} with ${formatMetric(best.e.mean)}${interval(best.e)}; ${gap}. Lowest: ${strategyMeta(worst.strategy).name}, ${formatMetric(worst.e.mean)}${interval(worst.e)}.`,
       };
     })
     .filter((x): x is { id: string; text: string } => x !== null);
+}
+
+/**
+ * The pre-registered served-default decision (ADR-0007 amendment 2026-12-30), with the deciding
+ * lower bound read from the report: Hybrid is served only if Hybrid − B on G2 NDCG@24 has a 95%
+ * lower bound above the margin (and C's facet recovery holds, see ANALYSIS.md).
+ */
+export function servedDefaultText(report: ParsedReport): string | null {
+  const final = report.budgets[report.budgets.length - 1];
+  const paired = pairedDiff(report, {
+    run: report.headlineRun,
+    family: "g2_heldout",
+    metric: "ndcg@24",
+    budget: final,
+    a: "hybrid",
+    b: "bayes_bt",
+  });
+  if (!paired || paired.diff.ciLow === null) return null;
+  const fails = paired.diff.ciLow < SERVED_RULE_MARGIN;
+  return fails
+    ? `Served default: ${strategyMeta("bayes_bt").name}, by the rule pre-registered in ADR-0007. Hybrid would be served only if Hybrid − B on G2 NDCG@24 had a 95% lower bound above ${signed(SERVED_RULE_MARGIN)}; it is ${signed(paired.diff.ciLow)}. Hybrid stays available in the Lab.`
+    : `The accuracy condition of the ADR-0007 served-default rule holds for Hybrid (Hybrid − B on G2 NDCG@24, lower bound ${signed(paired.diff.ciLow)} above ${signed(SERVED_RULE_MARGIN)}); the facet-recovery condition and the decision are in docs/eval/ANALYSIS.md.`;
+}
+
+function Findings({ report, cells, metric }: { report: ParsedReport; cells: Cell[]; metric: string }) {
+  const derived = findingsText(report, cells, metric);
+  const served = servedDefaultText(report);
   return (
     <Section title="Findings" id="eval-findings">
       <ul className="flex max-w-[80ch] list-disc flex-col gap-2 pl-5 text-lab text-lab-ink-2" data-testid="eval-findings">
@@ -535,6 +612,7 @@ function Findings({ report, cells, metric }: { report: ParsedReport; cells: Cell
           ? report.findings.map((f) => <li key={f}>{f}</li>)
           : derived.map((d) => <li key={d.id}>{d.text}</li>)}
         {report.findings.length === 0 && derived.length === 0 && <li>Not enough results in this report to compare strategies.</li>}
+        {served && <li data-testid="eval-served-default">{served}</li>}
       </ul>
       <p className="text-lab text-lab-ink-2">
         The written analysis (what surprised, ablations, caveats) is in{" "}
@@ -563,7 +641,7 @@ function EmbeddingAblation({ report, metric }: { report: ParsedReport; metric: s
     <Section title="Embedding ablation" id="eval-embeddings">
       {panels.length === 0 || !family ? (
         <p className="text-lab text-lab-ink-2" data-testid="eval-embeddings-empty">
-          This report has no per-embedding runs: TBD (Phase 3).
+          This report has no per-embedding runs; the embedding ablation is in the tuning report (docs/eval/tuning).
         </p>
       ) : (
         <>

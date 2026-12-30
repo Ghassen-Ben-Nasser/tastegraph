@@ -38,7 +38,16 @@ pnpm -C apps/web e2e            # Playwright against http://localhost:3000 (make
 pnpm -C apps/web e2e:mock       # Playwright against the mock API (starts mock + next dev on :3100)
 ```
 
-`E2E_BASE_URL` overrides the Playwright target. Browsers: `pnpm -C apps/web exec playwright install chromium`.
+`E2E_BASE_URL` overrides the Playwright target and `E2E_API_URL` the API that specs seed sessions
+through (default `http://localhost:8000`). From the repo root, `make e2e` runs the suite against the
+running compose stack, following `WEB_PORT` / `API_PORT`; pass extra flags with
+`E2E_ARGS="--repeat-each=3"`. Browsers: `pnpm -C apps/web exec playwright install chromium`.
+
+The Phase 3 suite (`docs/qa/phase3/e2e/README.md`) covers the full journey, swipe gestures, a
+keyboard-only flow, profile edits against the recommendations, resume after refresh, the Lab
+switch, network failures, axe on every page and state, and visual baselines
+(`e2e/__screenshots__/`; refresh them on purpose with `--update-snapshots`). Run it with one worker
+on the real stack: the API rate-limits per client IP.
 
 ## Tests and mocks
 

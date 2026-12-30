@@ -37,6 +37,8 @@ function boostLabel(b: number): string {
 export interface FacetCardProps {
   facet: Facet;
   index: number;
+  /** The profile's only facet (QA3): its share of likes and its boost read differently. */
+  only?: boolean;
   disabled?: boolean;
   onMute: (muted: boolean) => void;
   onBoost: (target: BoostLevel) => void;
@@ -48,7 +50,7 @@ export interface FacetCardProps {
  * confidence in words with a three-step meter and its supporting count, a share-of-likes bar, and
  * the edits (mute, boost, remove a piece). Muting dims the facet's pieces, never its controls.
  */
-export function FacetCard({ facet, index, disabled = false, onMute, onBoost, onRemoveItem }: FacetCardProps) {
+export function FacetCard({ facet, index, only = false, disabled = false, onMute, onBoost, onRemoveItem }: FacetCardProps) {
   const step = confidenceStep(facet.confidence, facet.supporting_interactions);
   const boost = nearestBoost(facet.boost);
   const titleId = `facet-${facet.id}-title`;
@@ -96,12 +98,20 @@ export function FacetCard({ facet, index, disabled = false, onMute, onBoost, onR
           </span>
           {confidenceWords(facet.confidence, facet.supporting_interactions)}, {supportWords(facet.supporting_interactions)}
         </p>
-        <div className="mt-1 flex items-center gap-2 text-caption text-ink-3">
-          <span aria-hidden="true" className="h-1 w-24 overflow-hidden rounded-full bg-hairline">
-            <span className="block h-full bg-ink-2" style={{ width: `${Math.round(facet.weight * 100)}%` }} />
-          </span>
-          <span>Holds {shareWords(facet.weight)}</span>
-        </div>
+        {only ? (
+          // QA3: `weight` is this facet's share of the facets' mass, which is 1 for a lone facet
+          // whatever share of the likes it holds, so "holds most of your likes" overstated it.
+          <p className="mt-1 text-caption text-ink-3" data-testid="facet-share">
+            Your only look so far; likes far from it count as wildcards until a second look forms.
+          </p>
+        ) : (
+          <div className="mt-1 flex items-center gap-2 text-caption text-ink-3" data-testid="facet-share">
+            <span aria-hidden="true" className="h-1 w-24 overflow-hidden rounded-full bg-hairline">
+              <span className="block h-full bg-ink-2" style={{ width: `${Math.round(facet.weight * 100)}%` }} />
+            </span>
+            <span>Holds {shareWords(facet.weight)}</span>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -109,7 +119,9 @@ export function FacetCard({ facet, index, disabled = false, onMute, onBoost, onR
           variant="outline"
           size="sm"
           aria-pressed={facet.muted}
-          aria-label={`Mute ${label}`}
+          // The accessible name starts with the visible word, "Mute" or "Muted" (WCAG 2.5.3
+          // label in name; axe label-content-name-mismatch, Phase 3 QA).
+          aria-label={`${facet.muted ? "Muted" : "Mute"} ${label}`}
           disabled={disabled}
           onClick={() => onMute(!facet.muted)}
           className={cn(facet.muted && "border-ink-2 bg-plinth text-ink")}
@@ -119,7 +131,7 @@ export function FacetCard({ facet, index, disabled = false, onMute, onBoost, onR
         </Button>
         {facet.muted && (
           <span className="text-label text-ink-3" data-testid="muted-note">
-            Won&apos;t shape recommendations
+            {only ? "Recommendations are wildcards until you unmute it" : "Won't shape recommendations"}
           </span>
         )}
         <div role="radiogroup" aria-label={`Boost ${label}`} className="inline-flex rounded-full ring-1 ring-control-edge">
@@ -141,6 +153,11 @@ export function FacetCard({ facet, index, disabled = false, onMute, onBoost, onR
             </button>
           ))}
         </div>
+        {only && !facet.muted && (
+          <span className="text-caption text-ink-3" data-testid="boost-note">
+            With one look, a boost trades wildcard slots for pieces from it.
+          </span>
+        )}
       </div>
     </article>
   );

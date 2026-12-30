@@ -1,0 +1,100 @@
+# ADR-0007 threat 3 imputation sensitivity (`uv run tastegraph-eval run --config packages/eval/configs/imputation.toml --out docs/eval/imputation --checkpoint-dir data/derived/eval_runs`):
+# the full.toml protocol for G1 only, with every missing material / colour / style imputed from
+# the 10 nearest held-out-CLIP neighbours that have it (users.g1_impute = "knn"). Reported next
+# to the main run, never instead of it; no gates (the gates belong to full.toml).
+# Base protocol: the ADR-0007 protocol on the real eval bundle.
+# Response / relevance defaults are ADR-0007's *(Proposed)* values. Changing any of them after
+# evaluation users have been run requires a dated ADR-0007 amendment (pre-registration).
+name = "imputation"
+label = "ADR-0007 threat 3: G1 with kNN-imputed missing attributes (sensitivity, evaluation users)"
+preliminary = false
+rec_k = [10, 24]
+facet_n = 20
+facet_theta = 0.5
+facet_pool = 500
+thresholds = [0.6, 0.4]
+threshold_metric = "precision@10"
+heldout_pairs = 200
+bootstrap_resamples = 10000
+bootstrap_seed = 7
+calibration_bins = 10
+workers = 6     # capped for the shared 12-core dev machine (an 11-worker run made it unresponsive)
+max_load = 16.0 # pause task submission while the 1-min load average is above this
+cka_sample = 2000
+# Paired comparisons: every strategy vs random and popularity, plus head-to-head between the
+# learning strategies (one row per unordered pair; "hybrid" first, so rows read hybrid - other).
+# Added 2026-12-29 before the first evaluation-user run; reporting only, no gate or default changed.
+compare_against = ["random", "popularity", "hybrid", "bayes_bt", "multifacet", "rocchio_mmr"]
+
+[bundle]
+source = "path"
+path = "data/derived/eval_bundle"
+# projection_version = "..."  # default: newest complete bundle
+
+[schedule]
+# Stage lengths of the *simulated* schedule. The product's API default is
+# stage_targets = "swipe=10,pair=12,grid=1": the simulation runs 4 grids where a real user moves
+# to the feed after 1 (P2-COR-06, ADR-0007 amendment 2026-12-30). Kept at 4: changing it after
+# evaluation users have run would need a dated ADR-0007 amendment (pre-registration).
+swipes = 10   # Stage 1 (brief: ~8-12)
+pairs = 12    # Stage 2 (brief: ~8-15)
+grids = 4     # Stage 3, 3x3 (product: 1)
+feed = 14
+grid_size = 9
+budgets = [5, 10, 20, 30, 40]
+
+[responses]
+g1_tau = 0.5
+g1_temperature = 0.1
+dense_tau_percentile = 85.0
+dense_temperature = 0.5
+skip_rate = 0.15
+both_rate = 0.5
+neither_rate = 0.7
+max_grid_picks = 4
+fatigue_eps0 = 0.05
+fatigue_eps_max = 0.30
+fatigue_kappa = 20.0
+fatigue_temperature_factor = 2.0
+drift_lambda = 0.7
+drift_window = [15, 25]
+position_bias = 0.2
+
+[users]
+split = "evaluation"
+root_seed = 20261229
+# N chosen by a power check (2026-12-29, 100-task probe `--limit 100`, see docs/eval/ANALYSIS.md):
+# per-user SD of paired NDCG@24 differences ~0.16-0.36; with 100 users/type the pooled G2 cell
+# (900 users) has a minimum detectable difference ~0.03 (80% power, alpha 0.05) and a per-type
+# cell ~0.08-0.1. Fits the 2 h wall budget at the probe's 4.5 tasks/s on 6 workers.
+users_per_type = 100
+replicates = 5
+families = ["g1_attributes"]
+g1_impute = "knn"
+g1_impute_k = 10
+g1_min_support = 30
+g1_min_relevant = 30
+g1_dislike_prob = 0.3
+dense_relevant_fraction = 0.05
+dense_kmeans_k = 24
+dense_jitter = 0.3
+dense_max_mode_cos = 0.5
+
+[users.types]
+g1_attributes = ["unimodal", "multimodal", "noisy_05", "noisy_10", "noisy_20", "fatigued",
+                 "drifting", "position_biased"]
+g2_heldout = ["unimodal", "multimodal", "text_persona", "noisy_05", "noisy_10", "noisy_20",
+              "fatigued", "drifting", "position_biased"]
+g3_inspace = ["unimodal", "multimodal"]
+
+# Headline: every registered strategy in the served (hybrid) space.
+[[runs]]
+name = "main"
+space = "hybrid"
+headline = true
+
+# Ablations are NOT run on evaluation users (MLR-02): they live in configs/tuning.toml
+# (`[users] split = "tuning"`, disjoint G1 constraint sets, seed clusters and persona prompts),
+# and every default they inform is chosen there. Moved 2026-12-30; the gate list below is
+# unchanged from the config hashed ea419d864fca before the first evaluation-user run.
+

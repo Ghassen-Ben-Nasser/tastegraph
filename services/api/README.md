@@ -9,7 +9,7 @@ schema names, properties, `required` sets and enums.
 
 | Endpoint | State |
 |---|---|
-| `POST /v1/sessions` | done. Strategy default `TASTEGRAPH_DEFAULT_STRATEGY` (`hybrid`; falls back to `rocchio_mmr`, then `random`, with a warning if not registered). The one-time `resume_token` is returned once and only its SHA-256 is stored |
+| `POST /v1/sessions` | done. Strategy default `TASTEGRAPH_DEFAULT_STRATEGY` (`bayes_bt`, Phase 3; falls back to `rocchio_mmr`, then `random`, with a warning if not registered). The one-time `resume_token` is returned once and only its SHA-256 is stored |
 | `GET /v1/sessions/{id}` | done (resume with `Authorization: Bearer <token>`). `progress.stages` runs swipe → pair → grid → feed with `STAGE_TARGETS`; `suggested_mode` is the server's choice of the next mode |
 | `GET /v1/sessions/{id}/next` | done for `mode=swipe` (k cards), `mode=pair` (k pairs, items ordered l0, r0, l1, r1, …) and `mode=grid` (up to 9 cells with `slot`). `serve_selection` + `served` event + repeatable pending selection (ADR-0005 decision 5) |
 | `POST /v1/sessions/{id}/events` | done for swipe, pair (left/right/both/neither), grid and feed. `Idempotency-Key` + request hash, `expected_state_version` (409), internal retries, optional `next_mode` / `next_k`. A pair must be one served pair (left, right in served order), a grid's `shown_ids` must equal one served grid, and each may be answered once (again after an undo): otherwise 422 `not-served`, nothing appended. Past `MAX_SESSION_EVENTS` log rows: 422 `session-event-limit` |
@@ -74,7 +74,7 @@ several model versions (C7).
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_STATEMENT_TIMEOUT_MS` | 10 / 10 / 5000 | |
 | `API_HOST` / `API_PORT` / `WORKERS` | 127.0.0.1 / 8000 / 1 | every worker holds its own catalog copy (ADR-0003) |
 | `LOG_LEVEL` / `LOG_JSON` | INFO / true | one JSON object per line, with `request_id`, `session_id`, `strategy` |
-| `DEFAULT_STRATEGY` | `hybrid` | if it is not registered in `tastegraph_ml`, sessions fall back to `rocchio_mmr`, then `random`, and a warning is logged. The response's `strategy` always shows the real one |
+| `DEFAULT_STRATEGY` | `bayes_bt` (Phase 3 served default, ADR-0007) | if it is not registered in `tastegraph_ml`, sessions fall back to `rocchio_mmr`, then `random`, and a warning is logged. The response's `strategy` always shows the real one |
 | `MAX_SESSION_EVENTS` | 2000 | SEC-04: log rows per session (events, `served` rows, edits). Past it, appends get 422 `session-event-limit`; a repeated `GET …/next` of the pending selection still answers, and `GET …/recommendations` is served read-only (nothing appended; SEC-P2-02) |
 | `LAB_CACHE_SIZE` | 256 | LRU entries of replayed Lab states (and as many comparison results) per process |
 | `LAB_WORKERS` | 2 | threads of the Lab comparison pool; at most 2x this many comparisons are in flight, more get 503 `unavailable` + `Retry-After: 1` (SEC-P2-01). Strategy switches use the default executor, so a Lab flood cannot starve them |

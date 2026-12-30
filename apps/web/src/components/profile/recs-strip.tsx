@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 
 import type { Recommendations, SessionApi } from "@/lib/api";
 import { rememberItems } from "@/lib/item-cache";
+import { withBusyRetry } from "@/lib/retry";
 import { categoryLabel } from "@/lib/media";
 
 import { DURATION, EASE_STANDARD, useMotionPrefs } from "../motion-prefs";
@@ -33,8 +34,8 @@ export function RecsStrip({
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .getRecommendations(STRIP_SIZE)
+    // Waits out a busy API (429 / 503) like the profile read; see `readProfile`.
+    withBusyRetry(() => api.getRecommendations(STRIP_SIZE))
       .then((r) => {
         if (cancelled) return;
         rememberItems(api.sessionId, r.items.map((i) => i.item));
@@ -57,11 +58,14 @@ export function RecsStrip({
           See all
         </Link>
       </div>
-      {allMuted ? (
-        <p className="rounded-control bg-shelf p-5 text-body text-ink-2">
-          Every facet is muted, so there&apos;s nothing to recommend from. Unmute one to see suggestions.
+      {allMuted && (
+        // QA3: muting every facet no longer empties the strip; the strategies fall back to
+        // wildcards from the overall model, so say so and keep showing them.
+        <p className="rounded-control bg-shelf p-4 text-body text-ink-2" data-testid="all-muted-note">
+          Every facet is muted, so these are wildcards from your overall taste. Unmute one to steer them again.
         </p>
-      ) : failed && !recs ? (
+      )}
+      {failed && !recs ? (
         <p className="rounded-control bg-shelf p-5 text-body text-ink-2">Couldn&apos;t load recommendations. Your edits are saved.</p>
       ) : !recs ? (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-6 sm:gap-4" aria-busy="true" aria-label="Loading recommendations">

@@ -206,3 +206,31 @@ def test_cli_checkpoint_flags(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert n_lines == 4  # g2 unimodal + multimodal, 1 user, 2 replicates
     assert cli.main([*args, "--limit", "1", "--quiet"]) == 0
     assert len(files[0].read_text().splitlines()) == n_lines  # resumed: nothing re-run
+
+
+def test_provenance_is_taken_at_the_start_of_the_run(tmp_path: Path) -> None:
+    """Review P3-INT-01: an edit during the run does not rewrite the report's provenance."""
+    import tastegraph_eval.runner as runner_mod  # noqa: PLC0415
+    from tastegraph_eval.report import render_markdown  # noqa: PLC0415
+
+    cfg = _cfg()
+    hashes = iter(["a" * 64, "b" * 64, "b" * 64, "b" * 64])
+    mp = pytest.MonkeyPatch()
+    mp.setattr(runner_mod, "code_hash", lambda: next(hashes))
+    try:
+        rep = evaluate(cfg, command="pytest", workers=1, checkpoint_root=tmp_path / "runs")
+    finally:
+        mp.undo()
+    bundle = synthetic_bundle(300, seed=2)
+    start_key = run_key(cfg.to_dict(), bundle.manifest, "a" * 64)
+    assert rep["code_hash"] == "a" * 64
+    assert rep["run_key"] == start_key
+    assert Path(rep["timings"]["checkpoint"]).parent.name == f"ckpt-{start_key[:12]}"
+    assert rep["code_changed_during_run"] is True
+    assert rep["code_hash_end"] == "b" * 64
+    assert "code changed while this run was in flight" in render_markdown(rep)
+    steady = evaluate(cfg, command="pytest", workers=1)
+    assert steady["code_changed_during_run"] is False
+    assert "code_hash_end" not in steady
+    assert steady["code_hash"] == code_hash()
+    assert "in flight" not in render_markdown(steady)

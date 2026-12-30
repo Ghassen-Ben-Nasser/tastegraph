@@ -92,16 +92,22 @@ describe("Evaluation page", () => {
 
     expect(screen.getByRole("note")).toHaveTextContent(/Preliminary report on a synthetic catalog: fixture/);
     expect(screen.getByTestId("eval-provenance")).toHaveTextContent("tastegraph-eval run --config fixture.toml");
-    expect(screen.getByTestId("eval-provenance")).toHaveTextContent("git 0123456789");
+    expect(screen.getByTestId("eval-provenance")).toHaveTextContent("git 0123456,");
 
     const gates = within(screen.getByTestId("eval-gates")).getAllByRole("listitem");
     expect(gates.map((g) => g.textContent?.slice(0, 4))).toEqual(["Pass", "Fail", "skip"]);
     expect(gates[0]).toHaveTextContent("the 95% interval of the difference stays above 0");
 
-    // Headline metric defaults to P@10 (DESIGN.md 9.9) and there is one series per strategy.
-    expect(screen.getByRole("heading", { name: "P@10 by number of interactions" })).toBeInTheDocument();
+    // QA3: the page opens on the headline view, G2 users and NDCG@24.
+    const users = screen.getByRole("radiogroup", { name: "Users" });
+    expect(within(users).getByRole("radio", { name: "G2 (headline)" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("heading", { name: "NDCG@24 by number of interactions" })).toBeInTheDocument();
+    await user.click(within(users).getByRole("radio", { name: "G1" }));
+    // One series per strategy.
     const chart = screen.getByTestId("line-chart");
     expect(chart.querySelectorAll("[data-series]")).toHaveLength(3);
+    await user.click(screen.getByRole("radio", { name: "P@10" }));
+    expect(screen.getByRole("heading", { name: "P@10 by number of interactions" })).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "NDCG@24" }));
     expect(screen.getByRole("heading", { name: "NDCG@24 by number of interactions" })).toBeInTheDocument();
 
@@ -119,15 +125,14 @@ describe("Evaluation page", () => {
     expect(table).toHaveTextContent("A: Rocchio + MMR");
 
     // G3 is never offered as a headline filter, and it carries the upper-bound caveat.
-    const users = screen.getByRole("radiogroup", { name: "Users" });
-    expect(within(users).getAllByRole("radio").map((r) => r.textContent)).toEqual(["G1", "G2"]);
+    expect(within(users).getAllByRole("radio").map((r) => r.textContent)).toEqual(["G1", "G2 (headline)"]);
     expect(screen.getByText("G3 fixture users, upper bound only")).toBeInTheDocument();
     expect(screen.getByText(/An upper bound only/)).toBeInTheDocument();
 
     // User types and families switch the selection.
     await user.click(within(screen.getByRole("radiogroup", { name: "Type" })).getByRole("radio", { name: "Multimodal" }));
     expect(within(screen.getByTestId("eval-metric-table")).getAllByRole("row")).toHaveLength(2);
-    await user.click(within(users).getByRole("radio", { name: "G2" }));
+    await user.click(within(users).getByRole("radio", { name: "G2 (headline)" }));
     await waitFor(() => expect(within(screen.getByTestId("eval-metric-table")).getAllByRole("row")).toHaveLength(3));
 
     // Latency shows the protocol calls only, with the brief's targets.
@@ -147,6 +152,7 @@ describe("Evaluation page", () => {
     resetBackend({ evalReport: report as unknown as EvalReport });
     renderWithProviders(<EvalView />);
     await screen.findByTestId("eval-report");
+    await userEvent.setup().click(within(screen.getByRole("radiogroup", { name: "Users" })).getByRole("radio", { name: "G1" }));
     expect(screen.getByTestId("eval-schedule-caveat")).toHaveTextContent(
       "Each simulated session runs 10 swipes, 12 pairs, 4 grids and 14 feed reactions. The product shows one grid before the feed",
     );
@@ -189,6 +195,7 @@ describe("Evaluation page", () => {
     resetBackend({ evalReport: fixture() });
     renderWithProviders(<EvalView />);
     await screen.findByTestId("eval-report");
+    await userEvent.setup().click(within(screen.getByRole("radiogroup", { name: "Users" })).getByRole("radio", { name: "G1" }));
     const curves = screen.getByRole("heading", { name: /by number of interactions/ });
     const summary = screen.getByTestId("eval-gates-summary");
     // The convergence chart comes before the gates in reading order.
@@ -196,10 +203,12 @@ describe("Evaluation page", () => {
     expect(summary.tagName).toBe("DETAILS");
     expect(within(summary).getByText(/1 of 3 quality gates pass, 1 fail/)).toBeInTheDocument();
 
-    // Findings read off the cells: P@10 on G1, multifacet leads (0.175), random lowest (0.050).
+    // Findings read off the cells: NDCG@24 on G1, multifacet leads (0.350), random lowest (0.100).
     const findings = screen.getByTestId("eval-findings");
-    expect(findings).toHaveTextContent("C: Multi-facet leads P@10 at 20 interactions with 0.175 [0.125, 0.225]");
-    expect(findings).toHaveTextContent("Lowest: Random, 0.050 [0.000, 0.100]");
+    expect(findings).toHaveTextContent("C: Multi-facet leads NDCG@24 at 20 interactions with 0.350 [0.300, 0.400]");
+    expect(findings).toHaveTextContent("Lowest: Random, 0.100 [0.050, 0.150]");
+    // No paired comparison in this fixture: the marginal fallback says so.
+    expect(findings).toHaveTextContent("this report has no paired comparison, so that gap is not established");
 
     // Every metric in the table uses three decimals.
     const table = screen.getByTestId("eval-metric-table");
@@ -207,7 +216,7 @@ describe("Evaluation page", () => {
     expect(table).toHaveTextContent("[0.100, 0.200]");
     expect(table).toHaveTextContent("0.250");
 
-    expect(screen.getByTestId("eval-embeddings-empty")).toHaveTextContent("TBD (Phase 3)");
+    expect(screen.getByTestId("eval-embeddings-empty")).toHaveTextContent("the embedding ablation is in the tuning report");
   });
 
   it("UX2-18: draws the embedding ablation from the report's space runs", async () => {
@@ -230,7 +239,7 @@ describe("Evaluation page", () => {
     expect(report.gates.length).toBeGreaterThan(0);
     expect(report.latency.length).toBeGreaterThan(0);
     expect(report.budgets.length).toBeGreaterThan(0);
-    expect(defaultMetric(report.cells)).toBe("precision@10");
+    expect(defaultMetric(report.cells)).toBe("ndcg@24");
     expect(report.preliminary).toBe(true);
   });
 });

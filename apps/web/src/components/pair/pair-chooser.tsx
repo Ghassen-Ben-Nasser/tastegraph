@@ -110,10 +110,10 @@ export function PairChooser({
     }
   };
 
-  if (status === "full") return <SessionFullPanel sessionId={api.sessionId} />;
+  if (status === "full") return <SessionFullPanel level={1} sessionId={api.sessionId} />;
   if (status === "gone") {
     return (
-      <ErrorPanel title="That session isn't available any more." action={goneAction}>
+      <ErrorPanel level={1} title="That session isn't available any more." action={goneAction}>
         Start a new one; it only takes a minute.
       </ErrorPanel>
     );
@@ -121,6 +121,7 @@ export function PairChooser({
   if (status === "error") {
     return (
       <ErrorPanel
+        level={1}
         title="Couldn't load the next pair."
         action={
           <Button variant="outline" onClick={model.reload}>
@@ -134,7 +135,7 @@ export function PairChooser({
   }
   if (status === "exhausted") {
     return (
-      <EmptyState title="There are no more pairs to compare right now." action={exhaustedAction}>
+      <EmptyState level={1} title="There are no more pairs to compare right now." action={exhaustedAction}>
         Your choices are saved, and your recommendations draw on all of them.
       </EmptyState>
     );

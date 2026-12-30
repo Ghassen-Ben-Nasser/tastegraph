@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from tastegraph_ml import registry
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.errors import SerializationError
+from tastegraph_ml.ledger import DEFAULT_EXPLORATION
 from tastegraph_ml.strategies._common import catalog_stats
 from tastegraph_ml.strategies.rocchio_mmr import (
     FACET_ID,
@@ -580,8 +581,9 @@ def test_grid_slots() -> None:
     sel, _ = strategy.select_next(state, InteractionMode.GRID, 9)
     explore = [it for it in sel.items if it.slot is SelectionSlot.EXPLORE]
     assert len(sel.items) == 9
-    assert len(explore) == round(9 * 0.3)
-    assert len(sel.items) - len(explore) == 6
+    want = round(9 * (0.1 + 0.4 * DEFAULT_EXPLORATION))  # explore_min + (max - min) * e
+    assert len(explore) == want
+    assert len(sel.items) - len(explore) == 9 - want
     zero = strategy.update(state, SetExplorationEvent(0.0))
     sel0, _ = strategy.select_next(zero, InteractionMode.GRID, 9)
     assert sum(it.slot is SelectionSlot.EXPLORE for it in sel0.items) == 1  # at least one wildcard
@@ -613,8 +615,8 @@ def test_mute_unmute_boost_and_undo() -> None:
     boosted = A.update(state, BoostFacetEvent(FACET_ID, 2.0))
     assert A.profile(boosted).facets[0].boost == 2.0
     diag = A.diagnostics(boosted)
-    assert diag["selection_explore_share"] == pytest.approx(0.3 / 2.0)
-    assert diag["recommendation_explore_share"] == pytest.approx(0.15 / 2.0)
+    assert diag["selection_explore_share"] == pytest.approx((0.1 + 0.4 * DEFAULT_EXPLORATION) / 2.0)
+    assert diag["recommendation_explore_share"] == pytest.approx(0.3 * DEFAULT_EXPLORATION / 2.0)
     still_muted = A.update(muted, BoostFacetEvent(FACET_ID, 3.0))
     assert A.profile(still_muted).facets[0].muted  # boosting never unmutes
 

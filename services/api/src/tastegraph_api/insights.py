@@ -6,7 +6,7 @@ session they describe.
 * :meth:`Insights.explanation` (``GET .../items/{item_id}/explanation``): the item's nearest
   positively reacted-to neighbours (cosine in the session's embedding space), its facet and,
   when the item is on the memoised recommendation page, the strategy's own reasoning, score and
-  score parts (``Scored.reasons``).
+  score parts (``score_part:`` tags of ``Scored``, see :func:`tastegraph_api.service.score_parts`).
 * :meth:`Insights.lab_state` (``GET .../lab``): ``Strategy.diagnostics``, state size, the latest
   served selection with its per-item reasoning, and strategy-call latencies from the log.
 * :meth:`Insights.lab_compare` (``POST .../lab``): for each requested strategy, the session's
@@ -41,7 +41,7 @@ from sqlalchemy import text
 from tastegraph_api import schemas as s
 from tastegraph_api.catalog_store import LoadedCatalog
 from tastegraph_api.problems import ProblemError
-from tastegraph_api.service import SessionService, reactions_of
+from tastegraph_api.service import RECS_PAGE_FLOOR, SessionService, reactions_of
 from tastegraph_ml import (
     LoggedEvent,
     Scored,
@@ -402,7 +402,10 @@ class Insights:
             self.cache.put_state((job.sid, name, job.version), state)
         replay_ms = (time.perf_counter() - start) * 1000
         start = time.perf_counter()
-        recs, _ = strategy.recommend(state, job.n, job.diversity)
+        # The same page rule as ``GET .../recommendations`` (QA3): draw max(n, 24), show the
+        # first n, so the Lab's entry for a strategy is what that strategy serves.
+        recs, _ = strategy.recommend(state, max(job.n, RECS_PAGE_FLOOR), job.diversity)
+        recs = recs[: job.n]
         recommend_ms = (time.perf_counter() - start) * 1000
         self.service.metrics.strategy_duration.labels(strategy=name, call="lab_recommend").observe(
             recommend_ms / 1000

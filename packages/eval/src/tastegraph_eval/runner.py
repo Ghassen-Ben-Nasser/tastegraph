@@ -956,9 +956,15 @@ def default_workers(cfg: Config, cpu_count: int | None = None) -> int:
     return max(1, min(MAX_DEFAULT_WORKERS, (cpu_count or os.cpu_count() or 2) - 1))
 
 
-def open_checkpoint(cfg: Config, bundle: EvalBundle, root: Path | str) -> Checkpoint:
-    """The checkpoint of this (config, bundle, code) combination under ``root``."""
-    key = run_key(cfg.to_dict(), bundle.manifest, code_hash())
+def open_checkpoint(
+    cfg: Config, bundle: EvalBundle, root: Path | str, code: str | None = None
+) -> Checkpoint:
+    """The checkpoint of this (config, bundle, code) combination under ``root``.
+
+    ``code`` is the code hash to key on (default: hashed now); :func:`evaluate` passes the one
+    it took at the start of the run, so the report's ``run_key`` is the checkpoint's key.
+    """
+    key = run_key(cfg.to_dict(), bundle.manifest, code if code is not None else code_hash())
     meta = {
         "config_name": cfg.name,
         "config_sha256": cfg.sha256,
@@ -994,7 +1000,12 @@ def evaluate(
         step = len(tasks) / limit
         tasks = [tasks[int(i * step)] for i in range(limit)]
     n_workers = workers if workers is not None else default_workers(cfg)
-    ckpt = open_checkpoint(cfg, bundle, checkpoint_root) if checkpoint_root else None
+    # Review P3-INT-01: provenance is taken once, at the start, before any task runs. The code
+    # that produced the rows is the code at this point (spawned workers import it once); if the
+    # tree changes during the run, the report says so instead of quoting the end state.
+    code = code_hash()
+    key = run_key(cfg.to_dict(), bundle.manifest, code)
+    ckpt = open_checkpoint(cfg, bundle, checkpoint_root, code) if checkpoint_root else None
     t1 = time.perf_counter()
     rows = execute(
         cfg,
@@ -1011,14 +1022,19 @@ def evaluate(
     result["gates"] = evaluate_gates(cfg, result)
     t3 = time.perf_counter()
     strategies = {run.name: run_strategies(run) for run in cfg.runs}
+    code_end = code_hash()
+    drift: dict[str, Any] = {"code_changed_during_run": code_end != code}
+    if code_end != code:
+        drift["code_hash_end"] = code_end
     return {
         "schema_version": SCHEMA_VERSION,
         "generated_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "command": command,
         "git_sha": git_sha(),
         "git_dirty": git_dirty(),
-        "code_hash": code_hash(),
-        "run_key": run_key(cfg.to_dict(), bundle.manifest, code_hash()),
+        "code_hash": code,
+        "run_key": key,
+        **drift,
         "split_hashes": split_hashes(bundle, cfg),
         "harness_version": __version__,
         "label": cfg.label if len(tasks) == planned_tasks else f"{cfg.label} [sample]",

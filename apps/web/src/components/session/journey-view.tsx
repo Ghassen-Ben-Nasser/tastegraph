@@ -78,7 +78,7 @@ export function JourneyView({
           </div>
         )}
         {session.status === "missing" && (
-          <ErrorPanel title="That session isn't available any more." action={<StartButton />}>
+          <ErrorPanel level={1} title="That session isn't available any more." action={<StartButton />}>
             Start a new one; it only takes a minute.
           </ErrorPanel>
         )}

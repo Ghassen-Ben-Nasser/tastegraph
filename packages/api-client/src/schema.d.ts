@@ -185,6 +185,11 @@ export interface paths {
          *     row. On a session whose log is full (`TASTEGRAPH_MAX_SESSION_EVENTS`), the page is
          *     computed from the stored state and returned without appending or saving anything
          *     (`state_version` unchanged, so a repeat returns the same items; review SEC-P2-02).
+         *     Phase 3 (description only, review QA3 "two different lists"): the page is computed for
+         *     `max(n, 24)` items and memoised per `diversity`; a request whose `n` fits in the
+         *     memoised page gets its first `n` items, so every view of one state version (profile
+         *     strip, grid, Lab) shows prefixes of a single draw. `n` in the response is the
+         *     requested `n`.
          */
         get: operations["getRecommendations"];
         put?: never;
@@ -245,7 +250,10 @@ export interface paths {
          *     history, so a replay with undos is O(n * h) rather than cubic. This operation and `PUT …/strategy` also draw from a stricter
          *     per-client bucket (`TASTEGRAPH_LAB_RATE_PER_S` / `_BURST`, default 1/s burst 5; 429),
          *     and comparisons run on a small dedicated pool: when it is saturated the request is
-         *     shed with 503 `unavailable` and `Retry-After: 1` (review SEC-P2-01).
+         *     shed with 503 `unavailable` and `Retry-After: 1` (review SEC-P2-01). Phase 3
+         *     (description only, review QA3): like `GET …/recommendations`, each strategy's list is
+         *     the first `n` items of `recommend(state, max(n, 24), diversity)`, so the active entry
+         *     matches what the session serves.
          */
         post: operations["compareStrategies"];
         delete?: never;
@@ -1158,11 +1166,12 @@ export interface components {
             because: components["schemas"]["NeighbourEvidence"][];
             embedding: components["schemas"]["EmbeddingSpace"];
             /**
-             * @description Phase 2 (additive): additive parts of `score` as the strategy reports them
-             *     (`Scored.reasons`), when the item is on the current recommendation page and the
-             *     strategy reports parts. Null otherwise. No Phase 2 strategy reports parts
-             *     (`tastegraph_ml.Scored` has no `reasons` field yet), so in Phase 2 this is always
-             *     null for the shipped strategies (TBD Phase 3).
+             * @description Phase 2 (additive): additive parts of `score` as the strategy reports them, when
+             *     the item is on the current recommendation page. Null otherwise. Phase 3
+             *     (description only, review RV3-01): every shipped strategy reports its parts in the
+             *     `score_part:<name>=<value>` entries of `Scored.tags`; they add up to `score` (to
+             *     rounding). `bayes_bt`, `multifacet` and `hybrid` report `taste_match` and
+             *     `uncertainty`; see `tastegraph_ml.score_parts` for the others.
              */
             score_parts?: {
                 [key: string]: number;

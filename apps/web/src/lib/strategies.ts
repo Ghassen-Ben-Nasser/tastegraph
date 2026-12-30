@@ -83,7 +83,7 @@ export const STRATEGIES: readonly StrategyMeta[] = [
     name: "Hybrid",
     short: "Hybrid",
     explainer:
-      "Uses each method where it is strongest: diverse coverage first, then B's informative pairs to narrow down, then C's facets to shape the final recommendations.",
+      "Groups your likes into C's facets and gives each facet its share of recommendation slots, then orders each facet's pieces by B's posterior blended half and half with the facet's own; the pairs come from B. In the evaluation B ranks better than Hybrid on both headline user groups, so B is the default and Hybrid is offered here to compare.",
     baseline: false,
     light: "#0e8f78",
     dark: "#2fb39a",

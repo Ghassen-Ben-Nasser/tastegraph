@@ -229,6 +229,14 @@ def test_full_config_has_no_ablations_and_tuning_config_is_tuning_only() -> None
     assert len(tuning.runs) > 1
     assert all(r.reference or r.headline for r in tuning.runs)
     assert not tuning.gates  # gates belong to the evaluation protocol only
+    # Review P3-INT-02: the study ran at exploration 0.5 (the then ledger default); every
+    # non-explore run pins it, so a re-run cannot silently compare explore_0.3 with 0.3.
+    for r in tuning.runs:
+        if r.name.startswith("explore_"):
+            assert r.exploration is not None
+            assert r.exploration != 0.5
+        else:
+            assert r.exploration == 0.5, r.name
     # The pre-registered gate list is unchanged from the frozen config.
     assert len(full.gates) == 9
 

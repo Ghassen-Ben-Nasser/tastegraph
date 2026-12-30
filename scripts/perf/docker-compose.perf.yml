@@ -1,0 +1,17 @@
+# Load-test override (docs/perf.md). Layer it on the stack file:
+#   docker compose -f infra/docker-compose.yml -f scripts/perf/docker-compose.perf.yml up -d api
+# Every k6 virtual user reaches the API from the same Docker bridge address, so the per-client
+# token buckets (defaults: 20 req/s burst 60; sessions 0.5/s burst 30) would throttle the test
+# rather than measure the service. The test raises them; production keeps the defaults.
+services:
+  api:
+    environment:
+      TASTEGRAPH_RATE_LIMIT_PER_S: ${PERF_RATE_LIMIT_PER_S:-2000}
+      TASTEGRAPH_RATE_LIMIT_BURST: ${PERF_RATE_LIMIT_BURST:-4000}
+      TASTEGRAPH_SESSION_RATE_PER_S: ${PERF_SESSION_RATE_PER_S:-200}
+      TASTEGRAPH_SESSION_RATE_BURST: ${PERF_SESSION_RATE_BURST:-400}
+      TASTEGRAPH_LOG_LEVEL: ${PERF_LOG_LEVEL:-INFO}
+      # uvicorn processes (each loads its own catalog copy, ~440 MiB here). With more than one,
+      # GET /metrics answers from whichever worker takes the request, so use k6's client-side
+      # numbers only.
+      TASTEGRAPH_WORKERS: ${PERF_API_WORKERS:-1}

@@ -66,13 +66,17 @@ from tastegraph_pipeline.ingest import load_items
 from tastegraph_pipeline.normalize import variant_key
 
 STAGE = "dedupe"
-CODE_VERSION_BASE = "dedupe/v3"
+CODE_VERSION_BASE = "dedupe/v4"
 CODE_VERSION = CODE_VERSION_BASE + "+" + code_digest(sys.modules[__name__], _normalize, _images)
 
 NON_PRODUCT_THRESHOLD = 0.95
 """Full-catalog contact sheets: outside the flat-graphic categories the >= 0.95 band was option
 grids, "image coming soon" placeholders and logos; 0.8-0.95 still held real products."""
-COSINE_STRICT = 0.98
+COSINE_STRICT = 0.96
+"""Phase 3 (UX2-17): contact sheets of 18 random kept pairs per SigLIP 2 cosine band of the
+served catalog. 0.97-0.98: 18 of 18 were the same design (size / colour / listing variants);
+0.96-0.97: 14 of 18; 0.95-0.96: 6 of 18 (the rest distinct designs of one type). DINOv2 cosine
+did not separate the labels. Was 0.98, which left those pairs visible side by side."""
 COSINE_WITH_PHASH = 0.95
 PHASH_MAX_HAMMING = 4
 COSINE_VARIANT = 0.92

@@ -121,6 +121,14 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
             "evaluation protocol of ADR-0007. Do not quote them as results.",
             "",
         ]
+    if report.get("code_changed_during_run"):
+        lines += [
+            "> **Warning: the code changed while this run was in flight** (code hash "
+            f"`{(report.get('code_hash') or '')[:12]}` at the start, "
+            f"`{(report.get('code_hash_end') or '')[:12]}` at the end). The rows come from the "
+            "start-of-run code that the workers imported; the run key is the start one.",
+            "",
+        ]
     b = report["bundle"]
     t = report["timings"]
     lines += [

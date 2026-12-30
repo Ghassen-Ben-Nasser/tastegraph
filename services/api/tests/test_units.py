@@ -55,7 +55,20 @@ def test_settings_parse_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.cors_origin_list == ["http://a.test", "http://b.test"]
     assert settings.stage_target_map == {"swipe": 8, "pair": 12, "grid": 2}
     assert settings.embedding_space_map == {"siglip2-base": "m/one"}
-    assert settings.default_strategy == "hybrid"  # falls back to rocchio_mmr until registered
+    assert settings.default_strategy == "bayes_bt"
+
+
+def test_compose_default_strategy_matches_settings() -> None:
+    """Review RV3-02: the compose default and the settings default cannot drift apart."""
+    import re  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    compose = (Path(__file__).resolve().parents[3] / "infra" / "docker-compose.yml").read_text()
+    found = re.findall(
+        r"TASTEGRAPH_DEFAULT_STRATEGY: \$\{TASTEGRAPH_DEFAULT_STRATEGY:-([a-z_]+)\}", compose
+    )
+    assert found, "TASTEGRAPH_DEFAULT_STRATEGY not found in infra/docker-compose.yml"
+    assert set(found) == {Settings.model_fields["default_strategy"].default}
 
 
 def test_settings_reject_bad_stage_targets() -> None:

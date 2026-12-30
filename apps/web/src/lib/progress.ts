@@ -16,7 +16,11 @@ export function stageFor(progress: StageProgressData | null, mode: InteractionMo
 /** "6 of about 10": "about" because strategies may end a stage early (DESIGN.md 9.2). */
 export function countLabel(stage: StageInfo | null): string | null {
   if (!stage) return null;
-  if (stage.mode === "grid") return `Round ${Math.min(stage.completed + 1, Math.max(stage.target, 1))} of about ${stage.target}`;
+  if (stage.mode === "grid") {
+    // QA3: a one-round stage read "Round 1 of about 1"; say "last round" instead.
+    if (stage.target <= 1) return "last round";
+    return `Round ${Math.min(stage.completed + 1, stage.target)} of about ${stage.target}`;
+  }
   return `${stage.completed} of about ${stage.target}`;
 }
 

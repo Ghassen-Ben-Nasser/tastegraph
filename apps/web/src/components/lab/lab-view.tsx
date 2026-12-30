@@ -58,7 +58,8 @@ export function LabView({ sessionId }: { sessionId: string }) {
 session.status === "ready" ? <SessionNav sessionId={sessionId} /> : null
         }
       />
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-4 pb-20 sm:px-8 sm:pt-8 lg:px-16">
+      {/* min-h-dvh: keeps the footer below the fold while the Lab data loads (CLS, docs/perf.md). */}
+      <main className="mx-auto min-h-dvh w-full max-w-[1280px] flex-1 px-5 pt-4 pb-20 sm:px-8 sm:pt-8 lg:px-16">
         {session.status === "missing" && (
           <div role="alert" className="max-w-md rounded-control bg-lab-panel p-6">
             <h1 className="text-h3 font-semibold text-lab-error">That session isn&apos;t available any more.</h1>
@@ -132,10 +133,10 @@ export function LabBody({ api, sessionId }: { api: SessionApi; sessionId: string
       const res = await api.setStrategy(strategy);
       const name = strategyMeta(strategy).name;
       setAnnouncement((a) => ({
-        message: `Switched to ${name}. Replayed ${res.replayed_events} events into it.`,
+        message: `Switched to ${name}. Replayed ${res.replayed_events} logged events (reactions, edits and served pages) into it.`,
         nonce: a.nonce + 1,
       }));
-      toast(`Switched to ${name}. Replayed ${res.replayed_events} ${res.replayed_events === 1 ? "event" : "events"}.`, { id: "lab-switch" });
+      toast(`Switched to ${name}. Replayed ${res.replayed_events} logged ${res.replayed_events === 1 ? "event" : "events"} (reactions, edits and served pages).`, { id: "lab-switch" });
       await load();
     } catch (error) {
       toast(switchFailureMessage(error), { id: "lab-switch" });

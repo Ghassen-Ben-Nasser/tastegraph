@@ -96,6 +96,7 @@ from tastegraph_ml import (
     serve_selection,
 )
 from tastegraph_ml.ledger import InteractionLedger
+from tastegraph_ml.score_parts import score_parts as ml_score_parts
 from tastegraph_ml.types import (
     BoostFacetEvent,
     FeedEvent,
@@ -141,6 +142,8 @@ LABELLED_STRATEGIES = frozenset({"bayes_bt", "multifacet", "hybrid"})
 DEFAULT_K: dict[str, int] = {"swipe": 3, "pair": 1, "grid": 9, "feed": 12}
 MAX_PAIRS = 3
 LABEL_DISCLAIMER = "Labels are our best guess at words for what you picked."
+RECS_PAGE_FLOOR = 24
+"""Smallest recommendation page computed and memoised (the OpenAPI default ``n``)."""
 FALLBACK_STRATEGIES = ("rocchio_mmr", "random")
 """Used, in order, when the configured default strategy is not registered (yet)."""
 DEFAULT_MAX_SESSION_EVENTS = 2_000
@@ -330,14 +333,17 @@ def _served_key(seq: int) -> str:
 
 
 def score_parts(scored: Any) -> dict[str, float] | None:
-    """Additive score parts of a ``Scored`` (``Scored.reasons``, if the strategy reports them).
+    """Additive score parts of a ``Scored``, rounded to 6 digits, or None.
 
-    Accepts a mapping or ``(name, value)`` pairs; non-finite or non-numeric values are dropped.
-    Returns None when the strategy reports nothing. No shipped ``tastegraph_ml`` strategy sets
-    ``Scored.reasons`` in Phase 2 (the type has no such field yet), so ``Explanation.score_parts``
-    is null for them; a strategy that adds the attribute lights it up (TBD Phase 3).
+    Phase 3 (review RV3-01, P2-COR-05): the shipped ``tastegraph_ml`` strategies encode their
+    parts in the frozen ``Scored.tags`` as ``score_part:<name>=<value>``
+    (:func:`tastegraph_ml.score_parts`); those are read when there is no ``reasons`` attribute.
+    A ``reasons`` attribute (a mapping or ``(name, value)`` pairs, used by the test doubles) wins
+    when set. Non-finite or non-numeric values are dropped. None when neither is present.
     """
     raw = getattr(scored, "reasons", None)
+    if not raw:
+        raw = ml_score_parts(scored)
     if not raw:
         return None
     pairs = raw.items() if isinstance(raw, dict) else raw
@@ -453,9 +459,9 @@ class SessionService:
     def resolve_default_strategy(self) -> str:
         """The configured default, else the first registered of :data:`FALLBACK_STRATEGIES`.
 
-        ``hybrid`` (the configured default) is registered by ``tastegraph_ml`` once it is
-        implemented; until then sessions get ``rocchio_mmr`` and a warning is logged. This never
-        raises, whatever is (not) registered.
+        ``bayes_bt`` is the configured default (Phase 3, ADR-0007 served-default rule). If the
+        configured name is not registered, sessions get the first registered fallback and a
+        warning is logged. This never raises, whatever is (not) registered.
         """
         names = available()
         if self.default_strategy in names:
@@ -1081,20 +1087,29 @@ class SessionService:
         n: int,
         diversity: float,
     ) -> s.Recommendations:
-        """``GET /v1/sessions/{id}/recommendations`` (memoised per ``(n, diversity)``)."""
+        """``GET /v1/sessions/{id}/recommendations``.
+
+        One page per state version and ``diversity`` (review QA3, "two different lists"): the
+        page is computed for ``max(n, RECS_PAGE_FLOOR)`` items and memoised; any later request
+        with ``n`` up to the memoised size gets its first ``n`` items. So the profile strip
+        (6), the recommendations grid (12) and the Lab (8) show prefixes of one draw instead of
+        three independent Thompson draws. A ``served`` event carries no evidence (it only
+        re-keys the strategy's RNG), so serving the larger page changes nothing else.
+        """
 
         async def tx(conn: AsyncConnection) -> s.Recommendations:
             ctx = await self._ctx(conn, session_id, token)
             row = await self._state_row(conn, ctx)
             memo = row.pending.get("recommendations")
-            if memo and memo["n"] == n and memo["diversity"] == diversity:
-                return self._recs_out(ctx, memo, row.version)
+            if memo and memo["n"] >= n and memo["diversity"] == diversity:
+                return self._recs_out(ctx, memo, row.version, n)
             state = await self._decode(conn, ctx, row)
+            page_n = max(n, RECS_PAGE_FLOOR)
             with self.metrics.time_strategy(ctx.name, "recommend") as timer:
-                served = serve_recommendations(ctx.strategy, state, n, diversity)
+                served = serve_recommendations(ctx.strategy, state, page_n, diversity)
             seq = served.state.event_count
             memo = {
-                "n": n,
+                "n": page_n,
                 "diversity": diversity,
                 "strategy": ctx.name,
                 "served_seq": seq,
@@ -1117,7 +1132,7 @@ class SessionService:
                 # ``served`` row would not fit, so the page is computed from the stored state
                 # and returned without appending or saving anything (state_version unchanged).
                 # The stored state and its RNG do not move, so a repeat returns the same page.
-                return self._recs_out(ctx, memo, row.version)
+                return self._recs_out(ctx, memo, row.version, n)
             event_id = await self._append(
                 conn,
                 ctx,
@@ -1127,7 +1142,7 @@ class SessionService:
                 state_version=row.version + 1,
                 latency_ms=timer.ms,
                 key=_served_key(seq),
-                hash_=request_hash({"call": "recommend", "n": n, "diversity": diversity}),
+                hash_=request_hash({"call": "recommend", "n": page_n, "diversity": diversity}),
             )
             version = await self._save(
                 conn,
@@ -1138,15 +1153,16 @@ class SessionService:
                 last_event_id=event_id,
                 previous=row.pending,
             )
-            return self._recs_out(ctx, memo, version)
+            return self._recs_out(ctx, memo, version, n)
 
         return await self._run(tx, MAX_GET_ATTEMPTS)
 
-    def _recs_out(self, ctx: _Ctx, memo: dict[str, Any], version: int) -> s.Recommendations:
+    def _recs_out(self, ctx: _Ctx, memo: dict[str, Any], version: int, n: int) -> s.Recommendations:
+        """The first ``n`` items of the memoised page."""
         return s.Recommendations(
             strategy=s.StrategyName(memo["strategy"]),
             state_version=version,
-            n=memo["n"],
+            n=n,
             diversity=memo["diversity"],
             latency_ms=memo["latency_ms"],
             items=[
@@ -1159,7 +1175,7 @@ class SessionService:
                     reasoning=r["reasoning"],
                     because_item_ids=r["because_item_ids"],
                 )
-                for rank, r in enumerate(memo["items"], start=1)
+                for rank, r in enumerate(memo["items"][:n], start=1)
             ],
         )
 

@@ -79,13 +79,73 @@ Each operation is run 1000 times after 30 warm-up calls. The data are synthetic:
    - next-pair p95 **9.34 ms** against a 120 ms budget.
    - recommendations p95 **1.11 ms** against a 300 ms budget.
    - Even at 50k items, next-pair p95 is 26.63 ms (single thread).
-   - This covers the math only. DB state read/write, event insert, JSON (de)serialisation of the state and HTTP overhead come on top and are **TBD (measured in Phase 2 via the API's per-request latency histogram, and in Phase 3 under the k6/Locust load test)**.
+   - This covers the math only. DB state read/write, event insert, JSON (de)serialisation of the state and HTTP overhead come on top and were measured end to end in Phase 3 under a k6 load test: see *Phase 3 re-measurement* below and [docs/perf.md](../perf.md).
 2. **EIG dominates next-pair selection**, about 6.1 of 8.4 ms at d = 128. It scales roughly with d² (1.82 ms at d = 64), and full-catalog posterior variance scales with N (13.6 ms at 50k). The PCA dimension ablation (ADR-0004) therefore also has a latency side. Both 64 and 128 fit the budget easily.
 3. **Multithreaded BLAS made tail latency worse, not better**, for these small matrices:
    - default-threads p95 for `posterior_var` 5.33 ms against 2.08 ms single-threaded (10k).
    - `next_pair_total` at 50k: 53.65 ms against 26.63 ms.
    - Hence the "pin BLAS to 1 thread per worker" rule above.
 4. **The host will be slower than an M3 Pro core.** The target is a small shared-vCPU VM (ADR-0009). The slowdown factor is **TBD (measured in Phase 7 by running this same script on the chosen host)**. The roughly 13× margin on next-pair (120 / 9.34) is what lets us accept that risk now.
+
+### Phase 3 re-measurement (2026-12-30)
+
+Re-run on the same Apple M3 Pro when the machine was quiet (1-min load average 3.72 at the start, 3.19 between runs, 2.55 at the end, `uptime`), numpy 2.5.5 (the lockfile pin), BLAS pinned to one thread. Raw output: `scripts/perf/results/bench/`.
+
+```bash
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+uv run --no-project --with numpy --with scipy python -I scripts/bench/per_request_bench.py \
+  --label 1thread --out scripts/perf/results/bench/per_request_1thread.json
+uv run --frozen python packages/ml/benchmarks/bench_laplace.py
+uv run --frozen python packages/ml/benchmarks/bench_strategies.py --repeats 50 --json \
+  > scripts/perf/results/bench/strategies.json
+```
+
+**Synthetic hot-path math (`per_request_bench.py`, single BLAS thread), p50 / p95 ms.** Same operations as the tables above. These numbers replace the Phase 0 ones as the current figures; the Phase 0 tables stay for provenance (numpy 2.6.0, busier machine).
+
+| Operation | N = 10k, d = 128, 40 events | N = 10k, d = 128, 200 events | N = 10k, d = 64, 40 events | N = 50k, d = 128, 40 events |
+|---|---|---|---|---|
+| score_topk | 0.059 / 0.062 | 0.072 / 0.074 | 0.081 / 0.084 | 0.400 / 0.422 |
+| thompson | 0.183 / 0.222 | 0.192 / 0.234 | 0.146 / 0.188 | 0.764 / 0.914 |
+| laplace_update | 0.353 / 0.359 | 0.503 / 0.527 | 0.183 / 0.188 | 0.406 / 0.414 |
+| posterior_var | 1.127 / 1.139 | 1.150 / 1.170 | 0.606 / 0.657 | 8.583 / 9.635 |
+| eig_200_pairs | 4.300 / 4.793 | 4.339 / 4.968 | 1.246 / 1.284 | 5.408 / 5.928 |
+| mmr_24_of_500 | 0.479 / 0.549 | 0.500 / 0.542 | 0.387 / 0.430 | 1.311 / 1.423 |
+| **next_pair_total** | **6.047 / 6.270** | **6.170 / 6.705** | **2.022 / 2.089** | **14.611 / 16.361** |
+| **recs_total** | **0.649 / 0.709** | **0.690 / 0.795** | **0.502 / 0.549** | **1.660 / 1.889** |
+
+**ML-8: Laplace update (`bench_laplace.py`, the ADR-0004 table), numpy 2.5.5:**
+
+```
+python=3.12.5 numpy=2.5.5 scipy=1.18.1 machine=arm64 system=Darwin
+    d  n_obs  steps   p50 ms   p95 ms   p99 ms     |grad|
+   32     40      5    0.169    0.173    0.181   3.99e-16
+   64     40      5    0.202    0.216    0.453   6.35e-16
+  128     40      5    0.405    0.417    0.425   5.27e-16
+```
+
+The p95s are 12–19 % below the numpy 2.6.0 table in ADR-0004 (0.196 / 0.250 / 0.517 ms), with the same gradient norms, so the pinned numpy does not slow the fit down. ADR-0004's table can cite these as its numpy 2.5.5 figures.
+
+**Real strategies (`bench_strategies.py --repeats 50`, 24-interaction session, cold state copy; N = 1k / 5k / 10k, D × d = 768 × 64, 768 × 128, 1536 × 64, 1536 × 128).** Worst p95 over the grid, by strategy, ms (config; p50):
+
+| strategy | worst `select_next` p95 | worst `recommend n=24` p95 | worst `update+refit` p95 |
+|---|---|---|---|
+| random | 0.5 (swipe, 10k, 768 × 64) | 0.5 | 0.0 |
+| popularity | 2.1 (pair, 10k, 768 × 128) | 2.5 | 0.0 |
+| rocchio_mmr | 18.8 (grid, 10k, 1536 × 64; p50 12.7) | 3.2 | 0.2 |
+| bayes_bt | 6.1 (grid, 10k, 1536 × 128; p50 4.4) | 2.5 | 1.0 |
+| multifacet | 16.2 (grid, 10k, 1536 × 64; p50 15.2) | 11.0 (10k, 1536 × 64) | 3.9 |
+| hybrid | 14.8 (grid, 10k, 1536 × 128; p50 13.6) | 30.1 (10k, 1536 × 128; p50 26.5) | 4.4 |
+
+On the quiet machine every worst case is far lower than the Phase 2 run on a busy machine (ADR-0004: `hybrid` 77.4 / 87.5 ms, load 9.6–15.9), which supports that run's reading that the tail came from contention.
+
+**Inside the API, under load (closes observation 1's TBD).** k6 drove 50 concurrent simulated sessions through the full journey (create, 10 swipes, 12 pairs, a 3 × 3 grid, recommendations, an explanation, the profile, the catalog map, one profile edit, recommendations again) against the compose stack: one uvicorn worker, BLAS pinned, 4,447-item catalog, `hybrid` 1,536-d embedding space. Client-side p95, ms (full tables, resources and commands in [docs/perf.md](../perf.md)):
+
+| Run (5 min steady, ~36 req/s) | next (swipe / pair / grid) | event + next selection (swipe / pair / grid) | recommendations n=24 |
+|---|---|---|---|
+| strategy `bayes_bt` (served default) | 11.3 / 12.4 / 14.3 | 16.5 / 20.0 / 14.2 | 18.1 |
+| strategy `hybrid` | 11.0 / 12.6 / 17.5 | 20.0 / 23.4 / 17.8 | 34.4 |
+
+Both runs are well inside the 120 ms / 300 ms budgets, with 0 errors. In a saturation run (same 50 sessions with almost no think time, ~197 req/s, `hybrid`) the single worker reached ~95 % of one core and the pair-event p95 rose to 121.3 ms, just over the budget; with `TASTEGRAPH_WORKERS=4` the same load gave a pair-event p95 of 35.1 ms. So the limit is the single process's CPU, not Postgres (≤ 27 % CPU, ≤ 2 active connections). Size the worker count to the host's cores (each worker holds its own ~440 MiB catalog copy, ADR-0003); observation 4's host slowdown factor stays **TBD (Phase 7)**.
 
 ## Consequences
 

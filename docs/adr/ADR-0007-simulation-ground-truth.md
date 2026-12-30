@@ -337,8 +337,14 @@ made is listed here. None of these choices changes a *(Proposed)* default above.
 - **Space kinship** (threat 1) is reported as linear CKA between each tested space and the CLIP
   space, on 2,000 items.
 - **Attribute linear probes (threat 2)** are implemented (`metrics.linear_probe`, 5-fold) and
-  reported per space; see Results. **Not implemented yet:** the imputation sensitivity run
-  (threat 3), **TBD (Phase 3)**.
+  reported per space; see Results. The imputation sensitivity run (threat 3) was implemented in
+  Phase 3 (`[users] g1_impute = "knn"`, `imputation.toml`); see the fifth run's Results.
+  - **Deviation from the plan above.** Missing values are imputed by a 10-NN majority vote in
+    the held-out CLIP space, not by zero-shot CLIP prompts with a confidence margin.
+  - The bundle stores no text-tower prompt scores, and the kNN vote needs no extra model run.
+    It also uses the same held-out space as G2, so the imputation never sees the tested spaces.
+  - The cost: neighbours share visual style, so an imputed value is a visual guess, not a
+    caption.
 - **Resumable runs** (added 2026-12-29 after a machine crash lost an unfinished run): each
   finished task is appended to a JSONL checkpoint keyed by a hash of the simulation inputs
   (config, bundle and code), workers default to `min(6, cpus − 1)`, and task submission pauses
@@ -401,7 +407,161 @@ ablation runs left the file.
 - **Determinism (MLR-07).** Session rows round confidences to 9 digits, and a fresh-process
   test checks byte-identical rows.
 
-## Results (fourth full run, 2026-12-30, studio-photo catalog)
+### Amendment 2026-12-30 (Phase 3): pre-registered served-default decision
+
+Written on 2026-12-30 at 04:28 CET, **before** any Phase 3 run on evaluation users and before
+the hybrid v2 code exists. The last evaluation-split run is the fourth full run below
+(run key `2f7020f4f619`). Nothing in this amendment may be changed after the fifth full run
+starts; a later change needs a new dated amendment, and the result under this rule is still
+reported.
+
+**What changes before the fifth run (all chosen without evaluation users).**
+
+- The strategy registered as `hybrid` is replaced by *hybrid v2* under the same name. v2 ranks
+  with `bayes_bt`'s global posterior and takes its facets, profile and slot allocation from
+  `multifacet`. Its hyperparameters are chosen on the tuning split only (`make eval-tuning`).
+  The fourth run's `hybrid` numbers stay recorded as the previous run.
+- C's facet count gets a penalised split / merge criterion (MLR-04 residual). Its penalty is
+  chosen on the tuning split only.
+- The visible near-duplicate threshold (UX2-17) may change the catalog. If it does, the bundle
+  is regenerated before both the tuning run and the fifth run. The comparison with the fourth
+  run is then confounded by the catalog, and the reports must say so.
+- No gate, response default, relevance definition, user population, schedule, budget or
+  bootstrap setting changes. `full.toml`'s gate block stays as it is.
+
+**Decision rule for the served default strategy (applied mechanically to the fifth run).**
+
+hybrid v2 is the served default **iff both** of these hold on the evaluation split (fifth full
+run, `make eval`, run `main`, hybrid space, budget 40):
+
+1. **Non-inferiority on ranking.** G2 NDCG@24 (`hybrid − bayes_bt`) has a paired 95% CI lower
+   bound **> −0.01**. The non-inferiority margin is 0.01.
+   - The CI is the user-level paired percentile bootstrap: 10,000 resamples, seed 7, all G2
+     user types pooled. It is the `comparisons` row `strategy = hybrid`,
+     `baseline = bayes_bt`, `family = g2_heldout`, `user_type = all`, `metric = ndcg@24`,
+     `budget = 40` in `report.json`, which is the same row RESULTS.md prints.
+   - The taste-group cluster CI is reported next to it but does not enter the rule.
+2. **Facet recovery at least as good as B's.** The mean recovered-mode fraction of `hybrid` on
+   G2 `multimodal`-type users is **≥** that of `bayes_bt`.
+   - This is the `multimodal_type_only.mean` of the run-`main`, `g2_heldout` rows of
+     `tastegraph-eval analyze` (`docs/eval/analysis.json`), compared as point estimates.
+
+Otherwise **`bayes_bt` is the served default**, and hybrid v2 stays available in Lab mode and
+through `PUT …/strategy`.
+
+**Exploration default (decided on the tuning split only, before the fifth run).**
+
+- **Current default:** `tastegraph_ml.ledger.DEFAULT_EXPLORATION = 0.5`.
+- **Candidates:** 0.1 and 0.3. The Phase 3 tuning config runs `explore_0.1` and `explore_0.3`
+  against `tune_base` (0.5). Users, replicates and types are those of `tuning.toml`.
+- **Rule.** Consider each candidate `e` that meets all three conditions below for **both**
+  `bayes_bt` and `hybrid` (v2). Both are tested because the served strategy is only known
+  after the fifth run.
+  - (a) The G2 NDCG@24 ablation difference (`e − 0.5`, `ablations` row in
+    `docs/eval/tuning/report.json`) has a paired 95% CI lower bound > 0.
+  - (b) G2 `multimodal`-type facet recovery at `e` (tuning `analysis.json`) is at least the
+    value at 0.5 minus 0.05.
+  - (c) G2 ILD@24 at `e` (tuning `report.json` cells, user type `all`) is at least 0.9 times
+    the value at 0.5.
+- **Outcome.** The default becomes the qualifying `e` with the larger mean G2 NDCG@24
+  difference, averaged over the two strategies. If no candidate qualifies, the default stays
+  0.5.
+- **Scope.** The chosen default applies to every strategy. The fifth run therefore measures the
+  configuration that is served. It is applied in `tastegraph_ml` (the single source of the
+  default) and recorded in `docs/DECISIONS_LOG.md`.
+
+**Also reported in the fifth run, outside the rule:** the ADR-0007 threat-3 imputation
+sensitivity run (missing attributes imputed instead of treated as no match, G1 only), and every
+per-type comparison.
+
+## Results (sixth full run, 2026-12-30, Phase 3 gate)
+
+The Phase 3 gate fixed hybrid v2's `recommend`, which returned fewer than `min(n, candidates)`
+items when the active facets' regions could not fill the exploit slots (review RV3-03; the
+shortfall is now topped up with wildcards). `make eval` was re-run on the same bundle and
+config: 9,500 tasks, 57,000 sessions, 0 errors, `total=1145.4s`, code hash `54507dbc9b94`,
+run key `63c9007cfdc3`. **9 of 9 gates pass.**
+
+- Every NDCG / precision / ILD / coverage / facet-recovery / facet-confidence ECE cell and
+  every `analysis.json` number is identical to the fifth run's. Two groups of hybrid cells
+  changed, both computed on its long (500-item) list, which the fix now fills: 8,355 of the
+  57,000 rows differ (all hybrid), in `pairwise_accuracy`, `pairwise_accuracy_ranked_only`,
+  `pairwise_tie_fraction` and `predictive` only (row-by-row comparison of checkpoints
+  `full-afca9453e4f4` and `full-63c9007cfdc3`).
+  - Held-out pairwise accuracy: G2 rank-500 0.601 → 0.629 [0.626, 0.632], ranked-only
+    0.608 → 0.570, tie fraction 0.725 → 0.617. B stays first (0.656).
+  - Predictive calibration (G2): ECE 0.156 → 0.172, expected Brier 0.232 → 0.243; the
+    predictive points went from 1,354,260 to 2,250,000 (the wildcards that fill the short
+    lists are scored too). G1: ECE 0.289 → 0.280, Brier 0.240 → 0.225; G3: ECE 0.0715 → 0.093,
+    Brier 0.159 → 0.188. B's and C's calibration cells are unchanged.
+- **The served-default decision stands.** It was taken on the fifth run, and both of its inputs
+  (the G2 NDCG@24 comparison row and the G2 multimodal facet recovery) are unchanged in the
+  sixth; neither pairwise accuracy nor predictive calibration is an input to it.
+
+**Pre-registration evidence (review P3-INT-05).** The amendment above was hashed with
+`sed -n '410,476p' docs/adr/ADR-0007-simulation-ground-truth.md | shasum -a 256`, which gives
+`7c4320dce65ad5ac78112a013b806aadc40edf06d10857f94b8051fe3855dd12` (unchanged at the gate). The
+hash was written to a scratch file outside the repo at 04:28:50 CET; the fifth run's checkpoint
+was created at 05:03:25 CET (`meta.json` `created_at` 04:03:25Z). Because that file is not in
+the repo, the timing cannot be checked from the repo alone. Future pre-registrations are to be
+committed on their own before the run they govern.
+
+**Held-out caveat (review P3-INT-06).** hybrid v2's design and the 0.01 margin were chosen after
+seeing the fourth run's evaluation-split result on the same users and seeds. The rule fixes
+the decision procedure, not the design's independence from those users. A fresh
+evaluation-user salt, pre-registered before the Phase 6 final run, would give unseen users.
+
+## Results (fifth full run, 2026-12-30, Phase 3)
+
+The run used bundle `pv2-6bf62ff330e9`. That bundle has 4,447 items: visible near-duplicates
+were removed (`dedupe/v4`, strict cosine 0.96). The code was hybrid v2, with score parts, C's
+penalty pass present but off, and an exploration default of 0.3. Config and gates were
+unchanged.
+
+The command was `make eval`: 9,500 tasks, 57,000 sessions, 0 errors, `total=1313.3s`, code
+hash `87e7ec75822a`, run key `afca9453e4f4`. It replaces the fourth run's report. The fourth
+run's tables are kept in `docs/eval/RESULTS_fourth_run.md` and `analysis_fourth_run.json`.
+Commentary is in [docs/eval/ANALYSIS.md](../eval/ANALYSIS.md).
+
+- **Gates: 9 of 9 pass.** Holm p < 1e-4 for each.
+- **Ranking accuracy:** `bayes_bt` > `hybrid` ≈ `multifacet` > `rocchio_mmr` > `popularity`
+  > `random` in G1, G2 and G3.
+  - G2 NDCG@24: 0.435 / 0.420 / 0.419 / 0.249 / 0.079 / 0.028.
+  - G1 NDCG@24: 0.212 / 0.185 / 0.187 / 0.169 / 0.103 / 0.055.
+- **The pre-registered comparison:** `hybrid − bayes_bt` on G2 is −0.015 [−0.023, −0.006],
+  n = 900, wins / losses 413 / 487. The cluster CI is [−0.030, +0.002] over 31 groups.
+  - The fourth run had hybrid v1 at −0.036.
+  - By type, after Holm over the 9 G2 types, only `drifting` is significant: −0.037
+    [−0.060, −0.014], Holm p 0.006.
+- **Facet recovery, G2 `multimodal` users:** `hybrid` 0.510 [0.478, 0.544], `multifacet`
+  0.507, `bayes_bt` 0.372, `rocchio_mmr` 0.278.
+  - Over all G2 users with ≥ 2 modes: 0.498 / 0.494 / 0.392 / 0.271.
+  - C still under-segments: 388 of 500 G2 `multimodal` sessions end with fewer facets than
+    modes (`hybrid` 385).
+- **Lists:** hybrid v2 never returns `bayes_bt`'s exact top 24 (0 of 4,500 G2 sessions). It
+  returns C's exact top 24 in 807 of 4,500.
+- **Decision (amendment 2026-12-30, applied mechanically):**
+  - Condition (1) fails: the lower bound −0.023 is not > −0.01.
+  - Condition (2) holds: 0.510 ≥ 0.372.
+  - **`bayes_bt` is the served default.** `hybrid` stays available in the Lab.
+  - The exploration rule had already moved the default to 0.3, on tuning users before this
+    run (ADR-0004, "Tuning-split ablations, fourth run").
+- **Confounds.** The catalog, the exploration default and the hybrid code all changed since
+  the fourth run. Every strategy's level moved: `bayes_bt` G2 went from 0.371 to 0.435. The
+  tuning run's +0.094 for 0.3 vs 0.5 is consistent with the lower exploration share driving
+  much of that rise. That is an inference across two runs, not a measurement. Comparisons across runs
+  are descriptive.
+- **Imputation sensitivity (threat 3):** `imputation.toml` (run key `c5da2ccefb8a`, 24,000
+  sessions, 0 errors, `total=556.5s`). Missing material / colour / style values were filled
+  by a 10-NN majority in held-out CLIP.
+  - The imputed relevant sets are larger, so all levels rise, random included: 0.055 → 0.104.
+  - The G1 ordering is unchanged: B 0.338, C 0.322, hybrid 0.322, A 0.242, popularity 0.176.
+  - B − hybrid shrinks from +0.026 [0.020, 0.033] to +0.016 [0.009, 0.023] and stays
+    detectable.
+  - Missing-as-not-relevant therefore does not explain B's G1 lead. The gates were not
+    re-applied; this is a sensitivity report.
+
+## Results (fourth full run, 2026-12-30, studio-photo catalog; superseded)
 
 Bundle `pv2-9554f8297ba5` (4,664 items: room-scene photos dropped, 717 items served from a
 studio alternate photo, bed pillows and device stands excluded; Phase 2 second fixer pass,

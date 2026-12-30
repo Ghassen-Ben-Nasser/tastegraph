@@ -633,9 +633,9 @@ class Explanation(BaseModel):
     embedding: EmbeddingSpace
     score_parts: dict[str, float] | None = Field(
         default=None,
-        description="Additive parts of `score` as reported by the strategy (`Scored.reasons`), "
-        "when the item is in the current recommendation page and the strategy reports them. "
-        "No Phase 2 strategy reports parts, so this is null for all of them (TBD Phase 3).",
+        description="Additive parts of `score` as reported by the strategy (the "
+        "`score_part:<name>=<value>` entries of `Scored.tags`), when the item is in the current "
+        "recommendation page. They add up to `score` (to rounding). Null otherwise.",
     )
 
 

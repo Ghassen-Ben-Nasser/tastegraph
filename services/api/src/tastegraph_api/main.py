@@ -1,7 +1,7 @@
 """FastAPI application factory.
 
 ``create_app()`` wires settings, the async engine, the catalog loader, middleware (request id,
-structured access log, Prometheus, strict CORS, rate limiting), RFC 9457 error handlers, the
+structured access log, Prometheus, strict CORS, rate limiting, gzip), RFC 9457 error handlers, the
 ``/v1`` routes and, when ``TASTEGRAPH_MEDIA_BACKEND=local``, static ``/media`` files.
 
 The app never runs migrations (``alembic upgrade head`` is a release / seed step; the Docker
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -19,7 +20,11 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import Response
+from starlette.types import Receive, Scope, Send
 
 from tastegraph_api import __version__
 from tastegraph_api.logs import configure_logging
@@ -29,7 +34,7 @@ from tastegraph_api.middleware import (
     RequestContextMiddleware,
 )
 from tastegraph_api.problems import install_problem_handlers
-from tastegraph_api.routes import NO_VALIDATION_ERROR_OPS, ops, v1
+from tastegraph_api.routes import NO_VALIDATION_ERROR_OPS, accepts_gzip, ops, v1
 from tastegraph_api.runtime import Runtime
 from tastegraph_api.schemas import Problem
 from tastegraph_api.settings import Settings
@@ -42,6 +47,47 @@ log = logging.getLogger("tastegraph.app")
 # (WebP was served as application/octet-stream in the compose container).
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("image/avif", ".avif")
+
+# Below ~1 KB gzip saves little and costs a header; level 5 is ~3x faster than starlette's default
+# 9 for a few percent larger bodies (session JSON is 1-80 KB).
+GZIP_MIN_BYTES = 1024
+GZIP_LEVEL = 5
+
+# ADR-0008: media objects are content-addressed and written once, so they are immutable. The S3
+# backend sets this per object at upload (tastegraph_pipeline.blobstore); the local /media mount
+# sends the same header (Lighthouse flagged it missing, docs/perf.md).
+MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable"
+
+
+class NegotiatingGZipMiddleware(GZipMiddleware):
+    """Starlette's gzip middleware, but ``gzip;q=0`` is a refusal (review RV3-07).
+
+    Starlette compresses whenever the substring ``gzip`` occurs in ``Accept-Encoding``.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and not accepts_gzip(
+            Headers(scope=scope).get("accept-encoding")
+        ):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+class ImmutableStaticFiles(StaticFiles):
+    """``StaticFiles`` whose successful responses carry :data:`MEDIA_CACHE_CONTROL`."""
+
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = MEDIA_CACHE_CONTROL
+        return response
+
 
 EXPOSED_HEADERS = ["X-Request-ID", "Idempotency-Replayed", "Location", "Retry-After", "ETag"]
 ALLOWED_HEADERS = [
@@ -132,9 +178,15 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     app.include_router(ops)
     if settings.media_backend == "local":
         settings.media_root.mkdir(parents=True, exist_ok=True)
-        app.mount("/media", StaticFiles(directory=settings.media_root), name="media")
+        app.mount("/media", ImmutableStaticFiles(directory=settings.media_root), name="media")
 
     # Starlette: the last middleware added is the outermost.
+    # Innermost: gzip JSON bodies >= GZIP_MIN_BYTES for clients that accept it (perf, docs/perf.md).
+    # Starlette skips images (webp/avif are already compressed) and responses that set their own
+    # Content-Encoding (the pre-compressed catalog map and eval report).
+    app.add_middleware(
+        NegotiatingGZipMiddleware, minimum_size=GZIP_MIN_BYTES, compresslevel=GZIP_LEVEL
+    )
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
     app.add_middleware(
         RateLimitMiddleware,

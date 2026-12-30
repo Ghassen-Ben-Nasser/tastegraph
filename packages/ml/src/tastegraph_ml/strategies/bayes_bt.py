@@ -110,6 +110,7 @@ import numpy as np
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.labels import LabelVocabulary
 from tastegraph_ml.ledger import InteractionLedger
+from tastegraph_ml.score_parts import score_part_tags
 from tastegraph_ml.serialization import JSONValue, RngState, StrategyState, require_keys
 from tastegraph_ml.strategies._common import (
     F64,
@@ -834,7 +835,10 @@ class BayesBTStrategy:
             representative_item_ids=tuple(cat.item_ids[r] for r in reps),
             muted=muted,
             boost=boost,
-            label=facet_label(cat, reps, self.item_attributes, self.label_vocabulary),
+            # QA3: labelled from the facet's members (all likes), like multifacet's facets.
+            label=facet_label(
+                cat, [int(r) for r in positives], self.item_attributes, self.label_vocabulary
+            ),
         )
         phase = "coverage" if in_coverage(ev, state.params.coverage_mass) else "active learning"
         return TasteProfile(
@@ -899,6 +903,7 @@ def rank_single(
     rows = [int(r) for r in exploit] + [r for r, _ in wild]
     probs = post.like_probability(np.asarray(rows, dtype=np.int64)) if rows else np.zeros(0)
     prob_of = {r: float(pr) for r, pr in zip(rows, probs, strict=True)}
+    parts = post.score_parts(np.asarray(rows, dtype=np.int64))
     positions = explore_positions(len(exploit) + len(wild), len(wild))
     exploit_iter = iter(int(r) for r in exploit)
     wild_iter = iter(wild)
@@ -913,6 +918,7 @@ def rank_single(
                     score=prob_of[row],
                     reasoning=f"{tag}{reason}; posterior P(like) {prob_of[row]:.2f}",
                     facet_id=None,
+                    tags=score_part_tags(parts[row]),
                     slot=SelectionSlot.EXPLORE,
                 )
             )
@@ -929,6 +935,7 @@ def rank_single(
                 reasoning=reason,
                 because_item_ids=because,
                 facet_id=facet_id,
+                tags=score_part_tags(parts[row]),
                 slot=SelectionSlot.EXPLOIT,
             )
         )

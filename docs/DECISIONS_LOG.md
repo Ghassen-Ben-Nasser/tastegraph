@@ -412,3 +412,129 @@ deferred).
 - **Interfaces.** No frozen interface changed. Additive only: `items.attributes.image` (JSONB)
   gains `image_id` and `source` (`main` / `alternate`); internal stage versions `images/v3` and
   `dedupe/v3`.
+
+## 2026-12-30 — Phase 3 (ML / eval)
+
+- **Pre-registration first.** The served-default rule and the exploration rule were written
+  as a dated ADR-0007 amendment before any Phase 3 run on evaluation users. The amendment
+  block's SHA-256 prefix is `7c4320dce65a`. Both rules were applied mechanically, as written.
+- **Visible near-duplicates (UX2-17-dup-visible).** `COSINE_STRICT` 0.98 → 0.96
+  (`dedupe/v4`), chosen from labelled contact sheets of SigLIP 2 pair bands. Same design among
+  18 shown pairs: 0.97–0.98 18/18, 0.96–0.97 14/18, 0.95–0.96 6/18. The catalog drops from
+  4,664 to **4,447** items (`pv2-6bf62ff330e9`). Details are in
+  `docs/data/pipeline_report.md`. The DB needs a `make seed` to serve the new catalog.
+- **Score parts for every strategy (P2-COR-05).** `Scored.tags` now carry
+  `score_part:<name>=<value>` entries; read them with `tastegraph_ml.score_parts(scored)`.
+  - `bayes_bt` / `multifacet` / `hybrid`: `taste_match` + `uncertainty`, which sum to the
+    score.
+  - `rocchio_mmr`: `prior` / `likes` / `dislikes` / `pairs`.
+  - `popularity`: `similarity` / `popularity_prior`.
+  - `random`: `random`.
+  - Additive: no frozen field changed. The API still has to read them (open item for the API
+    owner).
+- **hybrid v2.** Facets, profile and slot counts come from C; ranking inside each facet's region blends B's posterior with the facet's own (`facet_blend` 0.5, chosen on tuning users), so ranking is half B, half C (wording corrected at the Phase 3 gate, review P3-INT-07).
+  Each candidate goes to its nearest facet, and B's top items in each region fill that facet's
+  slots. Wildcards are B Thompson draws. Scoring blend `facet_blend` = 0.5 and selections from
+  C were both picked on the tuning split.
+- **C's under-segmentation (MLR-04 residual): not fixed.** A penalised split / merge pass
+  (`facet_penalty`, DP-means SSE + λK, Ward merge cost) was tuned in two pre-registered
+  stages on tuning users.
+  - Stage 2 (run key `374c92045c15`): no penalty raised multi-modal recovery without costing
+    more than 0.01 NDCG. Example: penalty 1.25 gave 0.561–0.578 vs 0.512, at −0.026 NDCG.
+  - The default stays 0, so the pass is off. 388 of 500 G2 `multimodal` sessions still end
+    with fewer facets than modes.
+- **Exploration default 0.5 → 0.3.** Source: `make eval-tuning`, run key `51ee172b21c5`,
+  tuning users, G2, paired vs 0.5.
+  - 0.3: NDCG@24 `bayes_bt` +0.094 [+0.056, +0.133], `hybrid` +0.070 [+0.030, +0.109]. ILD
+    ratio 0.903 / 0.905. Multi-modal recovery 0.356 / 0.503 vs 0.311 / 0.489.
+  - 0.1 gained more (+0.133 / +0.092) but failed the diversity condition (ILD ratio 0.847 /
+    0.855 < 0.9).
+  - Applied as `tastegraph_ml.ledger.DEFAULT_EXPLORATION` = 0.3, so every strategy's
+    initial slider moves to 0.3. A stored snapshot keeps its own value. A session rebuilt from its event log (as every `multifacet` / `hybrid` session is after the schema-3 bump) starts again from 0.3 unless it logged a `set_exploration`.
+- **Fifth full run** (`make eval`): run key `afca9453e4f4`, code hash `87e7ec75822a`, 57,000
+  sessions, 0 errors, `total=1313.3s`. **9 of 9 gates pass.**
+  - G2 NDCG@24: `bayes_bt` 0.435, `hybrid` 0.420, `multifacet` 0.419, `rocchio_mmr` 0.249,
+    `popularity` 0.079, `random` 0.028.
+  - `hybrid − bayes_bt` = −0.015 [−0.023, −0.006] (cluster CI [−0.030, +0.002]). The fourth
+    run had hybrid v1 at −0.036.
+  - G2 multimodal facet recovery: `hybrid` 0.510, `bayes_bt` 0.372.
+- **Served default: `bayes_bt`** (was `hybrid`), by the pre-registered rule.
+  - Condition (2) holds: recovery 0.510 ≥ 0.372.
+  - Condition (1) fails: the CI lower bound −0.023 is not > −0.01.
+  - Set in `services/api` settings (`default_strategy`) and `infra/docker-compose.yml`
+    (`TASTEGRAPH_DEFAULT_STRATEGY`). The repo has no `.env.example`.
+  - `hybrid` stays registered and available in the Lab.
+  - The served space stays `hybrid` (SigLIP 2 + DINOv2), and the exploration default is 0.3.
+- **Confounds.** The catalog, the exploration default and the hybrid code all changed between
+  the fourth and fifth runs. The cross-run differences are descriptive. Only the within-run
+  paired comparisons feed the decision.
+- **Interfaces (additive only).**
+  - New ML exports: `tastegraph_ml.score_parts`, `score_part_tags` and `SCORE_PART_PREFIX`.
+  - New parameters: `MultiFacetParams.facet_penalty`, and `HybridParams.facet_blend` /
+    `facet_selection`.
+  - State schemas 3 for `multifacet` and `hybrid`: old snapshots are rebuilt from the event
+    log.
+  - Eval config: `[users] g1_impute` / `g1_impute_k`.
+  - Internal stage version `dedupe/v4`.
+
+## 2026-12-30 — Phase 3 QA gate (fixer)
+
+Review and QA findings, their status and tests: `docs/review/phase3-findings.md`.
+
+- **Score parts reach the API (RV3-01, P2-COR-05 closed end to end).** `service.score_parts`
+  reads the `score_part:` tags of `Scored` (`tastegraph_ml.score_parts`) when there is no
+  `reasons` attribute, so `Explanation.score_parts` is set for every shipped strategy.
+  OpenAPI and schema: description only.
+- **One recommendation page per state version (QA3).** `GET …/recommendations` computes
+  `max(n, 24)` items, memoises them per `diversity`, and answers any `n` up to the memoised size
+  with its first `n` items. The profile strip (6), the grid (12) and the Lab (8) now show
+  prefixes of one Thompson draw. A `served` event carries no evidence, so the larger page
+  changes nothing else. OpenAPI: description only; `n` in the response is the requested `n`.
+- **Gzip negotiation (RV3-07).** `Accept-Encoding` is parsed with q-values (`gzip;q=0` is a
+  refusal, for the pre-compressed report / map and the middleware alike), and the gzip variant
+  of `/v1/eval/report` and `/v1/catalog/map` has its own strong ETag (`…-gz"`). Either tag
+  answers 304.
+- **Default strategy drift check (RV3-02).** A test parses `infra/docker-compose.yml` and
+  checks that `TASTEGRAPH_DEFAULT_STRATEGY`'s fallback equals the settings default
+  (`bayes_bt`).
+- **hybrid v2 list length (RV3-03).** Exploit slots that the active facets' regions cannot fill
+  are topped up with Thompson wildcards, so `recommend` returns `min(n, candidates)` items. With
+  no shortfall the lists and RNG draws are unchanged. This changed hybrid's held-out pairwise
+  accuracy and its predictive calibration (ECE / expected Brier) in the evaluation, both
+  computed on long lists, so `make eval` was re-run: **sixth full run**, run key
+  `63c9007cfdc3`, code hash `54507dbc9b94`, 57,000 sessions, 0 errors, 9 of 9 gates. G2
+  hybrid predictive ECE 0.156 → 0.172, expected Brier 0.232 → 0.243. NDCG, precision, ILD,
+  coverage, facet recovery, facet-confidence ECE and `analysis.json` are identical to the
+  fifth run (ADR-0007 "Results (sixth full run)"). The served-default decision's inputs are
+  unchanged, so it stands.
+- **Facet-id stability under the penalised split / merge (RV3-04).** A merge keeps the founder
+  that is an input founder, then the older one; a split part holding an input founder is
+  founded by it. Off by default (`facet_penalty` 0); the Phase 3 penalised tuning rows were
+  produced by the old code and are not re-run.
+- **Facet names across strategies (QA3).** `bayes_bt` and `multifacet` / `hybrid` label a facet
+  from all of its member likes with the shared `facet_label`, so one taste gets one name after
+  a Lab switch. Labels never rank (unchanged `test_labels_never_rank`).
+- **Eval provenance (P3-INT-01).** `evaluate()` takes `code_hash` and `run_key` once at the
+  start (the checkpoint's key) and adds `code_changed_during_run` (and `code_hash_end` when
+  true) to `report.json`; RESULTS.md prints a warning then. Additive report fields. The Phase 3
+  scoping and stage-2 reports carry end-of-run values; their checkpoint keys `d060eaae06da` /
+  `374c92045c15` are authoritative (ADR-0004 note). Process rule: never mutation-test in the
+  live tree while an evaluation runs; use a copy.
+- **Tuning study pinned (P3-INT-02).** `tuning.toml` sets `exploration = 0.5` in every run that
+  is not an `explore_*` run, so a re-run measures the published design. Rows are not
+  byte-identical (the pin is a `set_exploration` event that re-keys the RNG); ADR-0004 says
+  so.
+- **Evaluation page (P3-INT-03, P3-INT-07, QA3).** Findings judge the leader on the report's
+  paired comparison (and its taste-group CI), not on overlapping marginal intervals, and state
+  the served default from the comparison row's lower bound. The page opens on G2 (labelled
+  headline) and NDCG@24; metric keys, user types and latencies are worded; the git line says
+  "uncommitted changes" when `git_dirty`.
+- **Pipeline (QA3).** The hires stage keys on the selected originals (item, image, relative
+  path, size) instead of `abo_originals/manifest.jsonl`, which the originals stage rewrites on
+  every run, and caps its encoders at `min(cpu_count − 1, 6)` (`TASTEGRAPH_PIPELINE_WORKERS`
+  overrides). The hires code changed, so the next `make seed` in an existing checkout
+  re-encodes the hi-res variants once.
+- **Stored sessions (RV3-05).** Sessions stored before Phase 3 are not migrated: `multifacet`
+  and `hybrid` snapshots (schema 2) are rebuilt from their logs and pick up the new 0.3
+  exploration default unless they logged a `set_exploration`. The demo has no deployed data;
+  reset local databases (`make down` with volumes, `make up`, `make seed`).

@@ -14,6 +14,8 @@ const baseURL = process.env.E2E_BASE_URL ?? (mock ? `http://localhost:${webPort}
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
+  // Visual baselines (visual.spec.ts) are committed, per OS and device project, and kept small.
+  snapshotPathTemplate: "{testDir}/__screenshots__/{platform}/{projectName}/{arg}{ext}",
   fullyParallel: true,
   // The real API rate-limits per client IP, and every worker shares one IP: parallel workers
   // drain the bucket and the app sees 429s a real visitor never would. One worker on the real

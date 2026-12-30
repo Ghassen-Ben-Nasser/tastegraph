@@ -59,7 +59,9 @@ export function LatencyPanel({ lab }: { lab: LabState }) {
       <tbody>
         {calls.map((call) => {
           const stat = lab.latency_by_call[call];
-          const samples = lab.recent_latencies.filter((s) => s.call === call).map((s) => s.ms);
+          // QA3: only the active strategy's samples, like the p50 / p95 / n columns (after a switch
+          // the earlier strategy's curve sat next to n = 0).
+          const samples = lab.recent_latencies.filter((s) => s.call === call && s.strategy === lab.strategy).map((s) => s.ms);
           const target = LATENCY_TARGET_MS[call];
           const over = target !== undefined && stat?.p95_ms != null && stat.p95_ms > target;
           return (

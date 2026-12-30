@@ -59,13 +59,15 @@ describe("Lab", () => {
     const { id, user } = await setup();
     await user.click(screen.getByRole("radio", { name: "B: Bayesian pairwise" }));
     const dialog = screen.getByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Switch to B: Bayesian pairwise? Your reactions are kept and replayed into the new model.");
+    expect(dialog).toHaveTextContent(
+      "Switch to B: Bayesian pairwise? Your reactions are kept and replayed into the new model. Facet edits (boost, mute) belong to the current model's facets, so they do not carry over.",
+    );
     expect(within(dialog).getByRole("button", { name: "Switch" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));
     await waitFor(() => expect(backend.log.some((r) => r.method === "PUT")).toBe(true));
     expect(backend.log.find((r) => r.method === "PUT")?.body).toEqual({ strategy: "bayes_bt" });
     await waitFor(() => expect(screen.getByRole("radio", { name: "B: Bayesian pairwise" })).toHaveAttribute("aria-checked", "true"));
-    expect(await screen.findByText(/^Switched to B: Bayesian pairwise\. Replayed \d+ events\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Switched to B: Bayesian pairwise\. Replayed \d+ logged events \(reactions, edits and served pages\)\.$/)).toBeInTheDocument();
     expect(backend.session(id)!.strategy).toBe("bayes_bt");
   });
 

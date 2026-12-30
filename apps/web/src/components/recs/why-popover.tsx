@@ -104,7 +104,7 @@ export function WhyPopover({
             )}
             {facetLabel && (
               <p className="text-label text-ink-2">
-                Part of <span className="hedge text-body text-ink">{facetLabel}</span>, our best guess at a name
+                Part of a look we&apos;re calling <span className="hedge text-body text-ink">{facetLabel}</span>
               </p>
             )}
             <p className="text-caption text-ink-3">{rec.item.title}</p>

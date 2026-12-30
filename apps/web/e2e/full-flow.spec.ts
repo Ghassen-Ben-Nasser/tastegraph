@@ -3,6 +3,8 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
+import { switchTo } from "./support";
+
 /**
  * Phase 2 gate: landing -> swipe 10 -> pairs -> grid -> recommendations -> profile edit (mute a
  * facet) -> Lab strategy switch -> evaluation page, on desktop (keyboard) and mobile (touch
@@ -182,11 +184,8 @@ test("full journey: stages, profile, lab and evaluation", async ({ page, isMobil
   const switcher = tid(page, "strategy-switcher");
   const current = await switcher.locator('[aria-checked="true"]').getAttribute("data-strategy");
   const next = current === "bayes_bt" ? "rocchio_mmr" : "bayes_bt";
-  await switcher.locator(`[data-strategy="${next}"]`).click();
-  const put = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/strategy"));
-  await page.getByRole("alertdialog").getByRole("button", { name: "Switch" }).click();
-  expect((await put).status()).toBe(200);
-  await expect(switcher.locator(`[data-strategy="${next}"]`)).toHaveAttribute("aria-checked", "true");
+  // Waits out a busy Lab (429) the way the page asks a person to.
+  await switchTo(page, next);
 
   // Evaluation: renders a report, or the honest "not yet run" state.
   await page.goto("/evaluation");

@@ -388,6 +388,22 @@ class Posterior:
         out: F64 = expit(m / np.sqrt(1.0 + math.pi * s2 / 8.0))
         return out
 
+    def score_parts(self, rows: I64) -> dict[int, dict[str, float]]:
+        """Additive parts of :meth:`like_probability` per row (``tastegraph_ml.score_parts``).
+
+        ``taste_match = sigma(w^T z + b)`` and ``uncertainty = P(like) - taste_match``, so the two
+        add up to the moderated ``P(like)`` that the strategies report as ``score``.
+        """
+        if rows.size == 0:
+            return {}
+        m = self.space.z[rows] @ self.w + self.b
+        probs = self.like_probability(rows)
+        plain = expit(m)
+        return {
+            int(r): {"taste_match": float(t), "uncertainty": float(p) - float(t)}
+            for r, t, p in zip(rows, plain, probs, strict=True)
+        }
+
     def draw(self, gen: np.random.Generator, tau: float) -> F64:
         """Thompson draw ``theta~ = theta_hat + tau L^{-T} eps`` (one ``standard_normal`` call)."""
         eps: F64 = gen.standard_normal((self.fit.theta.shape[0], 1))

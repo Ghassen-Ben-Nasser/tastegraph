@@ -1,0 +1,2 @@
+ 6:37  up  8:05, 17 users, load averages: 2.86 3.64 7.81
+ 6:44  up  8:12, 17 users, load averages: 3.62 3.49 6.11

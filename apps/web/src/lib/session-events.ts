@@ -23,3 +23,27 @@ export function subscribeSessionChanged(sessionId: string, listener: Listener): 
 export function notifySessionChanged(sessionId: string): void {
   for (const listener of [...(listeners.get(sessionId) ?? [])]) listener();
 }
+
+/**
+ * A narrower signal: the session's strategy was switched (QA3). Everything derived from the old
+ * strategy's state (profile, facets, recommendations, undo history) is stale, so views that keep
+ * such data (the profile page) refetch it in full. Fired together with `notifySessionChanged`.
+ */
+const switchListeners = new Map<string, Set<Listener>>();
+
+export function subscribeStrategySwitched(sessionId: string, listener: Listener): () => void {
+  let set = switchListeners.get(sessionId);
+  if (!set) {
+    set = new Set();
+    switchListeners.set(sessionId, set);
+  }
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0) switchListeners.delete(sessionId);
+  };
+}
+
+export function notifyStrategySwitched(sessionId: string): void {
+  for (const listener of [...(switchListeners.get(sessionId) ?? [])]) listener();
+}

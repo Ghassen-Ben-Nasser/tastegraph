@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from tastegraph_ml import registry
 from tastegraph_ml.catalog import CatalogView
 from tastegraph_ml.errors import SerializationError, StateSchemaError
+from tastegraph_ml.ledger import DEFAULT_EXPLORATION
 from tastegraph_ml.strategies._evidence import EvidenceWeights, fold
 from tastegraph_ml.strategies._picker import top_rows
 from tastegraph_ml.strategies._posterior import feature_space
@@ -468,8 +469,12 @@ def test_mute_unmute_boost_and_undo() -> None:
     assert B.recommend(undone, 10, 0.3)[0] == B.recommend(state, 10, 0.3)[0]
     # A boost divides the exploration share.
     boosted = B.update(state, BoostFacetEvent(FACET_ID, 4.0))
-    assert B.diagnostics(boosted)["selection_explore_share"] == pytest.approx(0.3 / 4.0)
-    assert B.diagnostics(boosted)["recommendation_explore_share"] == pytest.approx(0.15 / 4.0)
+    assert B.diagnostics(boosted)["selection_explore_share"] == pytest.approx(
+        (0.1 + 0.4 * DEFAULT_EXPLORATION) / 4.0
+    )
+    assert B.diagnostics(boosted)["recommendation_explore_share"] == pytest.approx(
+        0.3 * DEFAULT_EXPLORATION / 4.0
+    )
 
 
 # --------------------------------------------------------------------------- profile

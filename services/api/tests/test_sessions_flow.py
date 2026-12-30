@@ -178,7 +178,13 @@ async def test_recommendations_after_likes_are_memoised_and_logged(api: Any) -> 
     assert kinds.count(("served", "feed")) == 1
     served = (await _events(api, sid))[-1]
     assert served.payload["call"] == "recommend"
-    assert served.payload["k"] == 10
+    # QA3: the page is drawn for max(n, 24) and memoised, so every view shows one draw.
+    assert served.payload["k"] == 24
+    shorter = await api.http.get(f"/v1/sessions/{sid}/recommendations?n=6", headers=auth)
+    assert [r["item"]["id"] for r in shorter.json()["items"]] == [
+        r["item"]["id"] for r in body["items"][:6]
+    ]
+    assert [(r.kind, r.mode) for r in await _events(api, sid)].count(("served", "feed")) == 1
     # a new client event invalidates the memo
     assert (await api.swipe(sid, auth, body["items"][0]["item"]["id"])).status_code == 201
     third = await api.http.get(f"/v1/sessions/{sid}/recommendations?n=10", headers=auth)

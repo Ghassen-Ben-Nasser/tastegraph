@@ -144,8 +144,8 @@ export function LabDrawerBody({ api }: { api: SessionApi }) {
     try {
       const res = await api.setStrategy(strategy);
       const name = strategyMeta(strategy).name;
-      setAnnouncement((a) => ({ message: `Switched to ${name}. Replayed ${res.replayed_events} events into it.`, nonce: a.nonce + 1 }));
-      toast(`Switched to ${name}. Replayed ${res.replayed_events} ${res.replayed_events === 1 ? "event" : "events"}.`, { id: "lab-switch" });
+      setAnnouncement((a) => ({ message: `Switched to ${name}. Replayed ${res.replayed_events} logged events (reactions, edits and served pages) into it.`, nonce: a.nonce + 1 }));
+      toast(`Switched to ${name}. Replayed ${res.replayed_events} logged ${res.replayed_events === 1 ? "event" : "events"} (reactions, edits and served pages).`, { id: "lab-switch" });
     } catch (error) {
       toast(switchFailureMessage(error), { id: "lab-switch" });
     } finally {

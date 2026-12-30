@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 
 from tastegraph_ml import registry
 from tastegraph_ml.errors import EventLogError, InvalidUndoError, UnknownItemError
+from tastegraph_ml.ledger import DEFAULT_EXPLORATION
 from tastegraph_ml.replay import (
     LoggedEvent,
     catch_up,
@@ -204,7 +205,7 @@ def test_undo_of_remove_restores_the_item_and_of_exploration_restores_default() 
         state = strategy.update(state, ev)
     assert state.ledger.liked == (a,)
     assert state.ledger.removed == ()
-    assert state.ledger.exploration == 0.5
+    assert state.ledger.exploration == DEFAULT_EXPLORATION
 
 
 def _apply(*events: InteractionEvent) -> RandomState:

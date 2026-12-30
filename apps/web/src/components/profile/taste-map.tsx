@@ -456,7 +456,14 @@ function MapList({
     return <p className="rounded-plinth bg-plinth p-6 text-body text-ink-2">No reactions on the map yet.</p>;
   }
   return (
-    <div className="max-h-[32rem] overflow-auto rounded-plinth bg-plinth">
+    // A scroll box must be reachable by keyboard (axe scrollable-region-focusable, Phase 3 QA).
+    <div
+      role="region"
+      aria-label="Pieces you reacted to"
+      tabIndex={0}
+      className="focus-plinth max-h-[32rem] overflow-auto rounded-plinth bg-plinth"
+      data-testid="map-list-scroll"
+    >
       <table className="w-full text-left text-label" data-testid="map-list">
         <caption className="sr-only">Pieces you reacted to, with the nearest taste region</caption>
         <thead className="sticky top-0 bg-plinth text-ink-3">

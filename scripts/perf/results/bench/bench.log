@@ -1,0 +1,16 @@
+ 6:52  up  8:20, 17 users, load averages: 3.72 3.64 4.99
+== laplace
+python=3.12.5 numpy=2.5.5 scipy=1.18.1 machine=arm64 system=Darwin
+    d  n_obs  steps   p50 ms   p95 ms   p99 ms     |grad|
+   32     40      5    0.169    0.173    0.181   3.99e-16
+   64     40      5    0.202    0.216    0.453   6.35e-16
+  128     40      5    0.405    0.417    0.425   5.27e-16
+ 6:52  up  8:20, 17 users, load averages: 3.72 3.64 4.99
+== strategies
+ 6:53  up  8:21, 17 users, load averages: 3.19 3.56 4.87
+== per_request
+{"n": 10000, "d": 128, "n_events": 40, "iters": 1000, "score_topk": {"p50_ms": 0.0595, "p95_ms": 0.0624, "p99_ms": 0.0663}, "thompson": {"p50_ms": 0.1827, "p95_ms": 0.2224, "p99_ms": 0.2359}, "laplace_update": {"p50_ms": 0.3534, "p95_ms": 0.3595, "p99_ms": 0.3627}, "posterior_var": {"p50_ms": 1.1271, "p95_ms": 1.1392, "p99_ms": 1.1661}, "eig_200_pairs": {"p50_ms": 4.2995, "p95_ms": 4.7931, "p99_ms": 5.04}, "mmr_24_of_500": {"p50_ms": 0.4792, "p95_ms": 0.5491, "p99_ms": 0.7153}, "next_pair_total": {"p50_ms": 6.0469, "p95_ms": 6.2698, "p99_ms": 6.8368}, "recs_total": {"p50_ms": 0.6493, "p95_ms": 0.7086, "p99_ms": 0.7636}}
+{"n": 10000, "d": 128, "n_events": 200, "iters": 1000, "score_topk": {"p50_ms": 0.0723, "p95_ms": 0.0745, "p99_ms": 0.0781}, "thompson": {"p50_ms": 0.1924, "p95_ms": 0.2337, "p99_ms": 0.2505}, "laplace_update": {"p50_ms": 0.5027, "p95_ms": 0.5272, "p99_ms": 0.5577}, "posterior_var": {"p50_ms": 1.1497, "p95_ms": 1.1702, "p99_ms": 1.2068}, "eig_200_pairs": {"p50_ms": 4.3394, "p95_ms": 4.9679, "p99_ms": 5.228}, "mmr_24_of_500": {"p50_ms": 0.5003, "p95_ms": 0.542, "p99_ms": 0.557}, "next_pair_total": {"p50_ms": 6.1702, "p95_ms": 6.7053, "p99_ms": 7.2383}, "recs_total": {"p50_ms": 0.69, "p95_ms": 0.7946, "p99_ms": 0.9128}}
+{"n": 10000, "d": 64, "n_events": 40, "iters": 1000, "score_topk": {"p50_ms": 0.081, "p95_ms": 0.0843, "p99_ms": 0.0886}, "thompson": {"p50_ms": 0.1457, "p95_ms": 0.1876, "p99_ms": 0.1936}, "laplace_update": {"p50_ms": 0.1827, "p95_ms": 0.1877, "p99_ms": 0.1907}, "posterior_var": {"p50_ms": 0.6064, "p95_ms": 0.657, "p99_ms": 0.7192}, "eig_200_pairs": {"p50_ms": 1.2457, "p95_ms": 1.2836, "p99_ms": 1.4248}, "mmr_24_of_500": {"p50_ms": 0.3866, "p95_ms": 0.4298, "p99_ms": 0.4591}, "next_pair_total": {"p50_ms": 2.0223, "p95_ms": 2.089, "p99_ms": 2.1464}, "recs_total": {"p50_ms": 0.5017, "p95_ms": 0.5495, "p99_ms": 0.5907}}
+{"n": 50000, "d": 128, "n_events": 40, "iters": 1000, "score_topk": {"p50_ms": 0.4, "p95_ms": 0.4221, "p99_ms": 0.4515}, "thompson": {"p50_ms": 0.7645, "p95_ms": 0.9143, "p99_ms": 1.0197}, "laplace_update": {"p50_ms": 0.4061, "p95_ms": 0.414, "p99_ms": 0.4168}, "posterior_var": {"p50_ms": 8.5828, "p95_ms": 9.6346, "p99_ms": 10.5938}, "eig_200_pairs": {"p50_ms": 5.408, "p95_ms": 5.9282, "p99_ms": 6.4901}, "mmr_24_of_500": {"p50_ms": 1.311, "p95_ms": 1.4226, "p99_ms": 1.614}, "next_pair_total": {"p50_ms": 14.6113, "p95_ms": 16.3612, "p99_ms": 17.1718}, "recs_total": {"p50_ms": 1.6601, "p95_ms": 1.8892, "p99_ms": 2.201}}
+ 6:55  up  8:22, 17 users, load averages: 2.55 3.32 4.68

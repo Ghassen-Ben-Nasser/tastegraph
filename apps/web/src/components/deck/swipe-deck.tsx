@@ -113,10 +113,10 @@ export function SwipeDeck({
 
   const exitCustom: ExitCustom = { verdict: deck.exit?.verdict ?? null, reduced };
 
-  if (status === "full") return <SessionFullPanel sessionId={api.sessionId} />;
+  if (status === "full") return <SessionFullPanel level={1} sessionId={api.sessionId} />;
   if (status === "gone") {
     return (
-      <ErrorPanel title="That session isn't available any more." action={goneAction}>
+      <ErrorPanel level={1} title="That session isn't available any more." action={goneAction}>
         Start a new one; it only takes a minute.
       </ErrorPanel>
     );
@@ -125,6 +125,7 @@ export function SwipeDeck({
   if (status === "error") {
     return (
       <ErrorPanel
+        level={1}
         title="Couldn't load the next pieces."
         action={
           <Button variant="outline" onClick={() => void deck.reload()}>
@@ -139,7 +140,7 @@ export function SwipeDeck({
 
   if (status === "exhausted") {
     return (
-      <EmptyState title="You've seen every piece we have for now." action={exhaustedAction}>
+      <EmptyState level={1} title="You've seen every piece we have for now." action={exhaustedAction}>
         Your reactions are saved, and your recommendations draw on all of them.
       </EmptyState>
     );
