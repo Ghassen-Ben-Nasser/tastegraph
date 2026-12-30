@@ -18,7 +18,7 @@ export function ResumeLink({ className, label = "Resume where you left off" }: {
   if (!id) return null;
   return (
     <Link
-      href={`/s/${id}/browse`}
+      href={`/s/${id}`}
       className={cn("rounded-control text-label font-medium text-verdigris underline-offset-4 hover:underline", className)}
     >
       {label}

@@ -4,6 +4,7 @@
  * Behaviour is the shared, schema-typed FakeBackend used by the unit tests. The real stack is the
  * target of the QA run (`E2E_BASE_URL=http://localhost:3000`, no mock).
  */
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { FakeBackend, fakeItemSvg, type FakeReply } from "../src/test/fake-backend.ts";
@@ -14,6 +15,10 @@ const backend = new FakeBackend({
   mediaBase: origin,
   items: Number(process.env.MOCK_ITEMS ?? 120),
   swipeTarget: Number(process.env.MOCK_SWIPE_TARGET ?? 10),
+  pairTarget: Number(process.env.MOCK_PAIR_TARGET ?? 12),
+  gridTarget: Number(process.env.MOCK_GRID_TARGET ?? 1),
+  // Only a real report file (e.g. from `make eval`); without one the page shows "not yet run".
+  evalReport: process.env.MOCK_EVAL_REPORT ? JSON.parse(readFileSync(process.env.MOCK_EVAL_REPORT, "utf8")) : null,
 });
 
 const CORS = {
@@ -57,6 +62,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === "/v1/health") return send(res, { status: 200, body: { status: "ok", version: "mock" } });
     if (url.pathname === "/v1/catalog/map") return send(res, backend.getCatalogMap());
+    if (url.pathname === "/v1/eval/report") return send(res, backend.getEvalReport());
+    const item = url.pathname.match(/^\/v1\/items\/([^/]+)$/);
+    if (item && method === "GET") return send(res, backend.getItem(item[1]!));
     if (url.pathname === "/v1/sessions" && method === "POST") return send(res, backend.createSession());
 
     const m = url.pathname.match(/^\/v1\/sessions\/([^/]+)(\/.*)?$/);
@@ -65,12 +73,12 @@ const server = createServer(async (req, res) => {
       const rest = m[2] ?? "";
       if (rest === "" && method === "GET") return send(res, backend.getSession(id, auth));
       if (rest === "/next" && method === "GET") {
-        const mode = (q.get("mode") ?? "swipe") as "swipe";
+        const mode = (q.get("mode") ?? "swipe") as "swipe" | "pair" | "grid" | "feed";
         return send(res, backend.getNext(id, auth, mode, q.has("k") ? Number(q.get("k")) : undefined));
       }
       if (rest === "/events" && method === "POST") {
         const body = (await readJson(req)) as Parameters<FakeBackend["postEvent"]>[3];
-        const nextMode = q.get("next_mode") as "swipe" | null;
+        const nextMode = q.get("next_mode") as "swipe" | "pair" | "grid" | "feed" | null;
         return send(
           res,
           backend.postEvent(id, auth, key, body, {
@@ -93,6 +101,16 @@ const server = createServer(async (req, res) => {
             q.has("diversity") ? Number(q.get("diversity")) : undefined,
           ),
         );
+      }
+      if (rest === "/profile" && method === "GET") return send(res, backend.getProfile(id, auth));
+      if (rest === "/lab" && method === "GET") return send(res, backend.getLab(id, auth));
+      if (rest === "/lab" && method === "POST") {
+        const body = ((await readJson(req)) ?? {}) as Parameters<FakeBackend["compareStrategies"]>[2];
+        return send(res, backend.compareStrategies(id, auth, body));
+      }
+      if (rest === "/strategy" && method === "PUT") {
+        const body = (await readJson(req)) as Parameters<FakeBackend["setStrategy"]>[2];
+        return send(res, backend.setStrategy(id, auth, body));
       }
       const explain = rest.match(/^\/items\/([^/]+)\/explanation$/);
       if (explain && method === "GET") return send(res, backend.getExplanation(id, auth, explain[1]!));

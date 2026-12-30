@@ -1,10 +1,13 @@
-"""``/v1`` routes of the Phase 1 slice (contract: ``docs/api/openapi.yaml``)."""
+"""``/v1`` routes (contract: ``docs/api/openapi.yaml``; every path of the draft is served)."""
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
+from dataclasses import dataclass
+from pathlib import Path as FsPath
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
@@ -71,7 +74,9 @@ Token = Annotated[str | None, Depends(bearer_token)]
 SessionIdPath = Annotated[str, Path(json_schema_extra={"format": "uuid"})]
 ItemIdPath = Annotated[str, Path()]
 _ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-NO_VALIDATION_ERROR_OPS = frozenset({"getSession", "getProfile", "getItem"})
+NO_VALIDATION_ERROR_OPS = frozenset(
+    {"getSession", "getProfile", "getItem", "getExplanation", "getLabState", "getEvalReport"}
+)
 """Operations whose only inputs are path ids (and the bearer token): they never return 422."""
 
 
@@ -80,6 +85,21 @@ def _session_id(raw: str) -> uuid.UUID:
         return uuid.UUID(raw)
     except ValueError:
         raise ProblemError(404, "not-found", "Session not found") from None
+
+
+def _item_id(raw: str) -> str:
+    if not _ITEM_ID_RE.match(raw):
+        raise ProblemError(404, "not-found", "Item not found")
+    return raw
+
+
+def _etag_matches(request: Request, etag: str) -> bool:
+    """RFC 9110 weak comparison of ``If-None-Match`` (a list, ``*`` or ``W/`` tags)."""
+    header = request.headers.get("if-none-match")
+    if not header:
+        return False
+    tags = {t.strip().removeprefix("W/") for t in header.split(",")}
+    return "*" in tags or etag.removeprefix("W/") in tags
 
 
 # ------------------------------------------------------------------------------ sessions
@@ -253,6 +273,66 @@ async def get_recommendations(
     return await rt.service.recommendations(_session_id(session_id), token, n, diversity)
 
 
+@v1.get(
+    "/sessions/{session_id}/items/{item_id}/explanation",
+    tags=["recommendations"],
+    operation_id="getExplanation",
+    summary="Why is this item recommended? (nearest liked neighbours + facet)",
+    response_model=s.Explanation,
+    responses=problems(401, 404, 429),
+)
+async def get_explanation(
+    rt: RT, session_id: SessionIdPath, item_id: ItemIdPath, token: Token
+) -> s.Explanation:
+    """Nearest positively reacted-to neighbours, facet and (if memoised) score parts."""
+    return await rt.insights.explanation(_session_id(session_id), token, _item_id(item_id))
+
+
+@v1.get(
+    "/sessions/{session_id}/lab",
+    tags=["lab"],
+    operation_id="getLabState",
+    summary="Evaluator view — strategy internals, last selection reasoning, latencies.",
+    response_model=s.LabState,
+    responses=problems(401, 404, 429),
+)
+async def get_lab_state(rt: RT, session_id: SessionIdPath, token: Token) -> s.LabState:
+    """``Strategy.diagnostics``, last selection and per-call latencies of the active strategy."""
+    return await rt.insights.lab_state(_session_id(session_id), token)
+
+
+@v1.post(
+    "/sessions/{session_id}/lab",
+    tags=["lab"],
+    operation_id="compareStrategies",
+    summary="Side by side — what would each strategy recommend now (read-only).",
+    response_model=s.LabComparison,
+    responses=problems(401, 404, 422, 429, 503),
+)
+async def compare_strategies(
+    rt: RT, session_id: SessionIdPath, token: Token, body: s.LabCompareRequest | None = None
+) -> s.LabComparison:
+    """Replay the log into each strategy and rank (no log row, no state change)."""
+    return await rt.insights.lab_compare(
+        _session_id(session_id), token, body or s.LabCompareRequest()
+    )
+
+
+@v1.put(
+    "/sessions/{session_id}/strategy",
+    tags=["lab"],
+    operation_id="setStrategy",
+    summary="Switch the session's active strategy live (Lab mode).",
+    response_model=s.StrategySwitched,
+    responses=problems(401, 404, 409, 422, 429, 503),
+)
+async def set_strategy(
+    rt: RT, session_id: SessionIdPath, token: Token, body: s.SetStrategyRequest
+) -> s.StrategySwitched:
+    """Catch up (or replay) the target strategy from the log and make it active."""
+    return await rt.service.set_strategy(_session_id(session_id), token, body.strategy)
+
+
 # --------------------------------------------------------------------------------- catalog
 
 _ITEM = text(
@@ -272,9 +352,9 @@ _ITEM = text(
     responses=problems(404, 429),
 )
 async def get_item(rt: RT, item_id: ItemIdPath, request: Request) -> Response:
-    """Catalog item with its image variants and license attribution (cacheable, ETag)."""
-    if not _ITEM_ID_RE.match(item_id):
-        raise ProblemError(404, "not-found", "Item not found")
+    """Catalog item with all its image variants (incl. 512 / 1024 px when the pipeline made
+    them) and license attribution (cacheable, ETag)."""
+    _item_id(item_id)
     async with rt.engine.connect() as conn:
         row = (await conn.execute(_ITEM, {"id": item_id})).first()
     if row is None:
@@ -307,9 +387,110 @@ async def get_item(rt: RT, item_id: ItemIdPath, request: Request) -> Response:
     body = detail.model_dump_json()
     etag = '"' + hashlib.sha256(body.encode()).hexdigest()[:16] + '"'
     headers = {"Cache-Control": "public, max-age=3600", "ETag": etag}
-    if request.headers.get("if-none-match") == etag:
+    if _etag_matches(request, etag):
         return Response(status_code=304, headers=headers)
     return Response(body, media_type="application/json", headers=headers)
+
+
+@v1.get(
+    "/catalog/map",
+    tags=["catalog"],
+    operation_id="getCatalogMap",
+    summary="Precomputed UMAP 2-D points for the whole catalog (columnar).",
+    response_model=s.CatalogMap,
+    responses={304: {"description": "Not modified."}, **problems(404, 422)},
+)
+async def get_catalog_map(
+    rt: RT,
+    request: Request,
+    embedding_model: Annotated[s.EmbeddingModelName | None, Query()] = None,
+) -> Response:
+    """The served projection's points, clusters and thumbnails (built once per catalog load).
+
+    Cacheable (``ETag`` = hash of the body, ``If-None-Match`` -> 304) and gzip-encoded when
+    the client accepts it.
+    """
+    await rt.catalogs.ensure_loaded(rt.engine)
+    name = embedding_model or rt.service.default_embedding
+    cat = rt.catalogs.get(name)
+    if cat is None or cat.map is None:
+        raise ProblemError(
+            404, "not-found", "Catalog map not found", f"No catalog is loaded for {name.value!r}."
+        )
+    headers = {
+        "Cache-Control": "public, max-age=300",
+        "ETag": cat.map.etag,
+        "Vary": "Accept-Encoding",
+    }
+    if _etag_matches(request, cat.map.etag):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in request.headers.get("accept-encoding", "").lower():
+        headers["Content-Encoding"] = "gzip"
+        return Response(cat.map.gzip_body, media_type="application/json", headers=headers)
+    return Response(cat.map.body, media_type="application/json", headers=headers)
+
+
+# ------------------------------------------------------------------------------------ eval
+
+
+@dataclass(frozen=True, slots=True)
+class _ReportFile:
+    path: FsPath
+    mtime_ns: int
+    size: int
+    body: bytes
+    etag: str
+
+
+_REPORT_CACHE: dict[FsPath, _ReportFile] = {}
+
+
+def _load_report(candidates: tuple[FsPath, ...]) -> _ReportFile | None:
+    """The first existing report file, re-read only when its mtime / size change."""
+    for path in candidates:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        cached = _REPORT_CACHE.get(path)
+        if cached and (cached.mtime_ns, cached.size) == (stat.st_mtime_ns, stat.st_size):
+            return cached
+        try:
+            body = path.read_bytes()
+            doc = json.loads(body)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(doc, dict):
+            continue
+        etag = '"eval-' + hashlib.sha256(body).hexdigest()[:20] + '"'
+        report = _ReportFile(path, stat.st_mtime_ns, stat.st_size, body, etag)
+        _REPORT_CACHE[path] = report
+        return report
+    return None
+
+
+@v1.get(
+    "/eval/report",
+    tags=["eval"],
+    operation_id="getEvalReport",
+    summary="The committed evaluation report (`docs/eval/report.json`) consumed by the Lab page.",
+    response_model=s.EvalReport,
+    responses={304: {"description": "Not modified."}, **problems(404)},
+)
+async def get_eval_report(rt: RT, request: Request) -> Response:
+    """The evaluation harness output, served verbatim (404 problem until `make eval` ran)."""
+    report = _load_report(rt.settings.eval_report_candidates)
+    if report is None:
+        raise ProblemError(
+            404,
+            "not-found",
+            "Evaluation report not found",
+            "No evaluation report yet: run `make eval` to generate docs/eval/report.json.",
+        )
+    headers = {"Cache-Control": "public, max-age=60", "ETag": report.etag}
+    if _etag_matches(request, report.etag):
+        return Response(status_code=304, headers=headers)
+    return Response(report.body, media_type="application/json", headers=headers)
 
 
 # ------------------------------------------------------------------------------------- ops

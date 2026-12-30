@@ -9,6 +9,7 @@ import { RecommendationGrid } from "../recs/recommendation-grid";
 import { SkeletonPlinth } from "../plinth";
 import { SiteHeader } from "../site-header";
 import { ErrorPanel } from "../states/error-panel";
+import { SessionNav } from "./session-nav";
 import { StartButton } from "./start-button";
 import { useSessionApi } from "./use-session-api";
 
@@ -37,19 +38,22 @@ export function RecommendationsView({ sessionId }: { sessionId: string }) {
   // would land in the footer. Once the first page has rendered, focus the heading instead.
   const onReady = useCallback(() => heading.current?.focus({ preventScroll: false }), []);
 
-  const browseLink = (
-    <Link
-      href={`/s/${sessionId}/browse`}
-      className="rounded-control text-label font-medium text-verdigris underline-offset-4 hover:underline"
-    >
-      Keep browsing
-    </Link>
+  const nav = (
+    <div className="flex items-center gap-4">
+      <Link
+        href={`/s/${sessionId}/browse`}
+        className="hidden rounded-control text-label font-medium text-verdigris underline-offset-4 hover:underline sm:inline"
+      >
+        Keep browsing
+      </Link>
+      <SessionNav sessionId={sessionId} showRecommendations={false} />
+    </div>
   );
 
   return (
     <>
-      <SiteHeader actions={session.status === "ready" ? browseLink : null} />
-      <main id="main" className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-6 pb-20 sm:px-8 sm:pt-10 lg:px-16">
+      <SiteHeader actions={session.status === "ready" ? nav : null} />
+      <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pt-6 pb-20 sm:px-8 sm:pt-10 lg:px-16">
         <div className="mb-10 max-w-[66ch] sm:mb-12">
           <h1 ref={heading} tabIndex={-1} className="text-h1 font-medium text-ink focus:outline-none">
             Recommended for you

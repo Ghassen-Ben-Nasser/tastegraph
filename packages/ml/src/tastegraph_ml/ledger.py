@@ -73,20 +73,109 @@ type Observation = tuple[int, InteractionEvent]
 """``(seq, event)`` of one evidence or edit event in :attr:`InteractionLedger.history`."""
 
 
-def _add(seq: tuple[str, ...], items: Iterable[str]) -> tuple[str, ...]:
-    """Append ``items`` not already present, preserving first-seen order."""
-    present = set(seq)
-    out = list(seq)
-    for item in items:
-        if item not in present:
-            present.add(item)
-            out.append(item)
-    return tuple(out)
+class _Builder:
+    """Mutable, dict-backed copy of a ledger's derived fields (one replay pass).
 
+    Ordered dicts (``dict[str, None]``) give O(1) membership, append and removal while keeping
+    insertion order, so rebuilding the derived fields from ``h`` history events costs O(h)
+    instead of the O(h^2) of repeated tuple scans. The effect of each event is exactly the one
+    documented in the module table (and bit-identical to the tuple-based reference kept in the
+    tests).
+    """
 
-def _drop(seq: tuple[str, ...], items: Iterable[str]) -> tuple[str, ...]:
-    gone = set(items)
-    return tuple(i for i in seq if i not in gone)
+    __slots__ = (
+        "comparisons",
+        "disliked",
+        "exploration",
+        "interaction_count",
+        "liked",
+        "removed",
+        "saved",
+        "seen",
+        "skipped",
+    )
+
+    def __init__(self, led: InteractionLedger | None = None) -> None:
+        src = led if led is not None else InteractionLedger()
+        self.liked: dict[str, None] = dict.fromkeys(src.liked)
+        self.disliked: dict[str, None] = dict.fromkeys(src.disliked)
+        self.skipped: dict[str, None] = dict.fromkeys(src.skipped)
+        self.saved: dict[str, None] = dict.fromkeys(src.saved)
+        self.removed: dict[str, None] = dict.fromkeys(src.removed)
+        self.seen: dict[str, None] = dict.fromkeys(src.seen)
+        self.comparisons: list[Comparison] = list(src.comparisons)
+        self.interaction_count = src.interaction_count
+        self.exploration = src.exploration
+
+    def _verdict(self, items: Iterable[str], verdict: str) -> None:
+        kept = [i for i in items if i not in self.removed]
+        for i in kept:
+            self.liked.pop(i, None)
+            self.disliked.pop(i, None)
+            self.skipped.pop(i, None)
+        target = {"like": self.liked, "dislike": self.disliked}.get(verdict, self.skipped)
+        for i in kept:
+            target.setdefault(i, None)
+
+    def effect(self, event: InteractionEvent) -> None:  # noqa: PLR0912 (one branch per kind)
+        """Apply the derived-field effect of an evidence or edit event (ids already valid)."""
+        if is_edit(event):
+            self._edit(event)
+            return
+        for i in event_item_ids(event):
+            self.seen.setdefault(i, None)
+        self.interaction_count += 1
+        match event:
+            case SwipeEvent(item_id=item_id, verdict=verdict):
+                self._verdict([item_id], verdict.value)
+            case FeedEvent(item_id=item_id, verdict=verdict):
+                if verdict is FeedVerdict.SAVE and item_id not in self.removed:
+                    self.saved.setdefault(item_id, None)
+                if verdict is FeedVerdict.DISLIKE:
+                    self.saved.pop(item_id, None)
+                    self._verdict([item_id], "dislike")
+                else:
+                    self._verdict([item_id], "like")
+            case PairEvent(left_id=left, right_id=right, outcome=outcome):
+                if left in self.removed or right in self.removed:
+                    return
+                self.comparisons.append((left, right, outcome))
+                if outcome is PairOutcome.BOTH:
+                    self._verdict([left, right], "like")
+                elif outcome is PairOutcome.NEITHER:
+                    self._verdict([left, right], "dislike")
+            case GridEvent(picked_ids=picked):
+                if picked:
+                    self._verdict(picked, "like")
+            case _:  # pragma: no cover (event kinds are closed)
+                raise TypeError(f"unsupported event {event!r}")
+
+    def _edit(self, event: InteractionEvent) -> None:
+        match event:
+            case RemoveItemEvent(item_id=item_id):
+                for d in (self.liked, self.disliked, self.skipped, self.saved):
+                    d.pop(item_id, None)
+                self.removed.setdefault(item_id, None)
+                self.comparisons = [c for c in self.comparisons if item_id not in (c[0], c[1])]
+            case SetExplorationEvent(value=value):
+                self.exploration = value
+            case _:
+                pass  # facet edits are handled by the strategy
+
+    def freeze(self, base: InteractionLedger) -> InteractionLedger:
+        """``base`` with every derived field replaced by this builder's."""
+        return replace(
+            base,
+            liked=tuple(self.liked),
+            disliked=tuple(self.disliked),
+            skipped=tuple(self.skipped),
+            saved=tuple(self.saved),
+            removed=tuple(self.removed),
+            seen=tuple(self.seen),
+            comparisons=tuple(self.comparisons),
+            interaction_count=self.interaction_count,
+            exploration=self.exploration,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,20 +206,6 @@ class InteractionLedger:
         """Items that must not be shown again by ``select_next`` (seen or removed)."""
         return frozenset(self.seen) | frozenset(self.removed)
 
-    def _verdict(self, items: Iterable[str], verdict: str) -> InteractionLedger:
-        removed = set(self.removed)
-        items = [i for i in items if i not in removed]
-        liked = _drop(self.liked, items)
-        disliked = _drop(self.disliked, items)
-        skipped = _drop(self.skipped, items)
-        if verdict == "like":
-            liked = _add(liked, items)
-        elif verdict == "dislike":
-            disliked = _add(disliked, items)
-        else:
-            skipped = _add(skipped, items)
-        return replace(self, liked=liked, disliked=disliked, skipped=skipped)
-
     def apply(self, event: InteractionEvent, catalog: CatalogView) -> InteractionLedger:
         """Return the ledger after ``event``, which gets ``seq = event_count + 1``.
 
@@ -146,8 +221,9 @@ class InteractionLedger:
             return replace(self, event_count=seq)
         if isinstance(event, UndoEvent):
             return self._undo(event.target_seq, seq)
-        led = self._effect(event)
-        return replace(led, event_count=seq, history=(*self.history, (seq, event)))
+        builder = _Builder(self)
+        builder.effect(event)
+        return replace(builder.freeze(self), event_count=seq, history=(*self.history, (seq, event)))
 
     def _undo(self, target: int, seq: int) -> InteractionLedger:
         if all(s != target for s, _ in self.history):
@@ -159,64 +235,15 @@ class InteractionLedger:
                 reason = "is not an evidence or edit event (served / undo cannot be undone)"
             raise InvalidUndoError(f"undo at seq {seq}: seq {target} {reason}")
         kept = tuple(obs for obs in self.history if obs[0] != target)
-        led = InteractionLedger()
+        builder = _Builder()
         for _, ev in kept:
-            led = led._effect(ev)
+            builder.effect(ev)
         return replace(
-            led,
+            builder.freeze(InteractionLedger()),
             event_count=seq,
             history=kept,
             undone=tuple(sorted((*self.undone, target))),
         )
-
-    def _effect(  # noqa: PLR0911 (one return per event kind)
-        self, event: InteractionEvent
-    ) -> InteractionLedger:
-        """Apply the derived-field effect of an evidence or edit event (ids already valid)."""
-        if is_edit(event):
-            return self._apply_edit(event)
-        ids = event_item_ids(event)
-        led = replace(self, seen=_add(self.seen, ids), interaction_count=self.interaction_count + 1)
-        removed = set(self.removed)
-        match event:
-            case SwipeEvent(item_id=item_id, verdict=verdict):
-                return led._verdict([item_id], verdict.value)
-            case FeedEvent(item_id=item_id, verdict=verdict):
-                if verdict is FeedVerdict.SAVE and item_id not in removed:
-                    led = replace(led, saved=_add(led.saved, [item_id]))
-                if verdict is FeedVerdict.DISLIKE:
-                    led = replace(led, saved=_drop(led.saved, [item_id]))
-                    return led._verdict([item_id], "dislike")
-                return led._verdict([item_id], "like")
-            case PairEvent(left_id=left, right_id=right, outcome=outcome):
-                if left in removed or right in removed:
-                    return led
-                led = replace(led, comparisons=(*led.comparisons, (left, right, outcome)))
-                if outcome is PairOutcome.BOTH:
-                    return led._verdict([left, right], "like")
-                if outcome is PairOutcome.NEITHER:
-                    return led._verdict([left, right], "dislike")
-                return led
-            case GridEvent(picked_ids=picked):
-                return led._verdict(picked, "like") if picked else led
-        raise TypeError(f"unsupported event {event!r}")  # pragma: no cover
-
-    def _apply_edit(self, event: InteractionEvent) -> InteractionLedger:
-        match event:
-            case RemoveItemEvent(item_id=item_id):
-                gone = [item_id]
-                return replace(
-                    self,
-                    liked=_drop(self.liked, gone),
-                    disliked=_drop(self.disliked, gone),
-                    skipped=_drop(self.skipped, gone),
-                    saved=_drop(self.saved, gone),
-                    removed=_add(self.removed, gone),
-                    comparisons=tuple(c for c in self.comparisons if item_id not in (c[0], c[1])),
-                )
-            case SetExplorationEvent(value=value):
-                return replace(self, exploration=value)
-        return self  # facet edits are handled by the strategy
 
     # ---------------------------------------------------------------------------- serialization
 

@@ -16,7 +16,7 @@ export default function BrowsePage({ params }: PageProps<"/s/[sessionId]/browse"
   return (
     <Suspense
       fallback={
-        <main id="main" className="mx-auto flex w-full max-w-[360px] flex-1 flex-col items-center px-5 pt-24">
+        <main className="mx-auto flex w-full max-w-[360px] flex-1 flex-col items-center px-5 pt-24">
           <SkeletonPlinth />
         </main>
       }

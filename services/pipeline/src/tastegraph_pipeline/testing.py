@@ -186,43 +186,81 @@ def build_abo(root: pathlib.Path, n_per_type: int = 6) -> dict[str, Any]:  # noq
 
 
 def fake_embed_stage(
-    paths: Paths, images_sd: Any, *, non_product: tuple[str, ...] = (), dim: int = 32
+    paths: Paths,
+    images_sd: Any,
+    *,
+    non_product: tuple[str, ...] = (),
+    scene: tuple[str, ...] = (),
+    dim: int = 32,
+    full: bool = True,
 ) -> Any:
     """An embed-stage directory without torch: a Gaussian vector seeded by the image's sha256
-    (identical bytes -> identical vector; different images -> near-orthogonal)."""
+    (identical bytes -> identical vector; different images -> near-orthogonal).
+
+    ``full`` (default) writes every default space like the real stage: SigLIP 2 and DINOv2
+    (served), the held-out CLIP (``served: false``) and the derived hybrid; otherwise only
+    SigLIP 2 (the Phase 1 layout)."""
     from tastegraph_pipeline.cache import stage_dir, stage_key
-    from tastegraph_pipeline.embedders import get_spec
+    from tastegraph_pipeline.embedders import HYBRID, get_spec, hybrid_embeddings
     from tastegraph_pipeline.images import load_images
 
     rows = load_images(images_sd)
     ids = [r["item_id"] for r in rows]
-    vecs = []
-    for r in rows:
-        rng = np.random.default_rng(int(r["sha256"][:15], 16))
-        v = rng.standard_normal(dim)
-        vecs.append(v / np.linalg.norm(v))
-    arr = np.asarray(vecs, dtype=np.float32)
+    names = ("siglip2-base", "dinov2-base", "clip-heldout") if full else ("siglip2-base",)
+    dims = {"siglip2-base": dim, "dinov2-base": dim - 8, "clip-heldout": 16}
     sd = stage_dir(
-        paths.derived_dir, "embed", stage_key("embed", "fake", {}, {"images": images_sd.key})
+        paths.derived_dir,
+        "embed",
+        stage_key("embed", "fake", {"full": full}, {"images": images_sd.key}),
     )
     sd.prepare()
     (sd.path / "ids.json").write_text(json.dumps(ids))
-    np.save(sd.path / "siglip2-base.npy", arr)
+    arrays: dict[str, np.ndarray] = {}
+    for m, name in enumerate(names):
+        vecs = []
+        for r in rows:
+            rng = np.random.default_rng(int(r["sha256"][:15], 16) + 7919 * m)
+            v = rng.standard_normal(dims[name])
+            vecs.append(v / np.linalg.norm(v))
+        arrays[name] = np.asarray(vecs, dtype=np.float32)
+        np.save(sd.path / f"{name}.npy", arrays[name])
     zs = {
-        i: {"p_non_product": 0.99 if i in non_product else 0.01, "top_prompt": "fake"} for i in ids
+        i: {
+            "p_non_product": 0.99 if i in non_product else 0.01,
+            "p_scene": 0.9 if i in scene else 0.01,
+            "top_kind": "fake",
+        }
+        for i in ids
     }
     (sd.path / "zeroshot.json").write_text(json.dumps(zs))
-    spec = get_spec("siglip2-base")
-    sd.finish(
-        {
-            "models": [
-                {
-                    "name": "siglip2-base",
-                    "hf_id": spec.hf_id,
-                    "model_version": spec.model_version,
-                    "dim": dim,
-                }
-            ]
+    models = []
+    for name in names:
+        spec = get_spec(name)
+        models.append(
+            {
+                "name": name,
+                "hf_id": spec.hf_id,
+                "revision": spec.revision,
+                "model_version": spec.model_version,
+                "dim": dims[name],
+                "served": spec.served,
+                "device": "cpu",
+                "timing": {"forward_ms_per_image_steady": 0.0},
+            }
+        )
+    hybrid = None
+    if full:
+        h = hybrid_embeddings(arrays["siglip2-base"], arrays["dinov2-base"], HYBRID.w)
+        np.save(sd.path / f"{HYBRID.name}.npy", h)
+        hybrid = {
+            "name": HYBRID.name,
+            "hf_id": HYBRID.hf_id,
+            "model_version": HYBRID.model_version,
+            "parts": list(HYBRID.parts),
+            "w": HYBRID.w,
+            "dim": int(h.shape[1]),
+            "served": True,
+            "derived": True,
         }
-    )
+    sd.finish({"n_items": len(ids), "models": models, "hybrid": hybrid})
     return sd

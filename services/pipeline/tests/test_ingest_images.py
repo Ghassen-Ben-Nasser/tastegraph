@@ -136,7 +136,7 @@ def test_process_one_variants(tmp_path) -> None:  # type: ignore[no-untyped-def]
         assert v["bytes"] == (tmp_path / "media" / v["key"]).stat().st_size
     assert row["blur_data_url"].startswith("data:image/webp;base64,")
     blur = Image.open(io.BytesIO(base64.b64decode(row["blur_data_url"].split(",", 1)[1])))
-    assert blur.width == 16
+    assert blur.width == 12  # UX-13: 12 px lossless
     assert row["pad_rgb"] == [255, 255, 255]
     assert (tmp_path / "src" / "img1.jpg").is_file()
     small = process_one(

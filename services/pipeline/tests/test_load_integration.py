@@ -49,8 +49,8 @@ def _stages(paths: Paths, limit: int | None) -> dict[str, object]:
     sd_i = ingest.run(paths, limit=limit, seed=0)
     sd_img = images.run(paths, sd_i, workers=1)
     sd_e = fake_embed_stage(paths, sd_img)
-    sd_d = dedupe.run(paths, sd_img, sd_e)
-    sd_p = project.run(paths, sd_e, sd_d, pca_dim=8, k=5, seed=0)
+    sd_d = dedupe.run(paths, sd_img, sd_e, sd_i)
+    sd_p = project.run(paths, sd_e, sd_d, sd_i, pca_dim=8, k=5, seed=0)
     return {
         "ingest_sd": sd_i,
         "images_sd": sd_img,
@@ -68,11 +68,14 @@ def test_load_is_idempotent_and_catalog_view_builds(
     m1 = load.run(abo_paths, **st, database_url=fresh_db, store=store)  # type: ignore[arg-type]
     n = m1["n_items"]
     assert m1["db_rows_items"] == n
-    assert m1["db_rows_embeddings"] == n
-    assert m1["db_rows_projections"] == 3
-    assert m1["db_rows_projection_points"] == 3 * n
+    # three served spaces (SigLIP 2, DINOv2, hybrid); the held-out CLIP space is never loaded
+    assert [m["name"] for m in m1["models"]] == ["siglip2-base", "dinov2-base", "hybrid"]
+    assert m1["db_rows_embeddings"] == 3 * n
+    assert m1["db_rows_projections"] == 9
+    assert m1["db_rows_projection_points"] == 9 * n
     assert m1["media"]["uploaded"] == 2 * n
-    assert m1["hnsw_indexes"][0].startswith("ix_embeddings_hnsw_")
+    assert len(m1["hnsw_indexes"]) == 3
+    assert all(h.startswith("ix_embeddings_hnsw_") for h in m1["hnsw_indexes"])
 
     m2 = load.run(abo_paths, **st, database_url=fresh_db, store=store)  # type: ignore[arg-type]
     assert m2["media"] == {**m1["media"], "uploaded": 0, "skipped_existing": 2 * n}
@@ -90,8 +93,17 @@ def test_load_is_idempotent_and_catalog_view_builds(
         def q(sql: str, *args: object) -> list[tuple[object, ...]]:
             return c.execute(sql, args).fetchall()  # type: ignore[arg-type]
 
+        assert q("SELECT count(*) FROM embeddings WHERE model ILIKE %s", "%clip%")[0][0] == 0
+        models = {str(r[0]) for r in q("SELECT DISTINCT model FROM embeddings")}
+        assert models == {spec.hf_id, "facebook/dinov2-base", "hybrid:siglip2+dinov2"}
+        hdim = q("SELECT DISTINCT dim FROM embeddings WHERE model = 'hybrid:siglip2+dinov2'")
+        assert hdim == [(32 + 24,)]
         proj = {
-            k: (i, v) for i, k, v in q("SELECT id, kind, version FROM projections WHERE is_active")
+            k: (i, v)
+            for i, k, v in q(
+                "SELECT id, kind, version FROM projections WHERE is_active AND model = %s",
+                spec.hf_id,
+            )
         }
         assert set(proj) == {"pca", "umap2d", "kmedoids"}
         assert len({v for _, v in proj.values()}) == 1
@@ -139,9 +151,18 @@ def test_load_is_idempotent_and_catalog_view_builds(
         img = q("SELECT storage_key, variants, blur_data_url, width FROM item_images LIMIT 1")[0]
         assert str(img[0]).endswith("/256.webp")
         assert {v["format"] for v in img[1]} == {"avif", "webp"}  # type: ignore[attr-defined]
+        attrs = q("SELECT attributes FROM items LIMIT 1")[0][0]
+        assert attrs["photo"]["photo_kind"] in dedupe.PHOTO_KINDS  # type: ignore[index]
+        km = q("SELECT artifact FROM projections WHERE kind = 'kmedoids' AND is_active LIMIT 1")
+        clusters = km[0][0]["clusters"]  # type: ignore[index]
+        assert len(clusters) == 5
+        assert {"label", "size", "top", "medoid_item_id", "umap_centroid"} <= set(clusters[0])
         assert str(img[2]).startswith("data:image/webp;base64,")
         assert store.exists(str(img[0]))
-        art = q("SELECT artifact FROM projections WHERE kind = 'pca' AND is_active")[0][0]
+        art = q(
+            "SELECT artifact FROM projections WHERE kind = 'pca' AND is_active AND model = %s",
+            spec.hf_id,
+        )[0][0]
         comps = load.decode_b64_array(art["components"])  # type: ignore[index]
         assert comps.shape == (8, 32)
 
@@ -154,8 +175,51 @@ def test_reload_with_smaller_catalog_deactivates(
     small = load.run(abo_paths, **_stages(abo_paths, 14), database_url=fresh_db, store=store)  # type: ignore[arg-type]
     assert small["db_active_items"] == small["n_items"] < full["n_items"]
     assert small["items_deactivated"] == full["n_items"] - small["n_items"]
-    assert small["db_rows_projections"] == 6  # old versions kept, inactive
+    assert small["db_rows_projections"] == 18  # old versions kept, inactive
     with psycopg.connect(fresh_db) as c:
         active = c.execute("SELECT count(*) FROM projections WHERE is_active").fetchone()
         assert active is not None
-        assert active[0] == 3
+        assert active[0] == 9
+
+
+def _active(db: str) -> list[tuple[str, str, str, str]]:
+    with psycopg.connect(db) as c:
+        rows = c.execute(
+            "SELECT model, model_version, kind, version FROM projections WHERE is_active "
+            "ORDER BY model, kind"
+        ).fetchall()
+    return [(str(a), str(b), str(c_), str(d)) for a, b, c_, d in rows]
+
+
+def test_c7_one_active_version_per_model_and_reactivation(
+    abo_paths: Paths, fresh_db: str, tmp_path: pathlib.Path
+) -> None:
+    """C7: activation must not depend on ``projections.created_at`` (never updated by the
+    upsert). After any load or re-activation there is exactly one active row per
+    (model, kind) across *all* model versions, so the API's newest-first ordering is moot."""
+    store = LocalFSStore(tmp_path / "media")
+    a = load.run(abo_paths, **_stages(abo_paths, None), database_url=fresh_db, store=store)  # type: ignore[arg-type]
+    # A stale active projection of the same model under another model_version (e.g. an older
+    # embedding revision) must be deactivated by the next load.
+    with psycopg.connect(fresh_db) as c:
+        c.execute(
+            "INSERT INTO projections (model, model_version, kind, version, params, n_items, "
+            "is_active, created_at) VALUES (%s, 'old-rev+pad-white-square/v1', 'pca', 'pv0-old', "
+            "'{}'::jsonb, 0, true, now() + interval '1 day')",
+            (get_spec("siglip2-base").hf_id,),
+        )
+        c.commit()
+    b = load.run(abo_paths, **_stages(abo_paths, 14), database_url=fresh_db, store=store)  # type: ignore[arg-type]
+    assert a["projection_version"] != b["projection_version"]
+    act = _active(fresh_db)
+    assert len(act) == 9
+    assert {v for *_, v in act} == {b["projection_version"]}
+    assert len({(m, k) for m, _, k, _ in act}) == 9
+    # roll back to A (older rows, older created_at): A becomes the only active version
+    rep = load.activate_projection_version(fresh_db, a["projection_version"])
+    assert len(rep["activated"]) == 9
+    act = _active(fresh_db)
+    assert {v for *_, v in act} == {a["projection_version"]}
+    assert len(act) == 9
+    with pytest.raises(LookupError):
+        load.activate_projection_version(fresh_db, "pv-does-not-exist")

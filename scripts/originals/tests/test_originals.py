@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import io
 import json
 import pathlib
@@ -339,6 +340,29 @@ def test_fetch_budget_stop_and_dry_run(tmp_path: pathlib.Path, catalog: dict[str
     )
     assert r2["status"] == "dry_run"
     assert r2["planned_bytes"] == 1000 + 1000 + 2 * 777
+    assert r2["to_download_bytes"] == r2["planned_bytes"]
+    assert r2["already_present_images"] == 0
+
+
+def test_dry_run_counts_already_present_bytes(
+    tmp_path: pathlib.Path, catalog: dict[str, object]
+) -> None:
+    """The pipeline's disk guard uses ``to_download_bytes``: files left by an earlier run with
+    the planned size are not downloaded again, so they must not count against free space."""
+    objects = catalog["objects"]
+    data = catalog["data"]
+    assert isinstance(objects, dict)
+    assert isinstance(data, dict)
+    present = tmp_path / "out" / "original" / "0a" / "0a000001.jpg"
+    present.parent.mkdir(parents=True)
+    present.write_bytes(data["0a/0a000001.jpg"])
+    truncated = tmp_path / "out" / "original" / "0c" / "0c000003.png"
+    truncated.parent.mkdir(parents=True)
+    truncated.write_bytes(b"x")  # wrong size: still to download
+    r = fetch_selected.run(_fetch_args(tmp_path, catalog, "--dry-run"), lambda: FakeClient(objects))
+    assert r["already_present_images"] == 1
+    assert r["already_present_bytes"] == 1000
+    assert r["to_download_bytes"] == 1000 + 2 * 777
 
 
 def test_read_selection_formats(tmp_path: pathlib.Path) -> None:
@@ -377,3 +401,92 @@ def test_range_client_rejects_non_206() -> None:
         client.get_range("/missing", 0, 2)
     with pytest.raises(abo_http.HttpError):
         client.get("/missing")
+
+
+# ------------------------------------------------------------------ SEC-P2-03: ETag checks
+
+
+class Md5EtagClient(FakeClient):
+    """HEAD returns each object's real single-part ETag (its MD5); GET may serve ``bodies``
+    (same size, other bytes) instead, as a tampering or corrupting server would."""
+
+    def __init__(self, objects: dict[str, bytes], bodies: dict[str, bytes] | None = None) -> None:
+        super().__init__(objects)
+        self.bodies = bodies or {}
+
+    def _request(
+        self, method: str, path: str, headers: dict[str, str]
+    ) -> tuple[int, dict[str, str], bytes]:
+        status, h, body = super()._request(method, path, headers)
+        if status == 200 and path in self.objects:
+            h["etag"] = (
+                '"' + hashlib.md5(self.objects[path], usedforsecurity=False).hexdigest() + '"'
+            )
+            if method == "GET" and path in self.bodies:
+                body = self.bodies[path]
+        return status, h, body
+
+
+def test_etag_md5_parsing() -> None:
+    md5 = "a897358a16335b31b86a3a06fb346ed2"
+    assert fetch_selected.etag_md5(f'"{md5}"') == md5
+    assert fetch_selected.etag_md5(f'W/"{md5.upper()}"') == md5
+    assert fetch_selected.etag_md5('"a897358a16335b31b86a3a06fb346ed2-4"') is None  # multipart
+    assert fetch_selected.etag_md5('"e1"') is None
+    assert fetch_selected.etag_md5("") is None
+
+
+def test_fetch_rejects_body_that_does_not_match_etag(
+    tmp_path: pathlib.Path, catalog: dict[str, object]
+) -> None:
+    objects = catalog["objects"]
+    assert isinstance(objects, dict)
+    key = "/images/original/0a/0a000001.jpg"
+    tampered = {key: b"\x00" * len(objects[key])}  # same size: only the digest can tell
+    with pytest.raises(RuntimeError, match="does not match ETag"):
+        fetch_selected.run(_fetch_args(tmp_path, catalog), lambda: Md5EtagClient(objects, tampered))
+    assert not (tmp_path / "out" / "original" / "0a" / "0a000001.jpg").exists()
+
+
+def test_fetch_records_etag_and_accepts_matching_body(
+    tmp_path: pathlib.Path, catalog: dict[str, object]
+) -> None:
+    objects = catalog["objects"]
+    assert isinstance(objects, dict)
+    r = fetch_selected.run(_fetch_args(tmp_path, catalog), lambda: Md5EtagClient(objects))
+    assert r["status"] == "ok"
+    assert r["fetched"] == 2
+    rows = [json.loads(x) for x in (tmp_path / "out" / "manifest.jsonl").read_text().splitlines()]
+    for row in rows:
+        body = objects[f"/images/original/{row['path']}"]
+        assert row["etag"] == hashlib.md5(body, usedforsecurity=False).hexdigest()
+
+
+def test_reused_file_with_planned_size_but_wrong_content_is_refetched(
+    tmp_path: pathlib.Path, catalog: dict[str, object]
+) -> None:
+    objects = catalog["objects"]
+    assert isinstance(objects, dict)
+    dest = tmp_path / "out" / "original" / "0a" / "0a000001.jpg"
+    dest.parent.mkdir(parents=True)
+    good = objects["/images/original/0a/0a000001.jpg"]
+    dest.write_bytes(b"\x07" * len(good))  # planned size, wrong bytes
+    r = fetch_selected.run(_fetch_args(tmp_path, catalog), lambda: Md5EtagClient(objects))
+    assert dest.read_bytes() == good
+    assert r["fetched"] == 2
+    assert r["skipped_existing"] == 0
+    # A second run reuses both files: their content now matches the ETag.
+    r2 = fetch_selected.run(_fetch_args(tmp_path, catalog), lambda: Md5EtagClient(objects))
+    assert r2["skipped_existing"] == 2
+
+
+def test_multipart_etag_falls_back_to_size_check(
+    tmp_path: pathlib.Path, catalog: dict[str, object]
+) -> None:
+    objects = catalog["objects"]
+    assert isinstance(objects, dict)
+    r = fetch_selected.run(
+        _fetch_args(tmp_path, catalog), lambda: FakeClient(objects, etag='"0123abcd-3"')
+    )
+    assert r["status"] == "ok"
+    assert r["fetched"] == 2

@@ -1,0 +1,147 @@
+"use client";
+
+import { X } from "lucide-react";
+
+import type { Facet, ItemSummary } from "@/lib/api";
+import { confidenceStep, confidenceWords, supportWords } from "@/lib/confidence";
+import { cn } from "@/lib/utils";
+
+import { Plinth } from "../plinth";
+import { Button } from "../ui/button";
+
+export const BOOST_LEVELS = [1, 1.5, 2] as const;
+export type BoostLevel = (typeof BOOST_LEVELS)[number];
+
+/** The boost step closest to the facet's current boost (the API stores a free multiplier). */
+export function nearestBoost(boost: number): BoostLevel {
+  let best: BoostLevel = 1;
+  for (const b of BOOST_LEVELS) if (Math.abs(b - boost) < Math.abs(best - boost)) best = b;
+  return best;
+}
+
+/** `boost_facet` multiplies the current boost, so reaching a target needs target / current. */
+export function boostFactor(current: number, target: number): number {
+  return target / (current > 0 ? current : 1);
+}
+
+function shareWords(weight: number): string {
+  if (weight >= 0.6) return "most of your likes";
+  if (weight >= 0.3) return "a good share of your likes";
+  return "a small share of your likes";
+}
+
+function boostLabel(b: number): string {
+  return b === 1 ? "×1" : `×${b}`;
+}
+
+export interface FacetCardProps {
+  facet: Facet;
+  index: number;
+  disabled?: boolean;
+  onMute: (muted: boolean) => void;
+  onBoost: (target: BoostLevel) => void;
+  onRemoveItem: (item: ItemSummary) => void;
+}
+
+/**
+ * One facet of the person's taste: four representative plinths, the guessed label in italic serif,
+ * confidence in words with a three-step meter and its supporting count, a share-of-likes bar, and
+ * the edits (mute, boost, remove a piece). Muting dims the facet's pieces, never its controls.
+ */
+export function FacetCard({ facet, index, disabled = false, onMute, onBoost, onRemoveItem }: FacetCardProps) {
+  const step = confidenceStep(facet.confidence, facet.supporting_interactions);
+  const boost = nearestBoost(facet.boost);
+  const titleId = `facet-${facet.id}-title`;
+  const label = facet.label ?? "A look we can't name yet";
+
+  return (
+    <article
+      aria-labelledby={titleId}
+      className="flex flex-col gap-4 rounded-control bg-shelf p-5"
+      data-testid="facet-card"
+      data-facet-id={facet.id}
+      data-muted={facet.muted || undefined}
+    >
+      <ul
+        className={cn("grid grid-cols-4 gap-2 transition-opacity duration-(--duration-quick)", facet.muted && "opacity-50")}
+        aria-label={`Pieces that represent ${label}`}
+      >
+        {facet.representative_items.slice(0, 4).map((item) => (
+          <li key={item.id} className="group relative">
+            <Plinth item={item} sizes="96px" maxObjectPx={96} />
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`Remove from profile: ${item.title}`}
+              onClick={() => onRemoveItem(item)}
+              className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-plinth text-ink-2 ring-1 ring-control-edge hover:text-ink focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(pointer:coarse)]:size-8"
+              data-testid="remove-item"
+            >
+              <X aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="flex flex-col gap-1">
+        <h3 id={titleId} className={cn("hedge text-facet text-ink", facet.muted && "text-ink-2")}>
+          <span className="sr-only">Facet {index + 1}: </span>
+          {label}
+        </h3>
+        <p className="flex items-center gap-2 text-label text-ink-2" data-testid="facet-confidence">
+          <span aria-hidden="true" className="inline-flex gap-0.5">
+            {[1, 2, 3].map((i) => (
+              <span key={i} className={cn("h-3 w-1.5 rounded-[1px]", i <= step ? "bg-verdigris" : "bg-hairline ring-1 ring-control-edge ring-inset")} />
+            ))}
+          </span>
+          {confidenceWords(facet.confidence, facet.supporting_interactions)}, {supportWords(facet.supporting_interactions)}
+        </p>
+        <div className="mt-1 flex items-center gap-2 text-caption text-ink-3">
+          <span aria-hidden="true" className="h-1 w-24 overflow-hidden rounded-full bg-hairline">
+            <span className="block h-full bg-ink-2" style={{ width: `${Math.round(facet.weight * 100)}%` }} />
+          </span>
+          <span>Holds {shareWords(facet.weight)}</span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          aria-pressed={facet.muted}
+          aria-label={`Mute ${label}`}
+          disabled={disabled}
+          onClick={() => onMute(!facet.muted)}
+          className={cn(facet.muted && "border-ink-2 bg-plinth text-ink")}
+          data-testid="mute-facet"
+        >
+          {facet.muted ? "Muted" : "Mute"}
+        </Button>
+        {facet.muted && (
+          <span className="text-label text-ink-3" data-testid="muted-note">
+            Won&apos;t shape recommendations
+          </span>
+        )}
+        <div role="radiogroup" aria-label={`Boost ${label}`} className="inline-flex rounded-full ring-1 ring-control-edge">
+          {BOOST_LEVELS.map((b) => (
+            <button
+              key={b}
+              type="button"
+              role="radio"
+              aria-checked={boost === b}
+              aria-label={`Boost ${boostLabel(b)}`}
+              disabled={disabled}
+              onClick={() => boost !== b && onBoost(b)}
+              className={cn(
+                "min-h-8 min-w-11 rounded-full px-2 text-label font-medium text-ink-2 [@media(pointer:coarse)]:min-h-12",
+                boost === b && "bg-verdigris text-plinth",
+              )}
+            >
+              {boostLabel(b)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </article>
+  );
+}

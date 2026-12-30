@@ -2,20 +2,23 @@
 
 import { AnimatePresence } from "framer-motion";
 import { ArrowDown, ArrowLeft, ArrowRight, Undo2 } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import type { SessionApi, StageProgressData, SwipeVerdict } from "@/lib/api";
 import { categoryLabel } from "@/lib/media";
 import { countLabel, stageFor } from "@/lib/progress";
+import { useBodyFlag } from "@/lib/body-flag";
 import { cn } from "@/lib/utils";
+import { characterShortcutBlocked } from "@/lib/shortcut-prefs";
 
 import { Kbd } from "../kbd";
 import { LiveRegion } from "../live-region";
 import { useMotionPrefs } from "../motion-prefs";
 import { Plinth, SkeletonPlinth } from "../plinth";
 import { EmptyState, ErrorPanel, OfflineBanner } from "../states/error-panel";
+import { SessionFullPanel } from "../states/session-full";
 import { Button } from "../ui/button";
-import { CARD_OBJECT_MAX_PX, CARD_SIZES, SwipeCard, type ExitCustom } from "./swipe-card";
+import { SwipeCard, cardObjectPx, cardPlinthClass, cardSizes, type ExitCustom } from "./swipe-card";
 import { useSwipeDeck } from "./use-swipe-deck";
 
 function subscribeOnline(callback: () => void) {
@@ -69,6 +72,9 @@ export function SwipeDeck({
   exhaustedAction,
   retryDelaysMs,
 }: SwipeDeckProps) {
+  const deckHelpId = useId();
+  const offlineReasonId = useId();
+  useBodyFlag("bottom-bar");
   const { reduced } = useMotionPrefs();
   const online = useOnline();
   const deck = useSwipeDeck({ api, onStageComplete, retryDelaysMs });
@@ -90,7 +96,7 @@ export function SwipeDeck({
   const count = countLabel(swipe);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (isTypingTarget(e.target) || e.altKey) return;
+    if (isTypingTarget(e.target) || e.altKey || characterShortcutBlocked(e)) return;
     const undoChord = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z";
     if (undoChord || (!e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "u")) {
       e.preventDefault();
@@ -107,6 +113,7 @@ export function SwipeDeck({
 
   const exitCustom: ExitCustom = { verdict: deck.exit?.verdict ?? null, reduced };
 
+  if (status === "full") return <SessionFullPanel sessionId={api.sessionId} />;
   if (status === "gone") {
     return (
       <ErrorPanel title="That session isn't available any more." action={goneAction}>
@@ -147,12 +154,12 @@ export function SwipeDeck({
         role="group"
         aria-roledescription="card"
         aria-label={current ? current.item.title : "Loading the next piece"}
-        aria-describedby="deck-help"
+        aria-describedby={deckHelpId}
         onKeyDown={onKeyDown}
         className="deck-surface flex w-full flex-col items-center"
         data-testid="swipe-deck"
       >
-        <p id="deck-help" className="sr-only">
+        <p id={deckHelpId} className="sr-only">
           Right arrow: like. Left arrow: not for me. Down arrow: not sure. U: undo.
         </p>
         <h1 className="text-center text-h2 font-medium text-ink">Would you put this in a room?</h1>
@@ -160,11 +167,17 @@ export function SwipeDeck({
           {count}
         </p>
 
-        <div className="deck-stage relative mt-6 aspect-square w-full max-w-[360px] sm:mt-8" data-testid="deck-stage">
+        <div
+          className={cn(
+            "deck-stage relative mt-4 aspect-square w-[min(100%,calc(100dvh-22rem))] sm:mt-8 sm:w-full",
+            cardPlinthClass(current?.item ?? null),
+          )}
+          data-testid="deck-stage"
+        >
           {/* Only one card peeks: the next one sits behind at 0.96 and doubles as a prefetch. */}
           {behind && (
             <div aria-hidden="true" inert className="absolute inset-0 scale-[0.96]">
-              <Plinth item={behind.item} sizes={CARD_SIZES} maxObjectPx={CARD_OBJECT_MAX_PX} decorative />
+              <Plinth item={behind.item} sizes={cardSizes(behind.item)} maxObjectPx={cardObjectPx(behind.item)} decorative />
             </div>
           )}
           <AnimatePresence custom={exitCustom} initial={false}>
@@ -184,7 +197,7 @@ export function SwipeDeck({
         </div>
 
         {/* Wall label: left-aligned to the plinth edge, two lines at most. */}
-        <div className="mt-4 h-[4.25rem] w-full max-w-[360px] text-left">
+        <div className={cn("mt-3 h-[4.25rem] w-[min(100%,calc(100dvh-22rem))] text-left sm:mt-4 sm:w-full", cardPlinthClass(current?.item ?? null))}>
           {current && (
             <>
               <p className="line-clamp-2 text-label font-medium text-ink" title={current.item.title}>
@@ -195,18 +208,34 @@ export function SwipeDeck({
           )}
         </div>
 
-        {/* Desktop: inline buttons. Mobile: fixed bottom bar, three equal 56px targets. */}
+        {/*
+          Desktop: inline buttons, Undo below. Mobile (review UX-12): one fixed bottom bar with
+          Undo and the three reactions as labelled 56px targets, so nothing on the deck scrolls.
+        */}
         <div
+          data-bottom-bar
           className={cn(
-            "fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 gap-2 bg-wall/95 px-5 pt-3 pb-safe backdrop-blur-sm",
-            "sm:static sm:mt-4 sm:flex sm:justify-center sm:gap-3 sm:bg-transparent sm:p-0 sm:backdrop-blur-none",
+            "fixed inset-x-0 bottom-0 z-10 grid grid-cols-[3.5rem_1fr_1fr_1fr] gap-2 bg-wall/95 px-5 pt-3 pb-safe backdrop-blur-sm",
+            "sm:static sm:mt-4 sm:flex sm:flex-wrap sm:justify-center sm:gap-3 sm:bg-transparent sm:p-0 sm:backdrop-blur-none",
           )}
         >
+          <div className="contents sm:order-last sm:flex sm:basis-full sm:justify-center sm:pt-1">
+            <Button
+              variant="ghost"
+              className="h-14 flex-col gap-0.5 px-0 text-caption sm:h-8 sm:flex-row sm:gap-2 sm:px-3 sm:text-label"
+              disabled={!deck.canUndo || !online}
+              onClick={() => deck.undo()}
+            >
+              <Undo2 aria-hidden="true" strokeWidth={1.5} />
+              Undo
+              <Kbd>U</Kbd>
+            </Button>
+          </div>
           <Button
             variant="outline"
-            className="h-14 sm:h-11"
+            className="h-14 flex-col gap-0.5 px-1 sm:h-11 sm:flex-row sm:gap-2 sm:px-4"
             disabled={disabled}
-            aria-describedby={!online ? "offline-reason" : undefined}
+            aria-describedby={!online ? offlineReasonId : undefined}
             onClick={() => deck.react("dislike")}
           >
             <ArrowLeft aria-hidden="true" className="sm:hidden" strokeWidth={1.5} />
@@ -215,9 +244,9 @@ export function SwipeDeck({
           </Button>
           <Button
             variant="outline"
-            className="h-14 sm:h-11"
+            className="h-14 flex-col gap-0.5 px-1 sm:h-11 sm:flex-row sm:gap-2 sm:px-4"
             disabled={disabled}
-            aria-describedby={!online ? "offline-reason" : undefined}
+            aria-describedby={!online ? offlineReasonId : undefined}
             onClick={() => deck.react("skip")}
           >
             <ArrowDown aria-hidden="true" className="sm:hidden" strokeWidth={1.5} />
@@ -225,33 +254,21 @@ export function SwipeDeck({
             Not sure
           </Button>
           <Button
-            className="h-14 sm:h-11"
+            className="h-14 flex-col gap-0.5 px-1 sm:h-11 sm:flex-row sm:gap-2 sm:px-4"
             disabled={disabled}
-            aria-describedby={!online ? "offline-reason" : undefined}
+            aria-describedby={!online ? offlineReasonId : undefined}
             onClick={() => deck.react("like")}
           >
+            <ArrowRight aria-hidden="true" className="sm:hidden" strokeWidth={1.5} />
             Like
             <Kbd>→</Kbd>
-            <ArrowRight aria-hidden="true" className="sm:hidden" strokeWidth={1.5} />
           </Button>
         </div>
         {!online && (
-          <p id="offline-reason" className="sr-only">
+          <p id={offlineReasonId} className="sr-only">
             You&apos;re offline. Reactions will resume when you reconnect.
           </p>
         )}
-
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mt-4 mb-28 sm:mb-0"
-          disabled={!deck.canUndo || !online}
-          onClick={() => deck.undo()}
-        >
-          <Undo2 aria-hidden="true" strokeWidth={1.5} />
-          Undo
-          <Kbd>U</Kbd>
-        </Button>
       </div>
       <LiveRegion message={deck.announcement.message} nonce={deck.announcement.nonce} />
     </div>

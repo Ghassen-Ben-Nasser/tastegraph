@@ -115,3 +115,300 @@ The full finding table, with the regression test for each fix, is in
   MinIO is pinned to `RELEASE.2025-09-07T16-13-09Z`, the image already in the local cache.
 - **ABO archives are checked by SHA-256 (SEC-10).** The hashes in `infra/scripts/seed.sh` came
   from `shasum -a 256` over the size-verified archives in `data/raw/abo` (8.5 s for 3.3 GB).
+
+## 2026-12-29 — Phase 2: evaluation harness (`packages/eval`)
+
+- **Eval bundle format v1 is owned by `tastegraph_eval.bundle`.** It is the shared contract
+  with the data pipeline: `bundle.npz` + `attributes.json` + `manifest.json` under
+  `data/derived/eval_bundle/<projection_version>/`. Additive optional arrays: `reduced_<space>`,
+  `medoid_indices`, `umap_xy` (what the API serves) and `persona_text_emb`, the CLIP text
+  embeddings of the 40 committed persona prompts in `packages/eval/configs/personas.toml`. No
+  frozen interface changed.
+- **`report.json` is the served file, and `results.json` is an identical copy.** The brief and
+  OpenAPI name `docs/eval/report.json`; the Phase 2 task named `results.json`. Both are written.
+  The detailed schema (`docs/eval/SCHEMA.md`, `schema_version` 1) lives under the existing
+  `EvalReport` (`additionalProperties: true`, and the provenance fields are top level), so the
+  OpenAPI file did not change.
+- **Surprise: seen-item exclusion makes NDCG fall with more interactions.** Every strategy
+  excludes seen items from `recommend` by product design. On a 300-item synthetic catalog,
+  Rocchio's in-space NDCG@24 went down as the session went on (the relevant top 5% is 15 items,
+  and the session shows them). The fix is in the metric, not the strategies: the ideal DCG is
+  computed over the items not yet seen in that session. The smoke config also moved to a
+  1,500-item synthetic bundle (ADR-0007, "Implementation").
+- **Gate failures do not fail `make eval`.** The report records `pass` / `fail` / `skipped`,
+  and `--strict-gates` turns a failure into exit code 1 for CI if wanted. A crashed session
+  always fails the command, and crashed sessions are listed in `errors`.
+
+## 2026-12-29 — Phase 2: API completion (`services/api`)
+
+- **Every OpenAPI path is served.** This covers pair / grid `next` and events, stage
+  orchestration, multi-facet profile edits, explanation, Lab state, the strategy switch, the
+  catalog map and the eval report. `test_openapi_equivalence` now also asserts that the set of
+  draft operations equals the set of implemented operations.
+- **Additive interface changes** (ADR-0005, amendment "Phase 2"):
+  - `POST /v1/sessions/{id}/lab` for the side-by-side strategy comparison.
+  - `Explanation.score_parts`.
+  - `CatalogMap.thumbnail_urls` / `clusters` + `ClusterSummary`.
+  - `304` on `/v1/eval/report`.
+  - Problem types `session-event-limit` and `not-served`.
+  - There is no migration `0002`.
+- **The default strategy is `hybrid`.** If it is missing, the fallback is `rocchio_mmr`, then
+  `random`, with a warning, never a crash.
+- **SEC-04.**
+  - The per-session log cap is 2,000 rows (422 problem).
+  - `tastegraph-api-purge` purges sessions idle for more than `RETENTION_IDLE_DAYS` (30).
+- **Pair and grid events must answer a served selection, once.** The check reads the log's
+  `served` rows, not only the pending selection, so every pair of a `k>1` selection can be
+  answered.
+- **Surprise: the strategy switch deadlocked under concurrency.**
+  - Cause: `SELECT … FOR UPDATE` on `sessions` conflicts with the FK `KEY SHARE` lock that
+    event inserts hold.
+  - Fix: `FOR NO KEY UPDATE`.
+  - A second race could also lose an update: a writer that had read the session before a
+    switch committed into the old strategy's state. The writer's session touch now requires
+    the strategy to be unchanged.
+  - Found by `test_concurrent_switches_and_events_keep_the_log_replayable`, which passes 6 of
+    6 runs after the fix.
+- **The eval report path is `docs/eval/report.json`.** Compose mounts `docs/eval`
+  read-only and sets `TASTEGRAPH_EVAL_REPORT_PATH`. `results.json` is the fallback when the
+  path is unset.
+
+## 2026-12-29 — Phase 2: strategies B, C and hybrid (`packages/ml`)
+
+The details and measurements are in ADR-0004 "Implementation (Phase 2)" and "Phase 2 measurements".
+
+- **Registered names: `bayes_bt`, `multifacet`, `hybrid`.** These are the frozen `STRATEGY_NAMES` and OpenAPI `StrategyName` values. The C module file is `multi_facet.py`, but the strategy name has no underscore. All six canonical strategies are now implemented. No frozen interface changed: there are no new event kinds or OpenAPI fields, and no migration.
+- **Grid unpicked = "picked ≻ unpicked" comparisons at 0.25.** This is the ADR-0004 ablation alternative, made the default. Unary weak negatives remain for grids with no pick and behind `grid_pairwise=False`.
+- **B's state persists the observation list only.** `ŵ` and the Cholesky factor are derived lazily, which departs from the ADR text. A refit is cheaper than decoding the arrays, and a stale cache is impossible.
+- **Recommendations rank by posterior mean, not a Thompson draw**, with MMR and a slider-controlled share of Thompson wildcards. A sampled ranking would re-shuffle on every load.
+- **EIG uses 32 Gauss–Hermite nodes.** The measured error is below 1e-3 bits for `sd ≤ 4`, at 0.7 ms per 48-row shortlist.
+- **C's facet ids are a hash of the founding item**, so they are stable while evidence is appended. Removing the founder dissolves the facet.
+- **Surprise (Hypothesis):** the ledger drops a pair outright when either item was removed earlier, but the first evidence fold kept the surviving item's "both" row. The fold now mirrors the ledger.
+- **ML-8 stays deferred.** The load average was 9.6–48 during this work.
+
+## 2026-12-29 — Phase 2: data pipeline (`services/pipeline`)
+
+The numbers and commands are in [docs/data/pipeline_report.md](data/pipeline_report.md) and in
+the measurement sections of ADR-0001, ADR-0002 and ADR-0008.
+
+- **The served catalog is the whole capped catalog.** `make seed` defaults to `SEED_LIMIT=0`, and
+  `SEED_LIMIT=N` still takes a balanced slice. Result: 6,440 candidates → **4,872** kept.
+  - The Phase 1 brief expected about 5.6k kept items, but that figure predates the variant
+    collapse below, which removes 942 more.
+- **Hybrid is the served default.** The hybrid is `[√w·SigLIP ; √(1−w)·DINOv2]`, re-normalised,
+  1,536-d, with `w = 0.5`.
+  - `w = 0.5` holds until the ADR-0002 ablation on tuning users picks `w`.
+  - Pairwise cosine std: DINOv2 0.1476, SigLIP 0.0803. So at `w = 0.5` the ranking leans
+    towards DINOv2, and a spread-matched weight would be about `w = 0.65`.
+  - The API must run with `TASTEGRAPH_DEFAULT_EMBEDDING=hybrid`. That setting belongs to the
+    API; its code default is still `siglip2-base`.
+- **The held-out CLIP is embedded but never served.** CLIP B/32 has its own spec with
+  `served = False`. The load stage refuses it, so it goes into the eval bundle only, together
+  with the 40 persona prompts embedded by its text tower.
+- **The pipeline depends on `tastegraph-eval`.** The eval bundle is written with
+  `tastegraph_eval.bundle.write_bundle`, and the personas come from
+  `tastegraph_eval.personas.load_personas`. The eval package owns that format, so the pipeline
+  does not keep a second writer.
+- **ML-4: leader dedupe replaces union-find.** On the same duplicate relation, union-find would
+  remove 1,756 items, through components of up to 62 items. The leader pass removes 1,523, and
+  every removal has a direct duplicate among the kept items.
+- **UX-08: colour and size variants collapse.** Two items are variants when they have the same
+  canonical brand, the same display-title key and a SigLIP cosine ≥ 0.92.
+  - The threshold comes from contact sheets. The 0.92–0.95 band was all variants; 0.88–0.92
+    mixed in distinct Solimo clock designs.
+  - Titles v2 changed 1,101 of 6,440 titles.
+- **ML-6: the zero-shot score is a class-mean logit.** A kind's logit is the mean of its prompts'
+  logits, then `p_non_product = sigmoid(max non-product kind − max(product, room scene))`. It no
+  longer grows with the number of prompts.
+  - **Surprise:** the first version counted room scenes as non-product. Its ≥ 0.9 band was mostly
+    real sofas and beds photographed in a room. The prompts were rewritten (option grid,
+    placeholder, logo, dimension drawing, swatch), and room scenes now count on the product
+    side.
+- **Flat-graphic categories are exempt from the non-product filter.** These are wall art, frames
+  and clocks. Zero-shot cannot tell a print from a placeholder, and most of their high scores
+  were real products.
+  - The threshold is 0.95: 45 removals, all option grids, placeholders and logos. 23 items in
+    flat-graphic categories were above it and were kept.
+- **UX-09: lifestyle photos are tagged, not filtered.** Each item gets
+  `photo_kind ∈ {studio_white, studio_tinted, lifestyle}`.
+  - `lifestyle` means `p_scene ≥ 0.3`. The contact sheets show room shots down to 0.3 and studio
+    cut-outs below it.
+  - Only `studio_white` items can be k-medoids medoids, so the onboarding cards are clean
+    cut-outs: 3,342 eligible items out of 4,872.
+  - The tag is stored in `items.attributes.photo`. That is additive JSONB, with no schema change.
+  - Filtering was rejected because lifestyle shots are real products. 513 of the kept items are
+    lifestyle shots, and rugs are often shot on a floor.
+- **C7: one active projection version per model.** Activation deactivates every other active
+  projection of the same `(model, kind)` across model versions, in the same transaction. The
+  API can then rely on `is_active` alone and never needs `created_at`.
+  - `tastegraph-pipeline activate <version>` is the rollback.
+- **SEC-09 was relaxed for image ids.** The Phase 1 fix applied the item-id pattern to image ids
+  as well. That silently dropped 17,226 listings whose ABO image ids contain `+`: 111 items of
+  the capped catalog.
+  - Image ids now have their own allow-list, `[A-Za-z0-9+_-]{1,64}`. The ingest funnel matches
+  the survey again.
+  - **Surprise:** a security fix changed the dataset, and no test or count flagged it until the
+    funnel was compared to the survey.
+- **UX-13: the blur placeholder is a 12 px lossless WebP.** Phase 1 used 16 px q40 lossy, which
+  showed chroma noise. The p50 is now 241 bytes (345 characters) on a 400-image sample.
+- **Hi-res widths are 512 and 1024, with 256 kept as the fallback.** This is an ADR-0008
+  amendment, which listed 320/640/1024.
+  - Originals stay opt-in: `SEED_ORIGINALS=1`.
+  - A disk guard requires ≥ 5 GiB free after the projected download plus variants.
+- **Per-model vector cache.** The embed stage caches each model's vectors by spec, embedder code
+  and images stage. Retuning prompts took 7.3 s instead of about 8 minutes for three networks.
+- **Surprise: the Hugging Face xet download stalled.** The 605 MB CLIP weights stopped at
+  156 MB, and a retry started again from zero. With `HF_HUB_DISABLE_XET=1` (plain HTTP) the
+  download finished in 910 s. Network throughput on the day was about 0.3–0.5 MB/s, against
+  2.92 MB/s for ABO originals in Phase 1.
+
+## 2026-12-29 — Phase 2: integration and QA gate
+
+Full record: `docs/qa/phase2/README.md`.
+
+- **Compose serves the hybrid space.** The API code default stays `siglip2-base` (single-space
+  test catalogs rely on it). `infra/docker-compose.yml` now sets
+  `TASTEGRAPH_DEFAULT_EMBEDDING=${TASTEGRAPH_DEFAULT_EMBEDDING:-hybrid}`, as ADR-0002 states for
+  Phase 2. Sessions created on the compose stack report `hybrid:siglip2+dinov2` (1,536-d).
+- **The compose eval report path can be overridden.** `TASTEGRAPH_EVAL_REPORT_PATH` defaults to
+  `/app/docs/eval/report.json`. Pointing it at `/app/docs/eval/smoke/report.json` shows the
+  synthetic smoke report, which the page labels as preliminary and synthetic.
+- **Facet labels read catalog slugs as words.** `facet_label` (B, C and hybrid) turned
+  `media_console` into the map label "media_console". It now turns it into "media console".
+  This is a label only and does not affect ranking or replay.
+- **Wide evaluation tables scroll inside focusable regions.** On the real report, axe flagged
+  `scrollable-region-focusable` on mobile. The mock report never triggered it.
+- **e2e: mobile taps tolerate the stage ending.** On the real stack, the last swipe's response
+  can replace the deck with the interstitial after the next card has rendered. The old test
+  then waited for a button that no longer existed. This was a test race, not a product bug.
+
+## 2026-12-29 — Phase 2: evaluation run (`make eval`)
+
+- **The first full-run attempt crashed the machine.** 11 workers, no checkpoint, and other
+  projects on the same laptop pushed the load average to about 180; the machine rebooted at
+  about 2,000 of 7,990 tasks and everything was lost, because the log was in `/private/tmp`.
+  Fix (`tastegraph_eval.checkpoint`, `runner.execute`): finished tasks are appended (fsync) to
+  `data/derived/eval_runs/<config>-<run key>/tasks.jsonl`, keyed by a hash of the simulation
+  inputs (config, bundle and code); restarts skip finished tasks, and aggregation always reads
+  the file, so resumed = uninterrupted (`tests/test_checkpoint.py`). Workers default to
+  `min(6, cpus − 1)`, and submission pauses while the 1-minute load average exceeds 16. In
+  the real run the guard paused 8 times (310 s in total; peak load 19.0), because other
+  projects were busy.
+- **N doubled after a power probe.** A 100-task probe (4.47 tasks/s; per-user SDs of paired
+  NDCG@24 differences 0.08–0.36) showed that 50 users per type could not resolve differences
+  under about 0.03–0.05 on pooled G2. The main run went to 100 users per type (ADR-0007
+  amendment). Only variance and throughput were used.
+- *(Superseded 2026-12-30: the numbers in this bullet are the first run's; the third run on the
+  curated catalog is in `docs/eval/ANALYSIS.md` and the 2026-12-30 entry below.)*
+- **Result that surprised me: B, not the hybrid, wins on accuracy.** `bayes_bt − hybrid` on G2
+  NDCG@24 = +0.069 [0.061, 0.077], and B leads for every G2 user type. The hybrid is within
+  ±0.015 of `multifacet` in all three families. Its final top 24 equals C's in 38–44% of
+  sessions, because it recommends with C. C and the hybrid win facet recovery (0.59–0.60 vs
+  0.37 on multi-modal G2 users). Recommendation in `docs/eval/ANALYSIS.md`: serve `bayes_bt`
+  by default. The API default was **not** changed here; that decision goes to the orchestrator.
+- **The exploration slider is the largest lever in the run.** Exploration 0.1 adds about +0.16
+  to +0.17 G2 NDCG@24 over the default 0.5 for B / C / hybrid, at the cost of diversity. Not
+  adopted: that would be tuning on evaluation users. It belongs on the tuning split (Phase 3).
+- **The progress log was block-buffered when redirected to a file**, so a detached run showed no
+  progress until it exited. The runner now flushes each progress line.
+
+## 2026-12-30 — Phase 2 review fixes and post-fix integration gate
+
+Findings table: `docs/review/phase2-findings.md` (50 findings: 44 fixed, 4 partly fixed, 2
+deferred).
+
+- **Evaluation.** Grid evidence is normalized per grid: each unpicked cell carries 0.25 in
+  total, split over the picks (MLR-05). C merges drifted clusters and only facets with ≥ 2
+  likes hold slots (`merge_quantile` 0.95, `min_facet_mass` 2, `min_like_share` 0; chosen on
+  the tuning split, MLR-04). The ablations moved from `full.toml` to `tuning.toml`
+  (`make eval-tuning`); the 9 gates are unchanged. The schedule keeps 4 grids although the
+  product shows 1, and the Evaluation page now says so (P2-COR-06). Report schema 2 adds
+  provenance (dirty flag, code hash, run key, split hashes), taste-group cluster CIs and Holm
+  p-values (MLR-06, -08, -09).
+- **Per-space geometry in the eval bundle (MLR-01).** Bundle format 2 carries
+  `cluster_<space>`, `medoid_indices_<space>` and `umap_xy_<space>` for every served space, and
+  `EvalBundle.catalog_view(space)` uses them. A format 1 bundle still loads; for a non-cluster
+  space it falls back to the shared arrays with a "confounded" warning. The earlier space
+  ablations are void.
+- **Ingest.** Curation rules exclude non-furniture (bulbs, string / security / night lights,
+  bedding, cushion covers) and fix head-noun categories (UX2-07, UX2-24). The gate read the
+  full catalog and added three rules after spotting leftovers: wattage-only bulbs ("40 Watt
+  Equivalent", GU10), patio / party lights and bed skirts. `images.csv.gz` is pinned by
+  SHA-256 and originals by their ETag MD5 (SEC-P2-03). The unpinned survey script is deleted
+  (SEC-P2-05).
+- **Hi-res is automatic.** `seed` decides on its own whether to fetch originals; `make seed`
+  passes no flag unless `SEED_ORIGINALS=1` (force) or `0` (skip), and any other value exits 2
+  (UX2-06). The clean-clone seed fetched the 1,106 missing originals (495.9 MB planned) and
+  encoded variants for 4,819 of 4,819 items. The web needed no change: Plinth already builds
+  its `srcset` from every variant.
+- **Facet labels reach the product (UX2-03).** A cached pipeline stage (`labels/v1`) embeds the
+  98 label phrases with the SigLIP 2 text tower. `load` (now `load/v3`) stores them as
+  `label_vocabulary` inside the SigLIP 2 `kmedoids` projection artifact (JSONB), so no
+  migration was needed. The API decodes it, checks the dimension and passes a vocabulary to B,
+  C and the hybrid; a missing or broken artifact falls back to category labels. Labels only
+  name facets and never rank. On the real catalog the labels cover all 48 SigLIP 2 clusters
+  with 35 distinct phrases.
+- **API.** One cache snapshot per Lab request and a log tail bounded by the event count
+  (P2-COR-01, -02). Evidence that lands exactly on the event cap is accepted with
+  `next: null` (P2-COR-03). Undo is linear in the history (P2-COR-04). The Lab has its own
+  per-client bucket (1/s, burst 5, 429) and a bounded pool (503 with `Retry-After: 1`), and
+  diversity is rounded to 0.01 in the cache key (SEC-P2-01). On a full session,
+  `GET …/recommendations` is now served read-only: nothing is appended or saved, and repeats
+  return the same page (SEC-P2-02). `Explanation.score_parts` stays null for every strategy
+  (P2-COR-05, Phase 3).
+- **Web.** A full session gets a terminal "Start a new session" state (SEC-P2-02). The Lab
+  comparison waits out 429 / 503 (`Retry-After`, at most 5 s, 2 attempts), and a refused switch
+  names the busy Lab instead of a generic error. The CSP is built from the API and media
+  origins; in S3 media mode `NEXT_PUBLIC_MEDIA_URL` must be set at build time (SEC-P2-04). The
+  Evaluation page shows the taste-group interval and Holm p per gate, names the facet-recovery
+  population, and states the 4-grid caveat.
+- **e2e against the real stack.** The layout spec seeds sessions straight through the API. With
+  the default parallel workers that drained the per-client rate bucket: 9 responses were 429
+  (1,784 requests in the API log, both e2e runs). The seeding helpers now wait out `Retry-After` and resend with the same
+  Idempotency-Key. The upscale check reads the photo inside `<picture>`, not the blurred
+  placeholder. The gate ran the suite with `--workers=1`: 19 passed, 7 skipped (each test runs
+  on only one of the two device projects).
+- **Catalog and evaluation rerun.** After curation the catalog is 4,819 items (projection
+  `pv2-23bd83d6c991`), down from 4,872. `make eval` (28 m 12 s) and `make eval-tuning`
+  (6 m 38 s) were re-run on it. All 9 gates pass. B's lead over the hybrid on G2 grew to −0.050
+  [−0.059, −0.041] from −0.021 in the second run; the run cannot separate the catalog change
+  from the code change. The recommendation stays: rank with `bayes_bt`, show C's facets
+  (`docs/eval/ANALYSIS.md`). The API / compose default (`hybrid`) was not changed; that call
+  belongs to the orchestrator.
+
+
+## 2026-12-30 — Phase 2 second fixer pass (UX2-07, MLR-04 residual, flaky property test, UX2-17)
+
+- **Studio photos only in the pools (UX2-07).** Ingest keeps up to 8 ABO `other_image_id`
+  alternates per listing. The images stage scores every main photo that is not on white with
+  SigLIP 2 zero-shot prompts. For lifestyle mains, and tinted mains outside the flat-graphic
+  categories (wall art, frames, clocks), it serves the first alternate, in ABO order, that is
+  on white and passes the zero-shot product check (top kind "product", p_non_product < 0.5,
+  p_scene < 0.3); diagrams and infographics fail that check. A photo is a room shot
+  (lifestyle) when p_scene ≥ 0.3, or when its white background fraction is < 0.5 and
+  p_scene ≥ 0.05 outside the flat-graphic categories. Dedupe drops lifestyle mains that have no usable alternate
+  (`lifestyle_photo`); tinted studio photos stay, since the contact sheets showed them to be
+  clean product shots and full-frame art. Real run: 1,014 of 1,550 candidate mains swapped,
+  164 lifestyle items removed, 717 served items use an alternate photo. The catalog is 4,664
+  items (`pv2-9554f8297ba5`): studio_white 4,030, studio_tinted 634, lifestyle 0. Figures and
+  the reasons for the rule are in `docs/data/pipeline_report.md` and the ADR-0001 amendment.
+- **More curation (UX2-07).** New ingest rules `bed_pillow` (36 listings) and
+  `device_holder` (9: phone / tablet / monitor / speaker stands and holders). Throw,
+  decorative and lumbar pillows, pillow-top furniture, TV / plant / night stands and "laptop
+  stand desk" stay; the keep cases are tests.
+- **Titles (UX2-17, partial).** Title normalisation strips leading punctuation and unbalanced
+  trailing brackets. Raising the dedupe threshold for visible near-duplicates is Phase 3.
+- **MLR-04 residual.** The Evaluation page shows a "C under-segments" caveat whenever
+  `multifacet` is in the report; ANALYSIS.md keeps it with the new counts (388 of 500 G2
+  multimodal sessions). The facet-count fix is Phase 3.
+- **Flaky property test.** The smooth round-robin bound in `test_multi_facet.py` is now
+  `min(2, max(1, active − 1))` slots, with the failing case pinned as a Hypothesis `@example`.
+- **Lab on phones.** The clean-clone e2e found the Lab 3 px wider than a 412 px viewport when a
+  nested diagnostics number was long. Numbers in the diagnostics table may now wrap anywhere.
+- **Evaluation rerun on the new catalog.** `make eval` (26 m 59 s) and `make eval-tuning`
+  (5 m 56 s), code hash unchanged. All 9 gates pass. G2 `hybrid − bayes_bt` = −0.036
+  [−0.045, −0.027] (third run −0.050). The recommendation stays: rank with `bayes_bt`, show C's
+  facets.
+- **Interfaces.** No frozen interface changed. Additive only: `items.attributes.image` (JSONB)
+  gains `image_id` and `source` (`main` / `alternate`); internal stage versions `images/v3` and
+  `dedupe/v3`.

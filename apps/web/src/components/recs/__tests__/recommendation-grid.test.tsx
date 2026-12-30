@@ -46,6 +46,23 @@ describe("RecommendationGrid", () => {
     );
   });
 
+  it("UX2-08: the refresh nudge never shifts the grid (out of flow, always mounted)", async () => {
+    const { api } = sessionFor(backend);
+    const user = userEvent.setup();
+    renderWithProviders(<RecommendationGrid api={api} />);
+    const grid = await screen.findByTestId("rec-grid");
+    const flowSiblings = () =>
+      Array.from(grid.parentElement!.children).filter((el) => !el.classList.contains("fixed") && el !== grid);
+    const before = flowSiblings();
+    const likes = within(grid).getAllByRole("button", { name: "Like" });
+    for (let i = 0; i < REFRESH_AFTER; i++) await user.click(likes[i]!);
+    await screen.findByRole("button", { name: /refresh list/i });
+    // Nothing new entered the layout flow around the grid, and the nudge itself floats.
+    expect(flowSiblings()).toEqual(before);
+    expect(screen.getByTestId("refresh-nudge")).toHaveClass("fixed");
+    expect(screen.getByTestId("refresh-nudge")).toContainElement(screen.getByRole("button", { name: /refresh list/i }));
+  });
+
   it("'Show 12 more' asks for a longer list", async () => {
     const { api } = sessionFor(backend);
     const user = userEvent.setup();

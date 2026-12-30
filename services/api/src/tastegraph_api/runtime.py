@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tastegraph_api.catalog_store import CatalogStore
 from tastegraph_api.db.engine import create_engine
+from tastegraph_api.insights import Insights
 from tastegraph_api.metrics import Metrics
 from tastegraph_api.ratelimit import TokenBucketLimiter
 from tastegraph_api.schemas import Readiness, ReadinessChecks
@@ -58,12 +59,21 @@ class Runtime:
             default_strategy=self.settings.default_strategy,
             default_embedding=self.settings.default_embedding,
             stage_targets=self.settings.stage_target_map,
+            max_session_events=self.settings.max_session_events,
+        )
+        self.insights = Insights(
+            self.service,
+            cache_size=self.settings.lab_cache_size,
+            workers=self.settings.lab_workers,
         )
         self.limiter = TokenBucketLimiter(
             self.settings.rate_limit_per_s, self.settings.rate_limit_burst
         )
         self.session_limiter = TokenBucketLimiter(
             self.settings.session_rate_per_s, self.settings.session_rate_burst
+        )
+        self.lab_limiter = TokenBucketLimiter(
+            self.settings.lab_rate_per_s, self.settings.lab_rate_burst
         )
 
     @classmethod
@@ -92,7 +102,8 @@ class Runtime:
             )
 
     async def shutdown(self) -> None:
-        """Dispose the connection pool."""
+        """Stop the Lab pool and dispose the connection pool."""
+        self.insights.close()
         await self.engine.dispose()
 
     async def readiness(self) -> Readiness:

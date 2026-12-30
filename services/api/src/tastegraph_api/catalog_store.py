@@ -5,7 +5,12 @@ that, so the API picks up a catalog seeded after it started) the API reads, for 
 embedding space configured in ``TASTEGRAPH_EMBEDDING_SPACES``:
 
 * the **active** projections (``projections.is_active``) of that model: ``pca`` (-> ``reduced``),
-  ``umap2d`` (-> ``umap_xy``) and ``kmedoids`` (-> ``cluster_labels`` / ``medoid_indices``);
+  ``umap2d`` (-> ``umap_xy``) and ``kmedoids`` (-> ``cluster_labels`` / ``medoid_indices``).
+  The served embedding version is chosen by the ``is_active`` flag alone (review C7; never by
+  ``created_at``): the pipeline activates a version by deactivating every other active
+  projection of the same ``(model, kind)`` across model versions, so exactly one version is
+  active. If the database ever holds active projections of several versions, the space is not
+  loaded (``CatalogLoadError``, logged) instead of silently picking one;
 * the embeddings of the same ``(model, model_version)`` joined with active items
   (-> ``embeddings``, row order = item id order);
 * each item's title, category and main image (-> the ``ItemSummary`` payloads, built once).
@@ -23,11 +28,19 @@ Data contract with the pipeline (documented in ``services/api/README.md``):
   projection when the ``kmedoids`` projection has the same version, else
   ``pca=<v>+kmedoids=<v>``.
 * Items without an embedding or a point in an active projection are left out (logged).
+
+The columnar ``GET /v1/catalog/map`` body (UMAP points, clusters, thumbnails) is built once per
+load (:class:`MapPayload`, with its gzip form and a content ``ETag``).
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import gzip
+import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -39,16 +52,32 @@ from numpy.typing import NDArray
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from tastegraph_api.schemas import EmbeddingModelName, EmbeddingSpace, ItemImage, ItemSummary
+from tastegraph_api.schemas import (
+    CatalogMap,
+    ClusterSummary,
+    EmbeddingModelName,
+    EmbeddingSpace,
+    ItemImage,
+    ItemSummary,
+)
 from tastegraph_ml import CatalogView, TastegraphMLError
+from tastegraph_ml.labels import LabelVocabulary
 
-__all__ = ["CatalogLoadError", "CatalogStore", "LoadedCatalog", "build_image", "media_url"]
+__all__ = [
+    "CatalogLoadError",
+    "CatalogStore",
+    "LoadedCatalog",
+    "MapPayload",
+    "build_image",
+    "build_map",
+    "media_url",
+]
 
 log = logging.getLogger("tastegraph.catalog")
 
 _ACTIVE_PROJECTIONS = text(
-    "SELECT id, model_version, kind, version, created_at FROM projections "
-    "WHERE is_active AND model = :model ORDER BY created_at DESC, id DESC"
+    "SELECT id, model_version, kind, version FROM projections WHERE is_active AND model = :model "
+    "ORDER BY model_version, kind"
 )
 _EMBEDDING_VERSIONS = text(
     "SELECT model_version, count(*) AS n FROM embeddings WHERE model = :model "
@@ -61,6 +90,9 @@ _EMBEDDINGS = text(
 )
 _POINTS = text(
     "SELECT item_id, coords, cluster, is_medoid FROM projection_points WHERE projection_id = :pid"
+)
+_LABEL_VOCABULARY = text(
+    "SELECT artifact->'label_vocabulary' AS vocab FROM projections WHERE id = :pid"
 )
 _ITEMS = text(
     "SELECT i.id, i.title, i.category, img.width, img.height, img.storage_key, img.variants, "
@@ -77,12 +109,27 @@ class CatalogLoadError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class MapPayload:
+    """The serialized ``CatalogMap`` of one loaded space (built once per load)."""
+
+    body: bytes
+    gzip_body: bytes
+    etag: str
+    points: int
+
+
+@dataclass(frozen=True, slots=True)
 class LoadedCatalog:
     """One embedding space held in memory: the view plus pre-built item payloads."""
 
     name: EmbeddingModelName
     view: CatalogView
     summaries: Mapping[str, ItemSummary]
+    umap_version: str | None = None
+    map: MapPayload | None = None
+    label_vocabulary: LabelVocabulary | None = None
+    """Zero-shot facet-label phrases over this space's image vectors (review UX2-03; SigLIP 2
+    only, shipped in its ``kmedoids`` artifact). Words only: never used to rank."""
 
     @property
     def model(self) -> str:
@@ -187,8 +234,12 @@ async def _pick_version(conn: AsyncConnection, model: str) -> tuple[str, dict[st
         by_version.setdefault(r.model_version, {}).setdefault(
             r.kind, _Projection(r.id, r.model_version, r.kind, r.version)
         )
+    if len(by_version) > 1:
+        raise CatalogLoadError(
+            f"{model}: active projections of several model versions "
+            f"({', '.join(sorted(by_version))}); activate exactly one version"
+        )
     if by_version:
-        # rows are newest-first, so the first version seen is the most recently activated one
         version = next(iter(by_version))
         return version, by_version[version]
     versions = (await conn.execute(_EMBEDDING_VERSIONS, {"model": model})).all()
@@ -298,7 +349,119 @@ async def load_catalog(
         )
     if missing_images:
         log.warning("items without a main image", extra={"model": model, "n": missing_images})
-    return LoadedCatalog(name=name, view=view, summaries=summaries)
+    umap_version = umap.version if umap else None
+    vocabulary = await _label_vocabulary(conn, kmed, view)
+    base = LoadedCatalog(name=name, view=view, summaries=summaries, umap_version=umap_version)
+    return LoadedCatalog(
+        name=name,
+        view=view,
+        summaries=summaries,
+        umap_version=umap_version,
+        map=build_map(base),
+        label_vocabulary=vocabulary,
+    )
+
+
+def decode_label_vocabulary(raw: Any, view: CatalogView) -> LabelVocabulary | None:
+    """Build the facet-label vocabulary from a ``label_vocabulary`` artifact (UX2-03).
+
+    ``raw`` is ``{phrases, vectors: {dtype, shape, b64}, ...}`` as written by the pipeline
+    (``tastegraph_pipeline.labels``). Returns ``None`` (logged) when it is absent, malformed or
+    of another width than the space's image vectors: facets then keep category labels.
+    """
+    if not raw:
+        return None
+    try:
+        phrases = [str(p) for p in raw["phrases"]]
+        vec = raw["vectors"]
+        if vec.get("dtype") != "<f4":
+            raise ValueError(f"dtype {vec.get('dtype')!r}")
+        shape = tuple(int(x) for x in vec["shape"])
+        arr = np.frombuffer(base64.b64decode(vec["b64"], validate=True), dtype="<f4")
+        arr = arr.reshape(shape)
+        if shape[1] != view.dim:
+            raise ValueError(f"{shape[1]}-d phrases for {view.dim}-d image vectors")
+        return LabelVocabulary(
+            phrases=tuple(phrases),
+            phrase_vectors=arr,
+            item_ids=tuple(view.item_ids),
+            item_vectors=view.embeddings,
+        )
+    except (KeyError, TypeError, ValueError, binascii.Error) as exc:
+        log.warning("label vocabulary ignored", extra={"error": f"{type(exc).__name__}: {exc}"})
+        return None
+
+
+async def _label_vocabulary(
+    conn: AsyncConnection, kmed: _Projection | None, view: CatalogView
+) -> LabelVocabulary | None:
+    if kmed is None:
+        return None
+    raw = (await conn.execute(_LABEL_VOCABULARY, {"pid": kmed.id})).scalar_one_or_none()
+    return decode_label_vocabulary(raw, view)
+
+
+def _thumbnail(summary: ItemSummary | None) -> str:
+    if summary is None:
+        return ""
+    image = summary.image
+    for fmt in ("webp", "jpeg", "avif"):
+        sized = [v for v in image.variants if v.format == fmt]
+        if sized:
+            return min(sized, key=lambda v: v.width).url
+    return image.url
+
+
+def build_map(cat: LoadedCatalog) -> MapPayload:
+    """Serialize the catalog map of ``cat``: UMAP xy, clusters, categories, thumbnails.
+
+    ``projection_version`` names the served UMAP projection (``umap2d=<v>``, or ``umap2d=none``
+    when the space has no active UMAP and the points are the zero fallback) together with the
+    view's PCA / k-medoids version. The ``ETag`` is a hash of the body, so it changes exactly
+    when the served map does.
+    """
+    view = cat.view
+    categories = sorted(set(view.categories))
+    cat_index = {c: i for i, c in enumerate(categories)}
+    labels = view.cluster_labels
+    medoids = {int(labels[m]): view.item_ids[int(m)] for m in view.medoid_indices}
+    clusters: list[ClusterSummary] = []
+    for label in np.unique(labels):
+        rows = np.flatnonzero(labels == label)
+        xy = view.umap_xy[rows].mean(axis=0)
+        counts: dict[str, int] = {}
+        for r in rows:
+            counts[view.categories[int(r)]] = counts.get(view.categories[int(r)], 0) + 1
+        top = min(counts, key=lambda c: (-counts[c], c))
+        clusters.append(
+            ClusterSummary(
+                id=int(label),
+                size=int(rows.size),
+                x=round(float(xy[0]), 5),
+                y=round(float(xy[1]), 5),
+                medoid_item_id=medoids.get(int(label)),
+                top_category=top,
+            )
+        )
+    payload = CatalogMap(
+        embedding=cat.space,
+        projection_version=f"umap2d={cat.umap_version or 'none'};{view.projection_version}",
+        item_ids=list(view.item_ids),
+        x=[round(float(v), 5) for v in view.umap_xy[:, 0]],
+        y=[round(float(v), 5) for v in view.umap_xy[:, 1]],
+        cluster=[int(v) for v in labels],
+        category_index=[cat_index[c] for c in view.categories],
+        categories=categories,
+        thumbnail_urls=[_thumbnail(cat.summaries.get(i)) for i in view.item_ids],
+        clusters=clusters,
+    )
+    body = json.dumps(
+        payload.model_dump(mode="json", exclude_none=True), separators=(",", ":")
+    ).encode()
+    etag = '"map-' + hashlib.sha256(body).hexdigest()[:20] + '"'
+    return MapPayload(
+        body=body, gzip_body=gzip.compress(body, 6, mtime=0), etag=etag, points=view.size
+    )
 
 
 class CatalogStore:
@@ -378,6 +541,18 @@ class CatalogStore:
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 log.warning("catalog load failed", extra={"error": self.last_error})
         return bool(self._by_name)
+
+    @property
+    def label_vocabulary(self) -> LabelVocabulary | None:
+        """The facet-label vocabulary of the first loaded space that ships one (UX2-03).
+
+        It is keyed by item id, so it names facets in every space (hybrid and DINOv2 sessions
+        included): labels use the SigLIP 2 image vectors of the facet's items.
+        """
+        for cat in self._by_name.values():
+            if cat.label_vocabulary is not None:
+                return cat.label_vocabulary
+        return None
 
     def get(self, name: EmbeddingModelName) -> LoadedCatalog | None:
         """The loaded space with this logical name."""

@@ -1,5 +1,7 @@
 import { ABO_HOME_URL, CC_BY_URL, REPO_URL } from "@/lib/config";
 
+import { ShortcutSheetButton } from "./shortcut-sheet";
+
 const link = "underline decoration-1 underline-offset-2 hover:text-ink";
 
 /** Attribution on every page (DESIGN.md 15; links per DATA_LICENSE.md). */
@@ -19,6 +21,12 @@ export function SiteFooter() {
           . Images may have been resized and filtered. Tastegraph is an independent demo and is not
           affiliated with the dataset&apos;s publishers. Typefaces: Albert Sans, Newsreader, JetBrains
           Mono (SIL OFL 1.1).
+          {" "}
+          <a className={link} href="/evaluation">
+            Evaluation
+          </a>
+          .{" "}
+          <ShortcutSheetButton className={link} />.
           {REPO_URL && (
             <>
               {" "}

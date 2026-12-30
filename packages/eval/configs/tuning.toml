@@ -1,0 +1,250 @@
+# Tuning study (`uv run tastegraph-eval run --config packages/eval/configs/tuning.toml --out docs/eval/tuning`; a `make eval-tuning` target is proposed):
+# Same bundle, schedule and response model as full.toml, but users are drawn from the tuning
+# split (disjoint G1 constraint sets, G2/G3 seed clusters and persona prompts), so nothing chosen
+# here leaks into the evaluation-user results. Every run except `tune_base` changes one thing and
+# is reported as a paired difference against `tune_base` (same users and replicates).
+# No quality gates: gates are part of the evaluation protocol (full.toml) only.
+name = "tuning"
+label = "tuning-split ablations (ADR-0007; defaults are chosen here, never on evaluation users)"
+preliminary = false
+rec_k = [10, 24]
+facet_n = 20
+facet_theta = 0.5
+facet_pool = 500
+thresholds = [0.6, 0.4]
+threshold_metric = "precision@10"
+heldout_pairs = 200
+bootstrap_resamples = 10000
+bootstrap_seed = 7
+calibration_bins = 10
+workers = 6     # capped for the shared 12-core dev machine (an 11-worker run made it unresponsive)
+max_load = 16.0 # pause task submission while the 1-min load average is above this
+cka_sample = 2000
+# Head-to-head between the learning strategies (random / popularity are not run here).
+compare_against = ["hybrid", "bayes_bt", "multifacet", "rocchio_mmr"]
+
+[bundle]
+source = "path"
+path = "data/derived/eval_bundle"
+# projection_version = "..."  # default: newest complete bundle
+
+[schedule]
+# Stage lengths of the *simulated* schedule. The product's API default is
+# stage_targets = "swipe=10,pair=12,grid=1": the simulation runs 4 grids where a real user moves
+# to the feed after 1 (P2-COR-06, ADR-0007 amendment 2026-12-30). Kept at 4: changing it after
+# evaluation users have run would need a dated ADR-0007 amendment (pre-registration).
+swipes = 10   # Stage 1 (brief: ~8-12)
+pairs = 12    # Stage 2 (brief: ~8-15)
+grids = 4     # Stage 3, 3x3 (product: 1)
+feed = 14
+grid_size = 9
+budgets = [5, 10, 20, 30, 40]
+
+[responses]
+g1_tau = 0.5
+g1_temperature = 0.1
+dense_tau_percentile = 85.0
+dense_temperature = 0.5
+skip_rate = 0.15
+both_rate = 0.5
+neither_rate = 0.7
+max_grid_picks = 4
+fatigue_eps0 = 0.05
+fatigue_eps_max = 0.30
+fatigue_kappa = 20.0
+fatigue_temperature_factor = 2.0
+drift_lambda = 0.7
+drift_window = [15, 25]
+position_bias = 0.2
+
+[users]
+split = "tuning"
+root_seed = 20261229
+users_per_type = 30
+replicates = 2
+families = ["g1_attributes", "g2_heldout", "g3_inspace"]
+g1_min_support = 30
+g1_min_relevant = 30
+g1_dislike_prob = 0.3
+dense_relevant_fraction = 0.05
+dense_kmeans_k = 24
+dense_jitter = 0.3
+dense_max_mode_cos = 0.5
+
+[users.types]
+g1_attributes = ["unimodal", "multimodal", "noisy_05", "noisy_10", "noisy_20", "fatigued",
+                 "drifting", "position_biased"]
+g2_heldout = ["unimodal", "multimodal", "text_persona", "noisy_05", "noisy_10", "noisy_20",
+              "fatigued", "drifting", "position_biased"]
+g3_inspace = ["unimodal", "multimodal"]
+
+# Headline: every registered strategy in the served (hybrid) space.
+
+# Reference: every learning strategy at the served defaults (hybrid space, PCA 64, exploration
+# 0.5, grid_pairwise on, C's facet prune on). G3 is excluded (it is defined per space).
+[[runs]]
+name = "tune_base"
+space = "hybrid"
+headline = true
+strategies = ["rocchio_mmr", "bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+# Embedding space (ADR-0002).
+[[runs]]
+name = "space_siglip2"
+reference = "tune_base"
+space = "siglip2"
+strategies = ["rocchio_mmr", "bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+[[runs]]
+name = "space_dinov2"
+reference = "tune_base"
+space = "dinov2"
+strategies = ["rocchio_mmr", "bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+# PCA dimension (B's working space; ADR-0004).
+[[runs]]
+name = "pca_32"
+reference = "tune_base"
+space = "hybrid"
+reduced_dim = 32
+strategies = ["bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+[[runs]]
+name = "pca_128"
+reference = "tune_base"
+space = "hybrid"
+reduced_dim = 128
+strategies = ["bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+# Exploration slider (a set_exploration event at session start).
+[[runs]]
+name = "explore_0.1"
+reference = "tune_base"
+space = "hybrid"
+exploration = 0.1
+strategies = ["rocchio_mmr", "bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+[[runs]]
+name = "explore_0.9"
+reference = "tune_base"
+space = "hybrid"
+exploration = 0.9
+strategies = ["rocchio_mmr", "bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+
+# Grid evidence: picked > unpicked comparisons (default, normalized per grid) vs ADR-0004's
+# original weak unary negatives for unpicked cells (MLR-05).
+[[runs]]
+name = "grid_unary"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.bayes_bt]
+grid_pairwise = false
+[runs.params.multifacet]
+grid_pairwise = false
+[runs.params.hybrid.bayes]
+grid_pairwise = false
+[runs.params.hybrid.multifacet]
+grid_pairwise = false
+
+# Evidence weights: both / neither and unpicked rows twice as heavy (ADR-0004 table).
+[[runs]]
+name = "weights_x2"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["bayes_bt", "multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.bayes_bt]
+weak_weight = 1.0
+unpicked_weight = 0.5
+[runs.params.multifacet]
+weak_weight = 1.0
+unpicked_weight = 0.5
+[runs.params.hybrid.bayes]
+weak_weight = 1.0
+unpicked_weight = 0.5
+[runs.params.hybrid.multifacet]
+weak_weight = 1.0
+unpicked_weight = 0.5
+
+# C's merge / prune (MLR-04). Defaults: merge_quantile 0.95, min_facet_mass 2.0,
+# min_like_share 0.0 (chosen 2026-12-30 from a tuning-split scoping run, see
+# docs/eval/ANALYSIS.md "Choosing C's facet defaults"). Each run changes one of them.
+[[runs]]
+name = "facet_prune_off"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.multifacet]
+merge_quantile = 1.0
+min_facet_mass = 0.0
+[runs.params.hybrid.multifacet]
+merge_quantile = 1.0
+min_facet_mass = 0.0
+
+[[runs]]
+name = "merge_q0.75"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.multifacet]
+merge_quantile = 0.75
+[runs.params.hybrid.multifacet]
+merge_quantile = 0.75
+
+[[runs]]
+name = "merge_q0.99"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.multifacet]
+merge_quantile = 0.99
+[runs.params.hybrid.multifacet]
+merge_quantile = 0.99
+
+[[runs]]
+name = "like_share_0.5"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.multifacet]
+min_like_share = 0.5
+[runs.params.hybrid.multifacet]
+min_like_share = 0.5
+
+[[runs]]
+name = "birth_q0.85"
+reference = "tune_base"
+space = "hybrid"
+strategies = ["multifacet", "hybrid"]
+families = ["g1_attributes", "g2_heldout"]
+types = ["unimodal", "multimodal", "noisy_20"]
+[runs.params.multifacet]
+birth_quantile = 0.85
+[runs.params.hybrid.multifacet]
+birth_quantile = 0.85

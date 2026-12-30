@@ -8,6 +8,9 @@ requires-python = ">=3.12,<3.13"
 # the API image installs `--package tastegraph-api` and never pulls them in.
 dependencies = [
     "tastegraph-ml",
+    # The eval-bundle writer (tastegraph_eval.bundle) is the shared format contract with the
+    # eval harness; the pipeline imports it rather than re-implementing the format.
+    "tastegraph-eval",
     "typer>=0.12",
     "numpy>=2.0",
     "scipy>=1.13",
@@ -28,6 +31,7 @@ tastegraph-pipeline = "tastegraph_pipeline.cli:app"
 
 [tool.uv.sources]
 tastegraph-ml = { workspace = true }
+tastegraph-eval = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.25"]

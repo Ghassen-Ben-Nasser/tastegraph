@@ -68,7 +68,7 @@ The pipeline gets a small `BlobStore` protocol: `put(key, bytes, content_type, c
 Goal: sharp swipe / pair cards without downloading the 110 GB `abo-images-original.tar`.
 
 1. **Offset index by HTTP range requests.** A POSIX tar is a sequence of 512-byte headers, each followed by the member's data padded to a 512-byte boundary. The pipeline walks the archive with sequential `Range: bytes=o-(o+511)` requests: read a header, parse the member name and size, skip to the next header at `o + 512 + ceil(size/512)·512`, repeat. It records `(member path, data offset, size)` in an index file under `data/derived/` (never committed). Only headers are read, not the image data. First check that the S3 endpoint honours `Range` (`206 Partial Content`) and whether the archive is plain or compressed (a compressed archive cannot be indexed this way).
-2. **Selective fetch.** Map each selected item's `main_image_id` to its original's member path through the images metadata CSV, then fetch only those byte ranges and resize to 1024 px offline (ADR-0008 variant scheme).
+2. **Selective fetch.** Map each selected item's served image id (its `main_image_id`, or the studio alternate the images stage chose; second fixer pass) to its original's member path through the images metadata CSV, then fetch only those byte ranges and resize to 1024 px offline (ADR-0008 variant scheme).
 3. **Budget check before fetching.** Sum the indexed sizes of the selected members first. The expected total is far below 20 GB (a few thousand images; **TBD, verify from the index**). If it is over ~20 GB, stop and ask.
 4. **Cost of the index walk.** The number of header requests equals the number of members in the archive, so the walk itself may take long. Measure the request rate on a sample and estimate the full walk before running it (**TBD, Phase 1**).
 
@@ -102,8 +102,117 @@ If the investigation is infeasible (no range support, compressed archive, too ma
 
 ## Measurements
 
-- Per-variant byte sizes, total bucket size, encode time per image: **TBD (measured in Phase 1)** by the pipeline thumbnail step.
+Per-variant byte sizes, bucket size and encode time come from the pipeline (images stage and the
+opt-in hires stage manifests). Commands and details are in
+[docs/data/pipeline_report.md](../data/pipeline_report.md), sections 2 and 7.
+
+**256 px variants, whole capped catalog** (6,440 images, `uv run tastegraph-pipeline images`,
+images manifest, 11 workers, M3 Pro):
+
+| Variant | p50 bytes | mean bytes | total bytes | encode p50 ms/image |
+|---|---:|---:|---:|---:|
+| 256 AVIF q60 | 3,377.5 | 4,382.7 | 28,224,751 | 34.98 |
+| 256 WebP q82 | 3,908 | 5,466.9 | 35,206,894 | 7.87 |
+| Blur placeholder (12 px lossless WebP data URL) | 335 characters | 345.6 characters | — | 3.63 |
+
+- **Served catalog bucket (256 px only):** 9,744 objects for the 4,872 kept items (load
+  `last_run.json`).
+- **Blur placeholder (amended in Phase 2, review UX-13):** the Phase 1 16 px q40 lossy WebP
+  showed chroma noise when scaled up. Phase 2 uses a 12 px *lossless* WebP: p50 241 bytes
+  (345 characters) on a 400-image sample, against 114 bytes (175 characters) for the Phase 1
+  placeholder. That still fits inline in the API item payload.
+
+**Hi-res variants from the originals (Phase 2, opt-in).** 4,872 kept items,
+`uv run tastegraph-pipeline originals` (hires stage manifest and `hires.jsonl`, 11 workers):
+
+| Variant | Count | p50 bytes | mean bytes | total bytes | encode p50 ms/image |
+|---|---:|---:|---:|---:|---:|
+| 512 AVIF q60 | 4,872 | 8,855.5 | 13,050.4 | 63,581,404 | 105.72 |
+| 512 WebP q82 | 4,872 | 11,377 | 18,439.9 | 89,839,108 | 55.20 |
+| 1024 AVIF q60 | 4,718 | 31,630 | 52,072.1 | 245,675,939 | 142.62 |
+| 1024 WebP q82 | 4,718 | 40,736 | 74,465.1 | 351,326,464 | 250.66 |
+
+- Originals: 2,273,558,540 bytes for the 4,872 kept items. 2,223,664,696 bytes were downloaded
+  in 2,397.9 s (0.93 MB/s; the network was about 3× slower than in the Phase 1 probe). Encoding
+  all variants took 477.4 s (11 workers).
+- Variants total 750,422,915 bytes, 0.33 × the originals. 154 originals are at most 512 px
+  wide, so they get no variant above 512. 369 more are between 512 and 1,024 px and get
+  their native width instead of 1024.
+- The full-width 1024 WebP is the largest object class: p95 280,808 bytes. That matters for the LCP
+  budget on large screens (Phase 3 Lighthouse).
+
+- Curated catalog (2026-12-30, clean-clone `make seed` in auto originals mode, 4,819 items):
+  the originals plan selected 4,819 images (2,254,783,315 bytes); 3,713 were already on disk,
+  so 495,862,367 bytes were fetched (originals stage 552.3 s including the 62.7 s plan). Hi-res
+  encoding took 289.0 s for 4,819 items, 734,851,198 variant bytes, 0 rejected. `load` uploaded
+  28,614 media objects; 4,819 items have hi-res variants. `[seed] done in 878.0s`
+  (14 m 42 s wall).
+
+- Second fixer pass (2026-12-30, `uv run tastegraph-pipeline originals`, 4,664 items): the
+  selection is now the image each item **serves**. For 717 served items that is a studio
+  alternate (`other_image_id`) chosen by the images stage, not the ABO `main_image_id` (ADR-0001
+  amendment of the same date). The plan selected 4,664 images (1,821,322,164 bytes). 3,796 were
+  on disk, so 868 were fetched (365,037,337 bytes, 414.2 s, 58 retries). Hi-res encoding took
+  245.6 s: 4,664 of 4,664 encoded, 552,738,173 variant bytes, 0 rejected.
+
 - CDN/LCP effect: **TBD (Phase 3, Lighthouse)**.
+
+### Amendment (Phase 2, 2026-12-29): widths 256 / 512 / 1024
+
+The Phase 2 build task fixed the hi-res widths at **512 and 1024** px, on top of the existing
+256 px variants, instead of the 320 / 640 / 1024 of the variant scheme above.
+
+- 256 stays the always-present fallback (and the grid / map size). Every item has it, with or
+  without originals.
+- 512 covers the swipe and pair cards at 1× to 2× on mobile. 1024 covers large and HiDPI
+  desktops.
+- Widths are still never upscaled: an original smaller than a width is encoded once at its own
+  long edge, and the real width is recorded.
+- Keys are unchanged in shape: `img/{sha256(original)[:16]}/{w}.{fmt}`. The hash is of the
+  original, so hi-res keys differ from the 256 px keys of the same item (whose hash is of the
+  small-set source).
+- `item_images.storage_key` stays the 256 px WebP. `item_images.variants` lists every variant,
+  so the API and `next/image` pick widths from it. No schema change.
+- Logged in `docs/DECISIONS_LOG.md`.
+
+### Amendment (Phase 2 review, 2026-12-30): hi-res by default, pinned originals downloads
+
+**Hi-res by default (review UX2-06).** Every product image was drawn from the 256 px source at
+2-3x device scale, because the originals step was opt-in. `tastegraph-pipeline seed` now runs
+it in **auto** mode when neither `--originals` nor `--no-originals` is given:
+
+| Situation | What `seed` does |
+|---|---|
+| `--no-originals` | 256 px variants only (as before) |
+| `--originals` | plan + disk guard + fetch, then 512 / 1024 variants; a fetch error is fatal |
+| auto, `--limit 0`, the bucket answers one HEAD | as `--originals`, but a fetch error falls back to the originals on disk |
+| auto, the bucket does not answer, or a `--limit N` slice | variants from originals already on disk (`abo_originals/manifest.jsonl`), else 256 px only; no download |
+
+The disk guard (`free - to_download - 0.4 x planned >= 5 GiB`) is unchanged, so on a tight
+volume auto mode skips the download and reports `skipped_disk_guard`. `make seed` follows it
+(integration gate, 2026-12-30): `infra/scripts/seed.sh` passes no flag when `SEED_ORIGINALS` is
+unset (auto), `--originals` for `1` and `--no-originals` for `0`
+(`services/pipeline/tests/test_seed_script.py`). The web side needed no change: `Plinth`
+already builds its `srcset` from every `item_images.variants` width, and `maxObjectPx` grows
+with the widest variant (`apps/web/src/lib/media.ts`).
+
+**Pinned downloads (review SEC-P2-03).** The archives were already pinned by SHA-256
+(SEC-10(b)). The Phase 2 originals path now has the same protection:
+
+- `images/metadata/images.csv.gz` decides every original path that gets fetched. It is pinned
+  in `hires.IMAGES_CSV_SHA256 = 915263ef354d7a5d3503e899e610082f510c0011cccd5b4dc4f4c5efa86ef539`
+  (`shasum -a 256 data/raw/abo_originals/metadata/images.csv.gz` on the size-verified
+  2026-12-29 download; 6,430,535 bytes). The digest is checked after download, before
+  `os.replace`, with the `.part` deleted on mismatch, and again whenever an existing copy is
+  reused. Its MD5 (`md5 -q`) is `d919359284ace5bb02b8bc1345785571`, which equals the bucket's
+  current ETag (`curl -sI .../images/metadata/images.csv.gz`, 2026-12-30).
+- `fetch_selected.py` keeps the HEAD ETag per object. A single-part S3 ETag (no `-`) is the
+  body's MD5. Spot check on 2026-12-30: `curl -sI .../images/original/90/9055a1bd.jpg` gave
+  ETag `a897358a16335b31b86a3a06fb346ed2`, the same as `md5 -q` of the local file. Every
+  fetched body must match that MD5, or the fetch is a `RuntimeError`. A file that is reused
+  because it has the planned size is MD5-checked as well, and fetched again if it does not
+  match. Multipart ETags and index mode (which has no digest) keep the size check only.
+  `manifest.jsonl` records the ETag next to the SHA-256.
 
 ## References
 
@@ -150,7 +259,7 @@ Phase 1 probe for decision D9, option (b). Run on 2026-12-29 from the dev machin
 
 ### Recommendation: GO, through per-object fetch (not the tar walk)
 
-- **Adopt option (b).** Run `fetch_selected.py --source objects` on the pipeline's real selection. Expect about 3.06 GB and about 20 minutes of download (both measured or projected above). Then generate the 640/1024 px AVIF/WebP variants offline from the originals. Variant byte sizes and encode time are **TBD (pipeline thumbnail step, Phase 1/2)**.
+- **Adopt option (b).** Run `fetch_selected.py --source objects` on the pipeline's real selection. Expect about 3.06 GB and about 20 minutes of download (both measured or projected above). Then generate the hi-res AVIF/WebP variants offline from the originals (512/1024 px since the Phase 2 amendment above). Variant byte sizes and encode time: see "Measurements" above.
 - **Keep the small set** as the default and fallback for `make seed`, so a fresh clone does not need a 3 GB download. The originals path is an opt-in pipeline step.
 - **Do not run the full tar walk.** It would take about 31 h for an index that the bucket listing and `images.csv.gz` already provide. `index_tar.py` (resumable with `--resume`, capped by `--max-members`) and `fetch_selected.py --source index` stay as a tested fallback, in case per-object access is ever withdrawn.
 - **Licence:** the same CC BY 4.0 dataset and attribution as the small set (ADR-0001). The originals go to `data/raw/abo_originals/` (gitignored) and are never committed.

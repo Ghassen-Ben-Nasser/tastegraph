@@ -9,6 +9,9 @@ import type { FakeBackend } from "@/test/fake-backend";
 import { resetBackend } from "@/test/msw/server";
 import { renderWithProviders, sessionFor } from "@/test/render";
 
+import { resetWarmedImages } from "@/lib/media";
+
+import { cardSizes } from "../swipe-card";
 import { SwipeDeck } from "../swipe-deck";
 
 let backend: FakeBackend;
@@ -239,12 +242,27 @@ describe("SwipeDeck", () => {
     expect(screen.getByRole("button", { name: /^like/i })).toBeEnabled();
   });
 
-  it("preloads the cards behind the visible pair", async () => {
-    await setup();
-    await waitFor(() => {
-      const links = Array.from(document.head.querySelectorAll('link[rel="preload"][as="image"]'));
-      expect(links.some((l) => l.getAttribute("href")?.includes(backend.items[2]!.id))).toBe(true);
-    });
+  it("warms the cards behind the visible pair with the card's own sizes, without link preloads (UX2-20)", async () => {
+    const warmed: { src: string; sizes: string; srcset: string }[] = [];
+    const RealImage = window.Image;
+    class SpyImage extends RealImage {
+      constructor() {
+        super();
+        queueMicrotask(() => warmed.push({ src: this.getAttribute("src") ?? "", sizes: this.sizes, srcset: this.srcset }));
+      }
+    }
+    vi.stubGlobal("Image", SpyImage);
+    resetWarmedImages();
+    try {
+      await setup();
+      await waitFor(() => expect(warmed.some((w) => w.src.includes(backend.items[2]!.id))).toBe(true));
+      const card = cardSizes(backend.items[2]!);
+      const entry = warmed.find((w) => w.src.includes(backend.items[2]!.id))!;
+      if (entry.srcset) expect(entry.sizes).toBe(card);
+      expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("works with reduced motion", async () => {

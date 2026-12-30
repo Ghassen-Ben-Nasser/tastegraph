@@ -15,6 +15,8 @@ export interface PlinthProps {
   /** `sizes` for the srcset; the object is inset 8% inside the square plinth. */
   sizes: string;
   className?: string;
+  /** Classes for the object (photo) only, e.g. dimming it without dimming overlaid chips. */
+  objectClassName?: string;
   /** Selected plinths take the wash; the photo multiplies into it (DESIGN.md 7). */
   selected?: boolean;
   /** Thumbnails inside a white popover sit on `shelf`, multiplied like a selected plinth. */
@@ -40,6 +42,7 @@ export function Plinth({
   item,
   sizes,
   className,
+  objectClassName,
   selected = false,
   onShelf = false,
   priority = false,
@@ -64,7 +67,7 @@ export function Plinth({
       data-testid="plinth"
     >
       <div
-        className="absolute inset-[8%]"
+        className={cn("absolute inset-[8%]", objectClassName)}
         data-testid="plinth-object"
         style={maxObjectPx ? { inset: `max(8%, calc((100% - ${maxObjectPx}px) / 2))` } : undefined}
       >

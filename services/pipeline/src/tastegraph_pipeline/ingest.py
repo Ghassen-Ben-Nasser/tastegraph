@@ -1,6 +1,9 @@
 """Stage 1 — ingest: ADR-0001 inclusion + dedupe rules, metadata normalization, image join,
 category caps and an optional category-balanced ``--limit`` sample.
 
+Curation (:mod:`tastegraph_pipeline.curation`, review UX2-07 / UX2-24) runs after the ADR-0001
+dedupe steps 1-3 and before the family cap; its counts are in ``manifest["curation"]``.
+
 Output (``<derived>/ingest/<key>/``): ``items.jsonl`` (one normalized record per kept item,
 sorted by item id) and ``manifest.json`` (funnel counts, per-category counts, parameters).
 """
@@ -16,6 +19,7 @@ from typing import Any
 
 from tastegraph_pipeline import abo_rules as _abo_rules
 from tastegraph_pipeline import abo_rules as rules
+from tastegraph_pipeline import curation as _curation
 from tastegraph_pipeline import normalize as _normalize
 from tastegraph_pipeline import sampling as _sampling
 from tastegraph_pipeline import tarindex as _tarindex
@@ -31,11 +35,11 @@ from tastegraph_pipeline.sampling import balanced_sample
 from tastegraph_pipeline.tarindex import IMAGES_PREFIX, TarIndex
 
 STAGE = "ingest"
-CODE_VERSION_BASE = "ingest/v1"
+CODE_VERSION_BASE = "ingest/v3"
 CODE_VERSION = (
     CODE_VERSION_BASE
     + "+"
-    + code_digest(sys.modules[__name__], _abo_rules, _normalize, _sampling, _tarindex)
+    + code_digest(sys.modules[__name__], _abo_rules, _curation, _normalize, _sampling, _tarindex)
 )
 
 
@@ -55,7 +59,7 @@ def normalize_record(rec: rules.Record, sub: str, sup: str) -> dict[str, Any]:
         "super_category": sup,
         "subcategory": sub,
         "category": fine_category(ptype, sub, sup),
-        "title": clean_title(name_en, brand_raw),
+        "title": clean_title(name_en, brand_raw, color=color_raw),
         "item_name": name_en,
         "brand": normalize_brand(brand_raw),
         "brand_raw": brand_raw,
@@ -70,21 +74,55 @@ def normalize_record(rec: rules.Record, sub: str, sup: str) -> dict[str, Any]:
         "has_3d": bool(rec.get("3dmodel_id")),
         "has_spin": bool(rec.get("spin_id")),
         "n_other_images": len(rec.get("other_image_id") or []),
+        "other_image_ids": _safe_image_ids(rec.get("other_image_id")),
     }
 
 
+MAX_ALTERNATES = 8
+"""At most this many ``other_image_id`` entries are kept as studio-alternate candidates (the
+images stage, review UX2-07); on the full catalog the first studio alternate sat at position
+0-5."""
+
+
+def _safe_image_ids(value: Any) -> list[str]:
+    """``other_image_id`` entries that are safe file names, in ABO order, deduplicated."""
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for x in value:
+        if isinstance(x, str) and SAFE_IMAGE_ID.fullmatch(x) and x not in out:
+            out.append(x)
+        if len(out) >= MAX_ALTERNATES:
+            break
+    return out
+
+
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-"""The API's ``ItemId`` pattern. Ids from the untrusted listings that do not match are dropped:
-they would not be addressable through ``/v1/items/{id}`` and must never reach a file path."""
+"""The API's ``ItemId`` pattern. Item ids from the untrusted listings that do not match are
+dropped: they would not be addressable through ``/v1/items/{id}``."""
+SAFE_IMAGE_ID = re.compile(r"[A-Za-z0-9+_-]{1,64}")
+"""ABO image ids (``71+ab3c...``) use ``+``; they are never API-addressed, only used as a file
+name under ``<stage>/src/`` (also guarded by ``images.source_path``). No ``/``, ``.`` or ``\\``,
+so they cannot escape a directory. The Phase 1 SEC-09 fix applied ``SAFE_ID`` to image ids too,
+which silently dropped 17,226 listings (every image id with a ``+``)."""
 
 
 def _ids_ok(rec: Any) -> bool:
-    ids = (rec.get("item_id"), rec.get("main_image_id"))
-    return all(isinstance(v, str) and SAFE_ID.fullmatch(v) for v in ids)
+    item_id, image_id = rec.get("item_id"), rec.get("main_image_id")
+    return (
+        isinstance(item_id, str)
+        and SAFE_ID.fullmatch(item_id) is not None
+        and isinstance(image_id, str)
+        and SAFE_IMAGE_ID.fullmatch(image_id) is not None
+    )
 
 
-def select_candidates(listings: Any) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Apply inclusion + ADR-0001 dedupe steps 1-4 in survey order; return rows + funnel."""
+def select_candidates(
+    listings: Any, curation_stats: dict[str, Any] | None = None
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Apply inclusion + ADR-0001 dedupe steps 1-3, the curation rules (UX2-07 exclusions,
+    UX2-24 category overrides; counts into ``curation_stats``), then dedupe step 4 (max two
+    variants per family); return rows + funnel."""
     funnel: dict[str, int] = collections.Counter()
     candidates: list[tuple[rules.Record, str, str]] = []
     rejected_types = set(rules.REJECTED_TYPES)
@@ -122,6 +160,10 @@ def select_candidates(listings: Any) -> tuple[list[dict[str, Any]], dict[str, in
         uniq2.append(c)
     funnel["unique_main_image_id"] = len(uniq2)
     rows = [normalize_record(rec, sub, sup) for rec, sub, sup in uniq2]
+    rows, stats = _curation.curate(rows)
+    funnel["after_curation_exclusions"] = len(rows)
+    if curation_stats is not None:
+        curation_stats.update(stats)
     fam: collections.Counter[str] = collections.Counter()
     kept: list[dict[str, Any]] = []
     for r in rows:
@@ -169,7 +211,8 @@ def run(paths: Paths, *, limit: int | None, seed: int, force: bool = False) -> S
     sd.prepare()
     t0 = time.perf_counter()
 
-    rows, funnel = select_candidates(rules.iter_listings(paths.listings_dir))
+    curation_stats: dict[str, Any] = {}
+    rows, funnel = select_candidates(rules.iter_listings(paths.listings_dir), curation_stats)
     tar = TarIndex.build(paths.images_tar, paths.derived_dir)
     meta = tar.image_metadata()
     with_img = []
@@ -178,6 +221,13 @@ def run(paths: Paths, *, limit: int | None, seed: int, force: bool = False) -> S
         if m is None or f"{IMAGES_PREFIX}{m.path}" not in tar.members:
             continue
         r["image"] = {"path": m.path, "width": m.width, "height": m.height}
+        r["alternates"] = [
+            {"image_id": a, "path": meta[a].path}
+            for a in r.pop("other_image_ids", [])
+            if a != r["main_image_id"]
+            and a in meta
+            and f"{IMAGES_PREFIX}{meta[a].path}" in tar.members
+        ]
         with_img.append(r)
     funnel["main_image_in_images_small"] = len(with_img)
     capped = apply_caps(with_img, rules.PROPOSED_CAPS, seed)
@@ -207,10 +257,15 @@ def run(paths: Paths, *, limit: int | None, seed: int, force: bool = False) -> S
             "params": params,
             "inputs": inputs,
             "funnel": funnel,
+            "curation": curation_stats,
+            "curation_in_final": {
+                "category_overrides": sum(1 for r in final if "category_source" in r),
+            },
             "n_items": len(final),
             "per_super_category_before_limit": counts("super_category", capped),
             "per_super_category": counts("super_category", final),
             "per_category": counts("category", final),
+            "items_with_alternates": sum(1 for r in final if r.get("alternates")),
             "attribute_coverage": {
                 k: round(sum(1 for r in final if r[k]) / max(len(final), 1), 4)
                 for k in ("brand", "color", "material", "style")

@@ -6,6 +6,7 @@
 import { createTastegraphClient, type components } from "@tastegraph/api-client";
 
 import { API_URL } from "./config";
+import { notifySessionChanged } from "./session-events";
 
 export type Schemas = components["schemas"];
 export type Session = Schemas["Session"];
@@ -26,6 +27,20 @@ export type ScoredItem = Schemas["ScoredItem"];
 export type Explanation = Schemas["Explanation"];
 export type CatalogMap = Schemas["CatalogMap"];
 export type Problem = Schemas["Problem"];
+export type PairEvent = Schemas["PairEvent"];
+export type GridEvent = Schemas["GridEvent"];
+export type TasteProfile = Schemas["TasteProfile"];
+export type Facet = Schemas["Facet"];
+export type ItemReaction = Schemas["ItemReaction"];
+export type LabState = Schemas["LabState"];
+export type StrategyName = Schemas["StrategyName"];
+export type StrategySwitched = Schemas["StrategySwitched"];
+export type ItemDetail = Schemas["ItemDetail"];
+export type EvalReport = Schemas["EvalReport"];
+export type PairOutcome = PairEvent["outcome"];
+export type LabComparison = Schemas["LabComparison"];
+export type StrategyComparison = Schemas["StrategyComparison"];
+export type ClusterSummary = Schemas["ClusterSummary"];
 
 export type SwipeVerdict = SwipeEvent["verdict"];
 export type FeedVerdict = FeedEvent["verdict"];
@@ -41,13 +56,18 @@ export type ApiErrorKind =
   | "validation"
   /** The server does not offer this operation (405 / 501): retrying cannot help. */
   | "unsupported"
+  /**
+   * The session hit the server's per-session event cap (SEC-04): no further event, selection or
+   * recommendation page can be stored for it. Terminal: start a new session (SEC-P2-02).
+   */
+  | "session-full"
   | "server";
 
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | null;
   readonly problem: Problem | null;
-  /** Seconds from `Retry-After` on 429, when the server sent one. */
+  /** Seconds from `Retry-After` on 429 / 5xx, when the server sent one. */
   readonly retryAfter: number | null;
 
   constructor(
@@ -67,6 +87,11 @@ export class ApiError extends Error {
   /** Safe to retry with the same Idempotency-Key. */
   get retryable(): boolean {
     return this.kind === "network" || this.kind === "server" || this.kind === "in-flight";
+  }
+
+  /** The session reached its event cap: reads like the profile still work, nothing new is stored. */
+  get sessionFull(): boolean {
+    return this.kind === "session-full";
   }
 
   /** The session cannot be used any more (expired, unknown or the token was lost). */
@@ -100,8 +125,13 @@ export function toApiError(response: Response | undefined, body: unknown): ApiEr
     return new ApiError("rate-limited", status, problem, Number.isFinite(header) && header > 0 ? header : null);
   }
   if (status === 405 || status === 501) return new ApiError("unsupported", status, problem);
+  if (type.endsWith(":session-event-limit")) return new ApiError("session-full", status, problem);
   // "server" (retryable) means 5xx and 408 only; any other 4xx is a request the server refused.
-  if (status >= 500 || status === 408) return new ApiError("server", status, problem);
+  if (status >= 500 || status === 408) {
+    // 503 + Retry-After: the API shed the request (Lab worker pool full, review SEC-P2-01).
+    const header = Number(response.headers.get("Retry-After"));
+    return new ApiError("server", status, problem, Number.isFinite(header) && header > 0 ? header : null);
+  }
   return new ApiError("validation", status, problem);
 }
 
@@ -120,6 +150,14 @@ export function newIdempotencyKey(): string {
 }
 
 type Result<T> = { data?: T; error?: unknown; response: Response };
+
+/** Tell live views (the Lab drawer) that this session's server state moved on. */
+function changed<T>(sessionId: string) {
+  return (value: T): T => {
+    notifySessionChanged(sessionId);
+    return value;
+  };
+}
 
 async function unwrap<T>(call: Promise<Result<T>>): Promise<T> {
   let result: Result<T>;
@@ -181,7 +219,7 @@ export function createSessionApi(sessionId: string, token: string, baseUrl: stri
             ...(options.selectionId ? { selection_id: options.selectionId } : {}),
           },
         }),
-      ),
+      ).then(changed(sessionId)),
 
     editProfile: (edits: ProfileEdit[], idempotencyKey: string) =>
       unwrap(
@@ -189,7 +227,7 @@ export function createSessionApi(sessionId: string, token: string, baseUrl: stri
           params: { path, header: { "Idempotency-Key": idempotencyKey } },
           body: { edits },
         }),
-      ),
+      ).then(changed(sessionId)),
 
     getRecommendations: (n: number, diversity?: number) =>
       unwrap(
@@ -204,6 +242,24 @@ export function createSessionApi(sessionId: string, token: string, baseUrl: stri
           params: { path: { ...path, item_id: itemId } },
         }),
       ),
+
+    getProfile: () => unwrap(client.GET("/v1/sessions/{session_id}/profile", { params: { path } })),
+
+    getLab: () => unwrap(client.GET("/v1/sessions/{session_id}/lab", { params: { path } })),
+
+    setStrategy: (strategy: StrategyName) =>
+      unwrap(client.PUT("/v1/sessions/{session_id}/strategy", { params: { path }, body: { strategy } })).then(
+        changed(sessionId),
+      ),
+
+    /** Read-only: every strategy's recommendations for the same event log (Lab side by side). */
+    compareStrategies: (n = 12, diversity = 0.3, strategies?: StrategyName[]) =>
+      unwrap(
+        client.POST("/v1/sessions/{session_id}/lab", {
+          params: { path },
+          body: { n, diversity, ...(strategies ? { strategies } : {}) },
+        }),
+      ),
   };
 }
 
@@ -215,6 +271,8 @@ export function createPublicApi(baseUrl: string = API_URL) {
   return {
     createSession: () => unwrap(client.POST("/v1/sessions", {})),
     getCatalogMap: () => unwrap(client.GET("/v1/catalog/map", {})),
+    getItem: (itemId: string) => unwrap(client.GET("/v1/items/{item_id}", { params: { path: { item_id: itemId } } })),
+    getEvalReport: () => unwrap(client.GET("/v1/eval/report", {})),
   };
 }
 

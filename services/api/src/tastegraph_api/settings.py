@@ -70,7 +70,11 @@ class Settings(BaseSettings):
     alembic_ini: Path = _API_ROOT / "alembic.ini"
 
     # --- strategies / catalog
-    default_strategy: str = "rocchio_mmr"
+    default_strategy: str = Field(
+        default="hybrid",
+        description="Strategy of new sessions. If it is not registered in tastegraph_ml (yet), "
+        "sessions fall back to rocchio_mmr, then random (logged).",
+    )
     default_embedding: str = "siglip2-base"
     embedding_spaces: str = DEFAULT_EMBEDDING_SPACES
     catalog_retry_s: float = Field(
@@ -80,6 +84,35 @@ class Settings(BaseSettings):
         "(the API starts before `make seed` and picks the catalog up without a restart).",
     )
     stage_targets: str = "swipe=10,pair=12,grid=1"
+    max_session_events: int = Field(
+        default=2_000,
+        ge=10,
+        description="Per-session log cap (every row: evidence, edits, undo, served). An append "
+        "beyond it is 422 `session-event-limit` (review SEC-04). It also bounds the O(events) "
+        "replay of a Lab strategy switch / comparison.",
+    )
+    lab_cache_size: int = Field(
+        default=256,
+        ge=0,
+        description="Replayed (session, strategy) states kept in memory for Lab comparisons.",
+    )
+    lab_workers: int = Field(
+        default=2,
+        ge=1,
+        le=16,
+        description="Threads of the Lab comparison pool. At most 2x this many comparisons are "
+        "in flight; more are shed with 503 + Retry-After (review SEC-P2-01).",
+    )
+    retention_idle_days: int = Field(
+        default=30,
+        ge=1,
+        description="`tastegraph-api-purge` deletes sessions idle for longer than this.",
+    )
+    eval_report_path: Path | None = Field(
+        default=None,
+        description="JSON served by `GET /v1/eval/report`. Unset: docs/eval/report.json, else "
+        "docs/eval/results.json, of the source checkout.",
+    )
 
     # --- HTTP edge
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
@@ -92,6 +125,13 @@ class Settings(BaseSettings):
         description="Extra bucket for `POST /v1/sessions` (anonymous session creation).",
     )
     session_rate_burst: int = Field(default=30, ge=1)
+    lab_rate_per_s: float = Field(
+        default=1.0,
+        gt=0,
+        description="Extra bucket for `POST .../lab` and `PUT .../strategy` (each replays up "
+        "to max_session_events rows; review SEC-P2-01).",
+    )
+    lab_rate_burst: int = Field(default=5, ge=1)
     trusted_proxy_hops: int = Field(
         default=0,
         ge=0,
@@ -109,6 +149,14 @@ class Settings(BaseSettings):
     media_backend: Literal["local", "s3"] = "local"
     media_root: Path = _REPO_ROOT / "data" / "media"
     media_base_url: str = "http://localhost:8000/media"
+
+    @cached_property
+    def eval_report_candidates(self) -> tuple[Path, ...]:
+        """Paths tried, in order, by ``GET /v1/eval/report``."""
+        if self.eval_report_path is not None:
+            return (self.eval_report_path,)
+        docs = _REPO_ROOT / "docs" / "eval"
+        return (docs / "report.json", docs / "results.json")
 
     @field_validator("database_url")
     @classmethod

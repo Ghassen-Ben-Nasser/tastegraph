@@ -43,7 +43,7 @@ from tastegraph_ml.types import (
 CATALOG = synthetic_catalog(n=36, dim=12, reduced_dim=4)
 IDS = CATALOG.item_ids
 item = st.sampled_from(IDS)
-NAMES = ("random", "popularity", "rocchio_mmr")
+NAMES = ("random", "popularity", "rocchio_mmr", "bayes_bt", "multifacet", "hybrid")
 STRATEGIES: dict[str, Strategy[Any]] = {name: registry.create(name) for name in NAMES}
 
 

@@ -6,7 +6,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml
 MYPY_STRICT := packages/ml/src packages/eval/src services/api/src services/api/alembic packages/ml/benchmarks
 MYPY_LENIENT := services/pipeline/src
 
-.PHONY: help install up down logs seed eval eval-smoke test test-py test-web lint typecheck fmt api-client
+.PHONY: help install up down logs seed eval eval-tuning eval-smoke test test-py test-web lint typecheck fmt api-client
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -24,14 +24,23 @@ down: ## Stop the local stack (volumes are kept)
 logs: ## Tail stack logs
 	$(COMPOSE) logs -f
 
-seed: ## Download ABO if missing, run the pipeline (cached), load Postgres + MinIO (SEED_LIMIT=1000)
+seed: ## Download ABO if missing, run the pipeline (cached), write the eval bundle, load Postgres (full catalog; SEED_LIMIT=N for a slice; hi-res originals auto, SEED_ORIGINALS=0/1 to force)
 	./infra/scripts/seed.sh
 
-eval: ## Run the full evaluation harness (regenerates docs/eval/*)
-	@echo "eval: TODO Phase 2 (tastegraph-eval full run)"
+EVAL_OUT ?= docs/eval
+EVAL_SMOKE_OUT ?= docs/eval/smoke
+EVAL_TUNING_OUT ?= docs/eval/tuning
 
-eval-smoke: ## Run a small-N evaluation for CI
-	@echo "eval-smoke: TODO Phase 2 (tastegraph-eval small-N run)"
+EVAL_RUNS ?= data/derived/eval_runs
+
+eval: ## Full evaluation on the real eval bundle (regenerates docs/eval/*; resumable via EVAL_RUNS checkpoints)
+	uv run tastegraph-eval run --config packages/eval/configs/full.toml --out $(EVAL_OUT) --checkpoint-dir $(EVAL_RUNS)
+
+eval-tuning: ## Tuning-split ablations (defaults are chosen here, never on evaluation users; regenerates docs/eval/tuning)
+	uv run tastegraph-eval run --config packages/eval/configs/tuning.toml --out $(EVAL_TUNING_OUT) --checkpoint-dir $(EVAL_RUNS)
+
+eval-smoke: ## Small-N evaluation on the synthetic bundle (< 2 min, CI); EVAL_SMOKE_OUT=dir
+	uv run tastegraph-eval run --config packages/eval/configs/smoke.toml --out $(EVAL_SMOKE_OUT)
 
 test: test-py test-web ## Run all tests
 

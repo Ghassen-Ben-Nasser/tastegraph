@@ -7,8 +7,7 @@ import numpy as np
 from tastegraph_pipeline import dedupe, images, ingest, project
 from tastegraph_pipeline.config import Paths
 from tastegraph_pipeline.dedupe import (
-    components,
-    duplicate_pairs,
+    duplicate_matrix,
     hamming_matrix,
     resolve_duplicates,
 )
@@ -50,19 +49,22 @@ def test_duplicate_rules_on_synthetic_images() -> None:
             ]
         )
     )
-    pairs = duplicate_pairs(vecs, hashes)
-    assert [(i, j) for i, j, _, _ in pairs] == [(0, 1)]
+    dup, _, _ = duplicate_matrix(vecs, hashes)
+    iu, ju = np.nonzero(np.triu(dup, k=1))
+    assert list(zip(iu.tolist(), ju.tolist(), strict=True)) == [(0, 1)]
     # cosine alone above the strict threshold is a duplicate even with distant hashes
-    strict = duplicate_pairs(vecs[[0, 1]], np.array([0, (1 << 64) - 1], dtype=np.uint64))
-    assert len(strict) == 1
+    strict, reason, _ = duplicate_matrix(
+        vecs[[0, 1]], np.array([0, (1 << 64) - 1], dtype=np.uint64)
+    )
+    assert strict[0, 1]
+    assert reason[0, 1] == 1
 
 
-def test_components_and_resolution_keep_lowest_score() -> None:
-    assert sorted(map(sorted, components(5, [(0, 1, 1.0, 0), (1, 2, 1.0, 0)]))) == [[0, 1, 2]]
+def test_resolution_keeps_lowest_score() -> None:
     v = _unit(np.array([[1, 0, 0], [1, 0.001, 0], [0, 1, 0]], dtype=np.float64))
     ph = np.array([1, 1, 99], dtype=np.uint64)
     kept, removed, n_pairs = resolve_duplicates(["a", "b", "c"], v, ph, [0.5, 0.1, 0.0])
-    assert n_pairs == 1
+    assert n_pairs["all"] == 1
     assert kept == ["b", "c"]  # b has the lower non-product score
     assert removed[0]["item_id"] == "a"
     assert removed[0]["kept"] == "b"
@@ -106,20 +108,27 @@ def test_dedupe_and_project_stages(abo_paths: Paths) -> None:
     sd_i = ingest.run(abo_paths, limit=None, seed=0)
     sd_img = images.run(abo_paths, sd_i, workers=1)
     sd_e = fake_embed_stage(abo_paths, sd_img, non_product=("BVAS0002",))
-    sd_d = dedupe.run(abo_paths, sd_img, sd_e)
+    sd_d = dedupe.run(abo_paths, sd_img, sd_e, sd_i)
     m = sd_d.manifest()
     assert m["n_removed_non_product"] == 1
     assert m["n_removed_near_duplicate"] == 1  # BDUPE0001 has the same bytes as BRUG0000
     kept = dedupe.load_kept(sd_d)
     assert "BVAS0002" not in kept
     assert len({"BDUPE0001", "BRUG0000"} & set(kept)) == 1
-    sd_p = project.run(abo_paths, sd_e, sd_d, pca_dim=8, k=5, seed=0)
+    sd_p = project.run(abo_paths, sd_e, sd_d, sd_i, pca_dim=8, k=5, seed=0)
     proj = project.load_projection(sd_p, "siglip2-base")
     assert list(proj["item_ids"]) == kept
     assert proj["pca_coords"].shape == (len(kept), 8)
     assert proj["umap_xy"].shape == (len(kept), 2)
     assert proj["medoid_indices"].shape == (5,)
-    assert sd_p.manifest()["projection_version"].startswith("pv1-")
-    again = project.run(abo_paths, sd_e, sd_d, pca_dim=8, k=5, seed=0)
+    assert sd_p.manifest()["projection_version"].startswith("pv2-")
+    # served spaces only: the held-out CLIP space is never projected
+    assert [m["model"] for m in sd_p.manifest()["models"]] == [
+        "siglip2-base",
+        "dinov2-base",
+        "hybrid",
+    ]
+    assert not (sd_p.path / "clip-heldout.npz").exists()
+    again = project.run(abo_paths, sd_e, sd_d, sd_i, pca_dim=8, k=5, seed=0)
     assert again.path == sd_p.path  # cached
     _ = io  # keep import for clarity of the synthetic fixtures

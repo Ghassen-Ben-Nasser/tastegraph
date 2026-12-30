@@ -122,6 +122,38 @@ export function createHandlers(backend: FakeBackend, baseUrl: string = API_URL) 
       );
     }),
 
+    http.get("/v1/sessions/{session_id}/profile", ({ request, params, response }) => {
+      const failure = record("GET", request, null);
+      return response.untyped(reply(failure ?? backend.getProfile(params.session_id, request.headers.get("Authorization"))));
+    }),
+
+    http.get("/v1/sessions/{session_id}/lab", ({ request, params, response }) => {
+      const failure = record("GET", request, null);
+      return response.untyped(reply(failure ?? backend.getLab(params.session_id, request.headers.get("Authorization"))));
+    }),
+
+    http.post("/v1/sessions/{session_id}/lab", async ({ request, params, response }) => {
+      const body = await request.json().catch(() => ({}));
+      const failure = record("POST", request, body);
+      return response.untyped(reply(failure ?? backend.compareStrategies(params.session_id, request.headers.get("Authorization"), body ?? {})));
+    }),
+
+    http.put("/v1/sessions/{session_id}/strategy", async ({ request, params, response }) => {
+      const body = await request.json();
+      const failure = record("PUT", request, body);
+      return response.untyped(reply(failure ?? backend.setStrategy(params.session_id, request.headers.get("Authorization"), body)));
+    }),
+
+    http.get("/v1/items/{item_id}", ({ request, params, response }) => {
+      const failure = record("GET", request, null);
+      return response.untyped(reply(failure ?? backend.getItem(params.item_id)));
+    }),
+
+    http.get("/v1/eval/report", ({ request, response }) => {
+      const failure = record("GET", request, null);
+      return response.untyped(reply(failure ?? backend.getEvalReport()));
+    }),
+
     http.get("/v1/catalog/map", ({ request, response }) => {
       const failure = record("GET", request, null);
       return response.untyped(reply(failure ?? backend.getCatalogMap()));

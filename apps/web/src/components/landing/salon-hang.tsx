@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { createPublicApi, type CatalogMap, type ItemSummary, type PublicApi } from "@/lib/api";
+import { mapThumbnailUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 import { Plinth } from "../plinth";
@@ -24,22 +25,39 @@ const HANG = [
 const CONTAINER_HEIGHT_UNITS = 91;
 export const SALON_SIZE = HANG.length;
 
-/** One item per k-medoids cluster, so the hang is diverse by construction. */
+/**
+ * One item per k-medoids cluster, so the hang is diverse by construction: each cluster's medoid
+ * when the map lists clusters (largest first), else the first point seen of each cluster.
+ */
 export function pickSalonItems(map: CatalogMap, count: number = SALON_SIZE): ItemSummary[] {
-  const template = map.thumbnail_url_template;
-  if (!template) return [];
-  const seen = new Set<number>();
+  const indexOf = new Map(map.item_ids.map((id, i) => [id, i]));
+  const candidates: number[] = [];
+  if (map.clusters && map.clusters.length > 0) {
+    for (const c of [...map.clusters].sort((a, b) => b.size - a.size)) {
+      const i = c.medoid_item_id ? indexOf.get(c.medoid_item_id) : undefined;
+      if (i !== undefined) candidates.push(i);
+    }
+  }
+  if (candidates.length < count) {
+    const seen = new Set(candidates.map((i) => map.cluster[i]));
+    for (let i = 0; i < map.item_ids.length; i++) {
+      const cluster = map.cluster[i] ?? -1;
+      if (cluster < 0 || seen.has(cluster)) continue;
+      seen.add(cluster);
+      candidates.push(i);
+    }
+  }
   const picked: ItemSummary[] = [];
-  for (let i = 0; i < map.item_ids.length && picked.length < count; i++) {
-    const cluster = map.cluster[i] ?? -1;
+  for (const i of candidates) {
+    if (picked.length >= count) break;
     const id = map.item_ids[i];
-    if (id === undefined || cluster < 0 || seen.has(cluster)) continue;
-    seen.add(cluster);
+    const url = mapThumbnailUrl(map, i);
+    if (id === undefined || !url) continue;
     picked.push({
       id,
       title: "",
       category: map.categories[map.category_index[i] ?? 0] ?? "",
-      image: { url: template.replace("{item_id}", id), width: 256, height: 256, alt: "", variants: [] },
+      image: { url, width: 256, height: 256, alt: "", variants: [] },
     });
   }
   return picked;

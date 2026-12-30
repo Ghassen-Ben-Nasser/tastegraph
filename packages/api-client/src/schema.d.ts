@@ -182,7 +182,9 @@ export interface paths {
          *     `recommend`, mode `feed`) and persists `update(state, served)`, like `GET .../next`.
          *     Results are memoised per `(n, diversity)` until the next client event or edit, so
          *     re-rendering the page neither reshuffles Thompson samples nor appends another `served`
-         *     row.
+         *     row. On a session whose log is full (`TASTEGRAPH_MAX_SESSION_EVENTS`), the page is
+         *     computed from the stored state and returned without appending or saving anything
+         *     (`state_version` unchanged, so a repeat returns the same items; review SEC-P2-02).
          */
         get: operations["getRecommendations"];
         put?: never;
@@ -227,7 +229,25 @@ export interface paths {
         /** Evaluator view — strategy internals, last selection reasoning, latencies. */
         get: operations["getLabState"];
         put?: never;
-        post?: never;
+        /**
+         * Side by side — what would each strategy recommend now (read-only).
+         * @description Added in Phase 2 (additive; ADR-0005 amendment "Phase 2 API completion"). For every
+         *     requested strategy, the session's whole log is replayed into
+         *     `init_state(catalog, session.seed)` (`tastegraph_ml.replay.replay`; the active strategy
+         *     uses its stored state) and `recommend(state, n, diversity)` is called on the result.
+         *     Nothing is written: no `served` row, no state change, so the comparison never
+         *     influences the session. Replayed states are cached in memory per
+         *     `(session, strategy)` and caught up with the log tail, and results per
+         *     `(session, strategy, event_count, n, diversity)`, so a repeated comparison costs no
+         *     replay. `diversity` is rounded to 0.01 before ranking and caching (the response echoes
+         *     the rounded value). The log is capped per session (422 `session-event-limit`), which
+         *     bounds the replay length; since review P2-COR-04 an undo costs time linear in the
+         *     history, so a replay with undos is O(n * h) rather than cubic. This operation and `PUT …/strategy` also draw from a stricter
+         *     per-client bucket (`TASTEGRAPH_LAB_RATE_PER_S` / `_BURST`, default 1/s burst 5; 429),
+         *     and comparisons run on a small dedicated pool: when it is saturated the request is
+         *     shed with 503 `unavailable` and `Retry-After: 1` (review SEC-P2-01).
+         */
+        post: operations["compareStrategies"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1137,6 +1157,16 @@ export interface components {
             reasoning: string;
             because: components["schemas"]["NeighbourEvidence"][];
             embedding: components["schemas"]["EmbeddingSpace"];
+            /**
+             * @description Phase 2 (additive): additive parts of `score` as the strategy reports them
+             *     (`Scored.reasons`), when the item is on the current recommendation page and the
+             *     strategy reports parts. Null otherwise. No Phase 2 strategy reports parts
+             *     (`tastegraph_ml.Scored` has no `reasons` field yet), so in Phase 2 this is always
+             *     null for the shipped strategies (TBD Phase 3).
+             */
+            score_parts?: {
+                [key: string]: number;
+            } | null;
         };
         StrategyInfo: {
             name: components["schemas"]["StrategyName"];
@@ -1178,6 +1208,47 @@ export interface components {
             latency_by_call: {
                 [key: string]: components["schemas"]["LatencyStat"];
             };
+        };
+        /** @description Phase 2 (additive). Body of `POST /v1/sessions/{session_id}/lab`. */
+        LabCompareRequest: {
+            /** @description Strategies to compare (default every registered one, the active first). */
+            strategies?: components["schemas"]["StrategyName"][];
+            /** @default 12 */
+            n: number;
+            /**
+             * @description Rounded to 0.01 before ranking and caching; the response echoes it.
+             * @default 0.3
+             */
+            diversity: number;
+        };
+        StrategyComparison: {
+            strategy: components["schemas"]["StrategyName"];
+            /** @description True for the session's active strategy. */
+            active: boolean;
+            items: components["schemas"]["ScoredItem"][];
+            /** @description Share of these items that the active strategy also ranks. */
+            overlap_with_active: number;
+            /** @description Log events applied for this call (0 when the state was cached or active). */
+            replayed_events: number;
+            replay_ms: number;
+            recommend_ms: number;
+            /** @description True when the whole result came from the cache. */
+            cached: boolean;
+            /** @description `Strategy.diagnostics(state)` of the replayed state. */
+            state_summary: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description Phase 2 (additive). Read-only side-by-side recommendations. */
+        LabComparison: {
+            /** Format: uuid */
+            session_id: string;
+            active_strategy: components["schemas"]["StrategyName"];
+            /** @description Log length the comparison was computed at. */
+            event_count: number;
+            n: number;
+            diversity: number;
+            results: components["schemas"]["StrategyComparison"][];
         };
         SetStrategyRequest: {
             strategy: components["schemas"]["StrategyName"];
@@ -1237,6 +1308,25 @@ export interface components {
             categories: string[];
             /** @example /images/{item_id}/160.webp */
             thumbnail_url_template?: string;
+            /**
+             * @description Phase 2 (additive): the smallest image variant of each point, index-aligned. The
+             *     pipeline's object keys are content-addressed, so no `{item_id}` template exists and
+             *     `thumbnail_url_template` is omitted.
+             */
+            thumbnail_urls?: string[];
+            /** @description Phase 2 (additive). One summary per k-medoids cluster. */
+            clusters?: components["schemas"]["ClusterSummary"][];
+        };
+        /** @description Phase 2 (additive). One k-medoids cluster of the served projection. */
+        ClusterSummary: {
+            id: number;
+            size: number;
+            /** @description Mean UMAP x of the cluster's points. */
+            x: number;
+            /** @description Mean UMAP y of the cluster's points. */
+            y: number;
+            medoid_item_id?: components["schemas"]["ItemId"] | null;
+            top_category: string;
         };
         /**
          * @description The evaluation harness output, served verbatim. Its detailed schema is owned by
@@ -1729,6 +1819,39 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    compareStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10 */
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LabCompareRequest"];
+            };
+        };
+        responses: {
+            /** @description One recommendation list per strategy. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabComparison"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     setStrategy: {
         parameters: {
             query?: never;
@@ -1760,6 +1883,7 @@ export interface operations {
             409: components["responses"]["VersionConflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getItem: {
@@ -1843,6 +1967,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EvalReport"];
                 };
+            };
+            /** @description Not modified (Phase 2, additive; `If-None-Match` matched the `ETag`). */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFound"];
         };

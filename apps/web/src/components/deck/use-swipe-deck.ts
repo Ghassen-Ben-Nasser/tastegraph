@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { preload } from "react-dom";
 import { toast } from "sonner";
 
 import {
@@ -15,10 +14,11 @@ import {
   type SwipeVerdict,
 } from "@/lib/api";
 import { rememberItems } from "@/lib/item-cache";
-import { imageSources } from "@/lib/media";
+import { terminalStatus } from "@/lib/retry";
+import { warmImage } from "@/lib/media";
 import { adjustCompleted, stageComplete, stageFor } from "@/lib/progress";
 
-import { CARD_SIZES } from "./swipe-card";
+import { cardSizes } from "./swipe-card";
 
 /** Cards per selection: the current one plus two prefetched (API default for swipe is 3). */
 export const SWIPE_K = 3;
@@ -26,7 +26,7 @@ export const SWIPE_K = 3;
 const RETRY_DELAYS_MS = [400, 1200];
 const MAX_DWELL_MS = 3_600_000;
 
-export type DeckStatus = "loading" | "ready" | "error" | "exhausted" | "gone";
+export type DeckStatus = "loading" | "ready" | "error" | "exhausted" | "gone" | "full";
 
 /**
  * One logical reaction. Everything that goes into the request body is fixed here, once, so a
@@ -64,7 +64,7 @@ interface DeckState {
 
 type Action =
   | { type: "loaded"; selection: Selection }
-  | { type: "load-failed"; gone: boolean }
+  | { type: "load-failed"; terminal: "gone" | "full" | null }
   | { type: "loading" }
   | { type: "commit"; entry: DeckEntry }
   | { type: "accepted"; key: string; result: EventAccepted }
@@ -72,7 +72,8 @@ type Action =
   | { type: "undo-local"; key: string; accepted: boolean }
   | { type: "undo-failed"; entry: DeckEntry }
   | { type: "progress"; progress: StageProgressData }
-  | { type: "gone" };
+  | { type: "gone" }
+  | { type: "full" };
 
 const initialState: DeckState = {
   status: "loading",
@@ -113,9 +114,11 @@ function reducer(state: DeckState, action: Action): DeckState {
     case "loaded":
       return mergeSelection(state, action.selection);
     case "load-failed":
-      return { ...state, status: action.gone ? "gone" : state.queue.length > 0 ? state.status : "error" };
+      return { ...state, status: action.terminal ?? (state.queue.length > 0 ? state.status : "error") };
     case "gone":
       return { ...state, status: "gone" };
+    case "full":
+      return { ...state, status: "full" };
     case "commit": {
       const queue = state.queue.filter((s) => s.item.id !== action.entry.item.item.id);
       return {
@@ -251,6 +254,12 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
     dispatch({ type: "gone" });
   }, []);
 
+  /** The session hit its event cap: stop sending, never retry (SEC-P2-02). */
+  const handleFull = useCallback(() => {
+    jobs.current = [];
+    dispatch({ type: "full" });
+  }, []);
+
   const load = useCallback(async () => {
     dispatch({ type: "loading" });
     try {
@@ -260,8 +269,7 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
       dispatch({ type: "loaded", selection });
     } catch (error) {
       if (!mounted.current) return;
-      const gone = error instanceof ApiError && error.sessionGone;
-      dispatch({ type: "load-failed", gone });
+      dispatch({ type: "load-failed", terminal: terminalStatus(error) });
     }
   }, [api]);
 
@@ -318,6 +326,7 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
         if (!mounted.current) return;
         const err = error instanceof ApiError ? error : new ApiError("network", null, null);
         if (err.sessionGone) return handleGone();
+        if (err.sessionFull) return handleFull();
         // Roll back this reaction and every later one that has not been sent yet.
         const later = jobs.current.filter((j) => j.kind === "event").map((j) => j.entry.key);
         jobs.current = jobs.current.filter((j) => j.kind !== "event");
@@ -332,7 +341,7 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
         });
       }
     },
-    [announce, api, handleGone, load, withRetry],
+    [announce, api, handleFull, handleGone, load, withRetry],
   );
 
   const runUndo = useCallback(
@@ -348,6 +357,7 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
         if (!mounted.current) return;
         const err = error instanceof ApiError ? error : new ApiError("network", null, null);
         if (err.sessionGone) return handleGone();
+        if (err.sessionFull) return handleFull();
         dispatch({ type: "undo-failed", entry });
         announce(`Undo didn't save. ${entry.item.item.title} stays ${VERDICT_WORD[entry.verdict].toLowerCase()}.`);
         toast(failureCopy(err, "undo"), {
@@ -358,7 +368,7 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
         });
       }
     },
-    [announce, api, handleGone, withRetry],
+    [announce, api, handleFull, handleGone, withRetry],
   );
 
   const inFlight = useRef<Job | null>(null);
@@ -478,18 +488,10 @@ export function useSwipeDeck({ api, onStageComplete, retryDelaysMs = RETRY_DELAY
     undoRef.current = undo;
   }, [retry, undo]);
 
-  // Prefetch the cards behind the visible pair (DESIGN.md 7: next 3 candidates).
+  // Warm the cards behind the visible pair (DESIGN.md 7: next 3 candidates), with the card's own
+  // srcset and sizes so the later request is a cache hit (UX2-20).
   useEffect(() => {
-    for (const s of state.queue.slice(1, 4)) {
-      const src = imageSources(s.item);
-      const srcSet = src.avif ?? src.webp ?? src.jpeg;
-      preload(src.fallback, {
-        as: "image",
-        fetchPriority: "low",
-        ...(srcSet ? { imageSrcSet: srcSet, imageSizes: CARD_SIZES } : {}),
-        ...(src.avif ? { type: "image/avif" } : {}),
-      });
-    }
+    for (const s of state.queue.slice(1, 4)) warmImage(s.item, cardSizes(s.item));
   }, [state.queue]);
 
   const progress = useMemo(

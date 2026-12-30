@@ -1,0 +1,6900 @@
+{
+ "source": "data/derived/eval_runs/full-637b1a79270e",
+ "sessions": 68520,
+ "resamples": 10000,
+ "bootstrap_seed": 7,
+ "top_k": 24,
+ "identical_top_k": [
+  {
+   "run": "explore_0.1",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 131,
+   "fraction": 0.7277777777777777
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 109,
+   "fraction": 0.6055555555555555
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.1",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 131,
+   "fraction": 0.7277777777777777
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 180,
+   "identical": 101,
+   "fraction": 0.5611111111111111
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "explore_0.9",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "popularity"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "random"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 4000,
+   "identical": 1755,
+   "fraction": 0.43875
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "popularity"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "random"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "popularity"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "random"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "popularity",
+    "random"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "popularity",
+    "rocchio_mmr"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g1_attributes",
+   "strategies": [
+    "random",
+    "rocchio_mmr"
+   ],
+   "sessions": 4000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "popularity"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "random"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 4500,
+   "identical": 1692,
+   "fraction": 0.376
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "popularity"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "random"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "popularity"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "random"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "popularity",
+    "random"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "popularity",
+    "rocchio_mmr"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g2_heldout",
+   "strategies": [
+    "random",
+    "rocchio_mmr"
+   ],
+   "sessions": 4500,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "bayes_bt",
+    "popularity"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "bayes_bt",
+    "random"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 1000,
+   "identical": 428,
+   "fraction": 0.428
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "hybrid",
+    "popularity"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "hybrid",
+    "random"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "multifacet",
+    "popularity"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "multifacet",
+    "random"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "popularity",
+    "random"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "popularity",
+    "rocchio_mmr"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "main",
+   "family": "g3_inspace",
+   "strategies": [
+    "random",
+    "rocchio_mmr"
+   ],
+   "sessions": 1000,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "pca_128",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "pca_128",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "pca_32",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "pca_32",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 180,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 206,
+   "fraction": 0.6866666666666666
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 147,
+   "fraction": 0.49
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_dinov2",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 222,
+   "fraction": 0.74
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 177,
+   "fraction": 0.59
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_hybrid",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g1_attributes",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 219,
+   "fraction": 0.73
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g1_attributes",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g1_attributes",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "hybrid"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g2_heldout",
+   "strategies": [
+    "bayes_bt",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "multifacet"
+   ],
+   "sessions": 300,
+   "identical": 162,
+   "fraction": 0.54
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g2_heldout",
+   "strategies": [
+    "hybrid",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  },
+  {
+   "run": "space_siglip2",
+   "family": "g2_heldout",
+   "strategies": [
+    "multifacet",
+    "rocchio_mmr"
+   ],
+   "sessions": 300,
+   "identical": 0,
+   "fraction": 0.0
+  }
+ ],
+ "facets": [
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 2.549019607843137,
+   "oversegmentation_mean": 0.5490196078431373,
+   "distribution": {
+    "1": 12,
+    "2": 15,
+    "3": 13,
+    "4": 6,
+    "5": 5
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 2.6153846153846154,
+   "oversegmentation_mean": -0.38461538461538464,
+   "distribution": {
+    "1": 11,
+    "2": 9,
+    "3": 7,
+    "4": 8,
+    "5": 4
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.6444444444444444,
+   "oversegmentation_mean": 0.6444444444444445,
+   "distribution": {
+    "0": 6,
+    "1": 43,
+    "2": 25,
+    "3": 10,
+    "4": 5,
+    "5": 1
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 2.2051282051282053,
+   "oversegmentation_mean": 0.20512820512820512,
+   "distribution": {
+    "1": 13,
+    "2": 16,
+    "3": 3,
+    "4": 3,
+    "5": 4
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 2.215686274509804,
+   "oversegmentation_mean": -0.7843137254901961,
+   "distribution": {
+    "1": 13,
+    "2": 21,
+    "3": 11,
+    "4": 5,
+    "5": 1
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 2.2444444444444445,
+   "oversegmentation_mean": 1.2444444444444445,
+   "distribution": {
+    "1": 32,
+    "2": 28,
+    "3": 16,
+    "4": 4,
+    "5": 10
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 2.549019607843137,
+   "oversegmentation_mean": 0.5490196078431373,
+   "distribution": {
+    "1": 12,
+    "2": 11,
+    "3": 19,
+    "4": 6,
+    "5": 3
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 2.6666666666666665,
+   "oversegmentation_mean": -0.3333333333333333,
+   "distribution": {
+    "1": 11,
+    "2": 8,
+    "3": 8,
+    "4": 7,
+    "5": 5
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.6444444444444444,
+   "oversegmentation_mean": 0.6444444444444445,
+   "distribution": {
+    "0": 6,
+    "1": 43,
+    "2": 25,
+    "3": 10,
+    "4": 5,
+    "5": 1
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 2.1794871794871793,
+   "oversegmentation_mean": 0.1794871794871795,
+   "distribution": {
+    "1": 13,
+    "2": 16,
+    "3": 3,
+    "4": 4,
+    "5": 3
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 2.2941176470588234,
+   "oversegmentation_mean": -0.7058823529411765,
+   "distribution": {
+    "1": 13,
+    "2": 19,
+    "3": 12,
+    "4": 5,
+    "5": 2
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 2.111111111111111,
+   "oversegmentation_mean": 1.1111111111111112,
+   "distribution": {
+    "1": 32,
+    "2": 30,
+    "3": 19,
+    "4": 4,
+    "5": 5
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 3.5098039215686274,
+   "oversegmentation_mean": 1.5098039215686274,
+   "distribution": {
+    "1": 7,
+    "2": 5,
+    "3": 10,
+    "4": 13,
+    "5": 16
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 3.41025641025641,
+   "oversegmentation_mean": 0.41025641025641024,
+   "distribution": {
+    "1": 4,
+    "2": 6,
+    "3": 9,
+    "4": 10,
+    "5": 10
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.9333333333333333,
+   "oversegmentation_mean": 0.9333333333333333,
+   "distribution": {
+    "0": 8,
+    "1": 31,
+    "2": 26,
+    "3": 14,
+    "4": 6,
+    "5": 5
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 2.4358974358974357,
+   "oversegmentation_mean": 0.4358974358974359,
+   "distribution": {
+    "1": 10,
+    "2": 13,
+    "3": 9,
+    "4": 3,
+    "5": 4
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 3.2549019607843137,
+   "oversegmentation_mean": 0.2549019607843137,
+   "distribution": {
+    "1": 6,
+    "2": 10,
+    "3": 15,
+    "4": 5,
+    "5": 15
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 2.7666666666666666,
+   "oversegmentation_mean": 1.7666666666666666,
+   "distribution": {
+    "1": 21,
+    "2": 22,
+    "3": 19,
+    "4": 13,
+    "5": 15
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 3.5098039215686274,
+   "oversegmentation_mean": 1.5098039215686274,
+   "distribution": {
+    "1": 7,
+    "2": 7,
+    "3": 8,
+    "4": 11,
+    "5": 18
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 3.230769230769231,
+   "oversegmentation_mean": 0.23076923076923078,
+   "distribution": {
+    "1": 4,
+    "2": 7,
+    "3": 10,
+    "4": 12,
+    "5": 6
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.9666666666666666,
+   "oversegmentation_mean": 0.9666666666666667,
+   "distribution": {
+    "0": 8,
+    "1": 31,
+    "2": 25,
+    "3": 13,
+    "4": 8,
+    "5": 5
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 2.5384615384615383,
+   "oversegmentation_mean": 0.5384615384615384,
+   "distribution": {
+    "1": 10,
+    "2": 11,
+    "3": 9,
+    "4": 5,
+    "5": 4
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 3.0588235294117645,
+   "oversegmentation_mean": 0.058823529411764705,
+   "distribution": {
+    "1": 6,
+    "2": 12,
+    "3": 15,
+    "4": 9,
+    "5": 9
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 2.7222222222222223,
+   "oversegmentation_mean": 1.7222222222222223,
+   "distribution": {
+    "1": 21,
+    "2": 24,
+    "3": 16,
+    "4": 17,
+    "5": 12
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 255,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 230,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 230
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 270,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 270
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 1,
+   "sessions": 255,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 220,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 220
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 280,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 280
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g3_inspace",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.154,
+   "oversegmentation_mean": 1.154,
+   "distribution": {
+    "0": 26,
+    "1": 134,
+    "2": 176,
+    "3": 93,
+    "4": 43,
+    "5": 28
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.312,
+   "oversegmentation_mean": 3.312,
+   "distribution": {
+    "1": 16,
+    "2": 28,
+    "3": 63,
+    "4": 70,
+    "5": 323
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 3.0040816326530613,
+   "oversegmentation_mean": 1.0040816326530613,
+   "distribution": {
+    "1": 37,
+    "2": 61,
+    "3": 59,
+    "4": 40,
+    "5": 48
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 255,
+   "profile_facets_mean": 3.2,
+   "oversegmentation_mean": 0.2,
+   "distribution": {
+    "1": 33,
+    "2": 53,
+    "3": 55,
+    "4": 58,
+    "5": 56
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.324,
+   "oversegmentation_mean": 2.324,
+   "distribution": {
+    "0": 1,
+    "1": 48,
+    "2": 97,
+    "3": 117,
+    "4": 116,
+    "5": 121
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.904,
+   "oversegmentation_mean": 2.904,
+   "distribution": {
+    "1": 28,
+    "2": 62,
+    "3": 77,
+    "4": 96,
+    "5": 237
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.504,
+   "oversegmentation_mean": 3.504,
+   "distribution": {
+    "1": 3,
+    "2": 30,
+    "3": 46,
+    "4": 54,
+    "5": 367
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.16,
+   "oversegmentation_mean": 1.16,
+   "distribution": {
+    "0": 26,
+    "1": 148,
+    "2": 145,
+    "3": 106,
+    "4": 51,
+    "5": 24
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.15,
+   "oversegmentation_mean": 1.15,
+   "distribution": {
+    "0": 32,
+    "1": 159,
+    "2": 133,
+    "3": 88,
+    "4": 54,
+    "5": 34
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.62,
+   "oversegmentation_mean": 1.62,
+   "distribution": {
+    "1": 126,
+    "2": 130,
+    "3": 119,
+    "4": 58,
+    "5": 67
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.146,
+   "oversegmentation_mean": 3.146,
+   "distribution": {
+    "1": 13,
+    "2": 45,
+    "3": 80,
+    "4": 80,
+    "5": 282
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 230,
+   "profile_facets_mean": 2.473913043478261,
+   "oversegmentation_mean": 0.47391304347826085,
+   "distribution": {
+    "1": 61,
+    "2": 73,
+    "3": 49,
+    "4": 20,
+    "5": 27
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 270,
+   "profile_facets_mean": 2.6555555555555554,
+   "oversegmentation_mean": -0.34444444444444444,
+   "distribution": {
+    "1": 46,
+    "2": 99,
+    "3": 59,
+    "4": 34,
+    "5": 32
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.328,
+   "oversegmentation_mean": 2.328,
+   "distribution": {
+    "1": 65,
+    "2": 94,
+    "3": 101,
+    "4": 92,
+    "5": 148
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.738,
+   "oversegmentation_mean": 2.738,
+   "distribution": {
+    "1": 32,
+    "2": 66,
+    "3": 94,
+    "4": 117,
+    "5": 191
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.442,
+   "oversegmentation_mean": 3.442,
+   "distribution": {
+    "1": 7,
+    "2": 23,
+    "3": 46,
+    "4": 90,
+    "5": 334
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.586,
+   "oversegmentation_mean": 1.586,
+   "distribution": {
+    "1": 138,
+    "2": 138,
+    "3": 93,
+    "4": 55,
+    "5": 76
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 1,
+   "sessions": 255,
+   "profile_facets_mean": 2.976470588235294,
+   "oversegmentation_mean": 1.9764705882352942,
+   "distribution": {
+    "1": 49,
+    "2": 54,
+    "3": 60,
+    "4": 38,
+    "5": 54
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 2.938775510204082,
+   "oversegmentation_mean": 0.9387755102040817,
+   "distribution": {
+    "1": 42,
+    "2": 64,
+    "3": 49,
+    "4": 47,
+    "5": 43
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.522,
+   "oversegmentation_mean": 1.522,
+   "distribution": {
+    "1": 134,
+    "2": 149,
+    "3": 101,
+    "4": 54,
+    "5": 62
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 220,
+   "profile_facets_mean": 2.831818181818182,
+   "oversegmentation_mean": 0.8318181818181818,
+   "distribution": {
+    "1": 38,
+    "2": 65,
+    "3": 50,
+    "4": 30,
+    "5": 37
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 280,
+   "profile_facets_mean": 3.0607142857142855,
+   "oversegmentation_mean": 0.060714285714285714,
+   "distribution": {
+    "0": 1,
+    "1": 30,
+    "2": 75,
+    "3": 67,
+    "4": 59,
+    "5": 48
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g3_inspace",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.802,
+   "oversegmentation_mean": 1.802,
+   "distribution": {
+    "1": 96,
+    "2": 138,
+    "3": 115,
+    "4": 71,
+    "5": 80
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.17,
+   "oversegmentation_mean": 1.17,
+   "distribution": {
+    "0": 26,
+    "1": 134,
+    "2": 167,
+    "3": 103,
+    "4": 42,
+    "5": 28
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.208,
+   "oversegmentation_mean": 3.208,
+   "distribution": {
+    "1": 16,
+    "2": 34,
+    "3": 68,
+    "4": 94,
+    "5": 288
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 2.9918367346938775,
+   "oversegmentation_mean": 0.9918367346938776,
+   "distribution": {
+    "1": 37,
+    "2": 60,
+    "3": 65,
+    "4": 34,
+    "5": 49
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 255,
+   "profile_facets_mean": 3.215686274509804,
+   "oversegmentation_mean": 0.21568627450980393,
+   "distribution": {
+    "1": 33,
+    "2": 47,
+    "3": 66,
+    "4": 50,
+    "5": 59
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.292,
+   "oversegmentation_mean": 2.292,
+   "distribution": {
+    "0": 1,
+    "1": 48,
+    "2": 106,
+    "3": 111,
+    "4": 117,
+    "5": 117
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.854,
+   "oversegmentation_mean": 2.854,
+   "distribution": {
+    "1": 28,
+    "2": 67,
+    "3": 81,
+    "4": 98,
+    "5": 226
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.422,
+   "oversegmentation_mean": 3.422,
+   "distribution": {
+    "1": 3,
+    "2": 25,
+    "3": 52,
+    "4": 98,
+    "5": 322
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.156,
+   "oversegmentation_mean": 1.156,
+   "distribution": {
+    "0": 27,
+    "1": 156,
+    "2": 136,
+    "3": 98,
+    "4": 59,
+    "5": 24
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.172,
+   "oversegmentation_mean": 1.172,
+   "distribution": {
+    "0": 32,
+    "1": 159,
+    "2": 130,
+    "3": 86,
+    "4": 56,
+    "5": 37
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.612,
+   "oversegmentation_mean": 1.612,
+   "distribution": {
+    "1": 126,
+    "2": 138,
+    "3": 110,
+    "4": 56,
+    "5": 70
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.174,
+   "oversegmentation_mean": 3.174,
+   "distribution": {
+    "1": 13,
+    "2": 41,
+    "3": 74,
+    "4": 90,
+    "5": 282
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 230,
+   "profile_facets_mean": 2.378260869565217,
+   "oversegmentation_mean": 0.3782608695652174,
+   "distribution": {
+    "1": 61,
+    "2": 80,
+    "3": 51,
+    "4": 17,
+    "5": 21
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 270,
+   "profile_facets_mean": 2.6444444444444444,
+   "oversegmentation_mean": -0.35555555555555557,
+   "distribution": {
+    "1": 46,
+    "2": 96,
+    "3": 65,
+    "4": 34,
+    "5": 29
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.252,
+   "oversegmentation_mean": 2.252,
+   "distribution": {
+    "1": 65,
+    "2": 95,
+    "3": 122,
+    "4": 85,
+    "5": 133
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 3.666,
+   "oversegmentation_mean": 2.666,
+   "distribution": {
+    "1": 32,
+    "2": 68,
+    "3": 111,
+    "4": 113,
+    "5": 176
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 4.34,
+   "oversegmentation_mean": 3.34,
+   "distribution": {
+    "1": 7,
+    "2": 25,
+    "3": 61,
+    "4": 105,
+    "5": 302
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.598,
+   "oversegmentation_mean": 1.598,
+   "distribution": {
+    "1": 133,
+    "2": 139,
+    "3": 97,
+    "4": 58,
+    "5": 73
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 1,
+   "sessions": 255,
+   "profile_facets_mean": 2.984313725490196,
+   "oversegmentation_mean": 1.9843137254901961,
+   "distribution": {
+    "1": 49,
+    "2": 51,
+    "3": 64,
+    "4": 37,
+    "5": 54
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 2.942857142857143,
+   "oversegmentation_mean": 0.9428571428571428,
+   "distribution": {
+    "1": 42,
+    "2": 58,
+    "3": 55,
+    "4": 52,
+    "5": 38
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.54,
+   "oversegmentation_mean": 1.54,
+   "distribution": {
+    "1": 134,
+    "2": 148,
+    "3": 99,
+    "4": 52,
+    "5": 67
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 220,
+   "profile_facets_mean": 2.8636363636363638,
+   "oversegmentation_mean": 0.8636363636363636,
+   "distribution": {
+    "1": 38,
+    "2": 59,
+    "3": 54,
+    "4": 33,
+    "5": 36
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 280,
+   "profile_facets_mean": 3.0535714285714284,
+   "oversegmentation_mean": 0.05357142857142857,
+   "distribution": {
+    "0": 1,
+    "1": 30,
+    "2": 77,
+    "3": 69,
+    "4": 51,
+    "5": 52
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g3_inspace",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 2.79,
+   "oversegmentation_mean": 1.79,
+   "distribution": {
+    "1": 96,
+    "2": 136,
+    "3": 111,
+    "4": 91,
+    "5": 66
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 255,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -3.0,
+   "distribution": {
+    "0": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 230,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 230
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 270,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -3.0,
+   "distribution": {
+    "0": 270
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 1,
+   "sessions": 255,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 220,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 220
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 280,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -3.0,
+   "distribution": {
+    "0": 280
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g3_inspace",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 255,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -3.0,
+   "distribution": {
+    "0": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 230,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 230
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 270,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -3.0,
+   "distribution": {
+    "0": 270
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 1,
+   "sessions": 255,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 220,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "0": 220
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 280,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -3.0,
+   "distribution": {
+    "0": 280
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g3_inspace",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 0.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "0": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 255,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "drifting",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "fatigued",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 230,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 230
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 270,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 270
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "noisy_05",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "noisy_10",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "noisy_20",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "position_biased",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 1,
+   "sessions": 255,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 255
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "text_persona",
+   "n_modes": 2,
+   "sessions": 245,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 245
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 220,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 220
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g3_inspace",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 280,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 280
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g3_inspace",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 500,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 500
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 3.196078431372549,
+   "oversegmentation_mean": 1.196078431372549,
+   "distribution": {
+    "1": 11,
+    "2": 6,
+    "3": 10,
+    "4": 10,
+    "5": 14
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 3.051282051282051,
+   "oversegmentation_mean": 0.05128205128205128,
+   "distribution": {
+    "1": 6,
+    "2": 6,
+    "3": 12,
+    "4": 10,
+    "5": 5
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.8,
+   "oversegmentation_mean": 0.8,
+   "distribution": {
+    "0": 10,
+    "1": 32,
+    "2": 23,
+    "3": 18,
+    "4": 5,
+    "5": 2
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 2.5384615384615383,
+   "oversegmentation_mean": 0.5384615384615384,
+   "distribution": {
+    "1": 9,
+    "2": 13,
+    "3": 9,
+    "4": 3,
+    "5": 5
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 2.8627450980392157,
+   "oversegmentation_mean": -0.13725490196078433,
+   "distribution": {
+    "1": 9,
+    "2": 13,
+    "3": 11,
+    "4": 12,
+    "5": 6
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 2.6555555555555554,
+   "oversegmentation_mean": 1.6555555555555554,
+   "distribution": {
+    "1": 26,
+    "2": 22,
+    "3": 15,
+    "4": 11,
+    "5": 16
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 39
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 51
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 90
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 51,
+   "profile_facets_mean": 3.0980392156862746,
+   "oversegmentation_mean": 1.0980392156862746,
+   "distribution": {
+    "1": 6,
+    "2": 10,
+    "3": 17,
+    "4": 9,
+    "5": 9
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 39,
+   "profile_facets_mean": 3.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 6,
+    "2": 7,
+    "3": 13,
+    "4": 7,
+    "5": 6
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 1.8,
+   "oversegmentation_mean": 0.8,
+   "distribution": {
+    "0": 9,
+    "1": 34,
+    "2": 22,
+    "3": 18,
+    "4": 5,
+    "5": 2
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 39,
+   "profile_facets_mean": 2.230769230769231,
+   "oversegmentation_mean": 0.23076923076923078,
+   "distribution": {
+    "1": 11,
+    "2": 14,
+    "3": 10,
+    "4": 2,
+    "5": 2
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 51,
+   "profile_facets_mean": 2.392156862745098,
+   "oversegmentation_mean": -0.6078431372549019,
+   "distribution": {
+    "1": 10,
+    "2": 23,
+    "3": 10,
+    "4": 4,
+    "5": 4
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 90,
+   "profile_facets_mean": 2.422222222222222,
+   "oversegmentation_mean": 1.4222222222222223,
+   "distribution": {
+    "1": 28,
+    "2": 25,
+    "3": 18,
+    "4": 9,
+    "5": 10
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 3.432098765432099,
+   "oversegmentation_mean": 1.4320987654320987,
+   "distribution": {
+    "0": 5,
+    "1": 9,
+    "2": 9,
+    "3": 13,
+    "4": 13,
+    "5": 32
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 4.0,
+   "oversegmentation_mean": 1.0,
+   "distribution": {
+    "1": 3,
+    "2": 4,
+    "3": 18,
+    "4": 9,
+    "5": 35
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.026666666666667,
+   "oversegmentation_mean": 1.0266666666666666,
+   "distribution": {
+    "0": 23,
+    "1": 40,
+    "2": 37,
+    "3": 23,
+    "4": 14,
+    "5": 13
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 3.3333333333333335,
+   "oversegmentation_mean": 1.3333333333333333,
+   "distribution": {
+    "1": 10,
+    "2": 6,
+    "3": 20,
+    "4": 17,
+    "5": 16
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 3.45679012345679,
+   "oversegmentation_mean": 0.4567901234567901,
+   "distribution": {
+    "1": 3,
+    "2": 15,
+    "3": 21,
+    "4": 26,
+    "5": 16
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 3.3733333333333335,
+   "oversegmentation_mean": 2.3733333333333335,
+   "distribution": {
+    "1": 14,
+    "2": 36,
+    "3": 27,
+    "4": 26,
+    "5": 47
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 3.2839506172839505,
+   "oversegmentation_mean": 1.2839506172839505,
+   "distribution": {
+    "0": 5,
+    "1": 9,
+    "2": 13,
+    "3": 13,
+    "4": 13,
+    "5": 28
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 3.869565217391304,
+   "oversegmentation_mean": 0.8695652173913043,
+   "distribution": {
+    "1": 3,
+    "2": 4,
+    "3": 22,
+    "4": 10,
+    "5": 30
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.046666666666667,
+   "oversegmentation_mean": 1.0466666666666666,
+   "distribution": {
+    "0": 23,
+    "1": 40,
+    "2": 36,
+    "3": 22,
+    "4": 16,
+    "5": 13
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 3.2753623188405796,
+   "oversegmentation_mean": 1.2753623188405796,
+   "distribution": {
+    "1": 10,
+    "2": 8,
+    "3": 17,
+    "4": 21,
+    "5": 13
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 3.493827160493827,
+   "oversegmentation_mean": 0.49382716049382713,
+   "distribution": {
+    "1": 3,
+    "2": 15,
+    "3": 21,
+    "4": 23,
+    "5": 19
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 3.34,
+   "oversegmentation_mean": 2.34,
+   "distribution": {
+    "1": 14,
+    "2": 36,
+    "3": 34,
+    "4": 17,
+    "5": 49
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 3.0617283950617282,
+   "oversegmentation_mean": 1.0617283950617284,
+   "distribution": {
+    "1": 12,
+    "2": 21,
+    "3": 17,
+    "4": 12,
+    "5": 19
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 2.971014492753623,
+   "oversegmentation_mean": -0.028985507246376812,
+   "distribution": {
+    "1": 11,
+    "2": 19,
+    "3": 12,
+    "4": 15,
+    "5": 12
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.1333333333333333,
+   "oversegmentation_mean": 1.1333333333333333,
+   "distribution": {
+    "0": 10,
+    "1": 52,
+    "2": 39,
+    "3": 19,
+    "4": 17,
+    "5": 13
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 2.4057971014492754,
+   "oversegmentation_mean": 0.4057971014492754,
+   "distribution": {
+    "1": 16,
+    "2": 26,
+    "3": 15,
+    "4": 7,
+    "5": 5
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 2.4814814814814814,
+   "oversegmentation_mean": -0.5185185185185185,
+   "distribution": {
+    "1": 15,
+    "2": 31,
+    "3": 23,
+    "4": 5,
+    "5": 7
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.486666666666667,
+   "oversegmentation_mean": 1.4866666666666666,
+   "distribution": {
+    "1": 42,
+    "2": 44,
+    "3": 29,
+    "4": 19,
+    "5": 16
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 2.9876543209876543,
+   "oversegmentation_mean": 0.9876543209876543,
+   "distribution": {
+    "1": 12,
+    "2": 23,
+    "3": 19,
+    "4": 8,
+    "5": 19
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 3.0144927536231885,
+   "oversegmentation_mean": 0.014492753623188406,
+   "distribution": {
+    "1": 11,
+    "2": 16,
+    "3": 17,
+    "4": 11,
+    "5": 14
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.1533333333333333,
+   "oversegmentation_mean": 1.1533333333333333,
+   "distribution": {
+    "0": 10,
+    "1": 52,
+    "2": 40,
+    "3": 16,
+    "4": 17,
+    "5": 15
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 2.3333333333333335,
+   "oversegmentation_mean": 0.3333333333333333,
+   "distribution": {
+    "1": 16,
+    "2": 26,
+    "3": 18,
+    "4": 6,
+    "5": 3
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 2.4691358024691357,
+   "oversegmentation_mean": -0.5308641975308642,
+   "distribution": {
+    "1": 15,
+    "2": 32,
+    "3": 22,
+    "4": 5,
+    "5": 7
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.493333333333333,
+   "oversegmentation_mean": 1.4933333333333334,
+   "distribution": {
+    "1": 42,
+    "2": 44,
+    "3": 30,
+    "4": 16,
+    "5": 18
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 3.0,
+   "oversegmentation_mean": 1.0,
+   "distribution": {
+    "0": 3,
+    "1": 15,
+    "2": 14,
+    "3": 19,
+    "4": 7,
+    "5": 23
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 3.6231884057971016,
+   "oversegmentation_mean": 0.6231884057971014,
+   "distribution": {
+    "1": 3,
+    "2": 11,
+    "3": 21,
+    "4": 8,
+    "5": 26
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.1133333333333333,
+   "oversegmentation_mean": 1.1133333333333333,
+   "distribution": {
+    "0": 18,
+    "1": 39,
+    "2": 40,
+    "3": 26,
+    "4": 15,
+    "5": 12
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 3.101449275362319,
+   "oversegmentation_mean": 1.1014492753623188,
+   "distribution": {
+    "1": 10,
+    "2": 14,
+    "3": 21,
+    "4": 7,
+    "5": 17
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 2.765432098765432,
+   "oversegmentation_mean": -0.2345679012345679,
+   "distribution": {
+    "1": 15,
+    "2": 26,
+    "3": 19,
+    "4": 5,
+    "5": 16
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.993333333333333,
+   "oversegmentation_mean": 1.9933333333333334,
+   "distribution": {
+    "1": 37,
+    "2": 28,
+    "3": 25,
+    "4": 19,
+    "5": 41
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 3.123456790123457,
+   "oversegmentation_mean": 1.123456790123457,
+   "distribution": {
+    "0": 3,
+    "1": 15,
+    "2": 12,
+    "3": 17,
+    "4": 7,
+    "5": 27
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 3.536231884057971,
+   "oversegmentation_mean": 0.5362318840579711,
+   "distribution": {
+    "1": 3,
+    "2": 13,
+    "3": 20,
+    "4": 10,
+    "5": 23
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 2.1466666666666665,
+   "oversegmentation_mean": 1.1466666666666667,
+   "distribution": {
+    "0": 18,
+    "1": 39,
+    "2": 39,
+    "3": 25,
+    "4": 15,
+    "5": 14
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 3.0434782608695654,
+   "oversegmentation_mean": 1.0434782608695652,
+   "distribution": {
+    "1": 10,
+    "2": 18,
+    "3": 16,
+    "4": 9,
+    "5": 16
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 2.8271604938271606,
+   "oversegmentation_mean": -0.1728395061728395,
+   "distribution": {
+    "1": 15,
+    "2": 24,
+    "3": 17,
+    "4": 10,
+    "5": 15
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 3.02,
+   "oversegmentation_mean": 2.02,
+   "distribution": {
+    "1": 37,
+    "2": 26,
+    "3": 28,
+    "4": 15,
+    "5": 44
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 2,
+   "sessions": 69,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -1.0,
+   "distribution": {
+    "1": 69
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "multimodal",
+   "n_modes": 3,
+   "sessions": 81,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": -2.0,
+   "distribution": {
+    "1": 81
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "user_type": "unimodal",
+   "n_modes": 1,
+   "sessions": 150,
+   "profile_facets_mean": 1.0,
+   "oversegmentation_mean": 0.0,
+   "distribution": {
+    "1": 150
+   }
+  }
+ ],
+ "facet_recovery": [
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.11481481481481483,
+    "ci_low": 0.05555555555555555,
+    "ci_high": 0.18148148148148147,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.11481481481481483,
+    "ci_low": 0.05555555555555555,
+    "ci_high": 0.18148148148148147,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.39629629629629637,
+    "ci_low": 0.36481481481481487,
+    "ci_high": 0.4277777777777778,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.39629629629629637,
+    "ci_low": 0.36481481481481487,
+    "ci_high": 0.4277777777777778,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.12222222222222222,
+    "ci_low": 0.05,
+    "ci_high": 0.20740740740740737,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.12222222222222222,
+    "ci_low": 0.05,
+    "ci_high": 0.20740740740740737,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5592592592592592,
+    "ci_low": 0.48703703703703705,
+    "ci_high": 0.6314814814814814,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5592592592592592,
+    "ci_low": 0.48703703703703705,
+    "ci_high": 0.6314814814814814,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.13148148148148148,
+    "ci_low": 0.06666666666666667,
+    "ci_high": 0.20555555555555552,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.13148148148148148,
+    "ci_low": 0.06666666666666667,
+    "ci_high": 0.20555555555555552,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5740740740740741,
+    "ci_low": 0.5,
+    "ci_high": 0.6462962962962961,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5740740740740741,
+    "ci_low": 0.5,
+    "ci_high": 0.6462962962962961,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.07222222222222222,
+    "ci_low": 0.02592592592592592,
+    "ci_high": 0.1277777777777778,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.07222222222222222,
+    "ci_low": 0.02592592592592592,
+    "ci_high": 0.1277777777777778,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.1",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.2907407407407408,
+    "ci_low": 0.24814814814814812,
+    "ci_high": 0.3333333333333332,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.2907407407407408,
+    "ci_low": 0.24814814814814812,
+    "ci_high": 0.3333333333333332,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.07962962962962963,
+    "ci_low": 0.03518518518518519,
+    "ci_high": 0.12962962962962965,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.07962962962962963,
+    "ci_low": 0.03518518518518519,
+    "ci_high": 0.12962962962962965,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.30925925925925923,
+    "ci_low": 0.2648148148148148,
+    "ci_high": 0.35370370370370363,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.30925925925925923,
+    "ci_low": 0.2648148148148148,
+    "ci_high": 0.35370370370370363,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.13333333333333333,
+    "ci_low": 0.07222222222222222,
+    "ci_high": 0.20370370370370366,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.13333333333333333,
+    "ci_low": 0.07222222222222222,
+    "ci_high": 0.20370370370370366,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5370370370370369,
+    "ci_low": 0.4666666666666667,
+    "ci_high": 0.6074537037037031,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5370370370370369,
+    "ci_low": 0.4666666666666667,
+    "ci_high": 0.6074537037037031,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.11666666666666667,
+    "ci_low": 0.06296296296296296,
+    "ci_high": 0.17777777777777778,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.11666666666666667,
+    "ci_low": 0.06296296296296296,
+    "ci_high": 0.17777777777777778,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5740740740740741,
+    "ci_low": 0.5037037037037035,
+    "ci_high": 0.6444907407407402,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5740740740740741,
+    "ci_low": 0.5037037037037035,
+    "ci_high": 0.6444907407407402,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.059259259259259255,
+    "ci_low": 0.01847222222222227,
+    "ci_high": 0.11296296296296297,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.059259259259259255,
+    "ci_low": 0.01847222222222227,
+    "ci_high": 0.11296296296296297,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "explore_0.9",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.2981481481481481,
+    "ci_low": 0.2518518518518518,
+    "ci_high": 0.3425925925925926,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.2981481481481481,
+    "ci_low": 0.2518518518518518,
+    "ci_high": 0.3425925925925926,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.09833333333333334,
+    "ci_low": 0.07099166666666666,
+    "ci_high": 0.1273333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.09833333333333334,
+    "ci_low": 0.07099166666666666,
+    "ci_high": 0.1273333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.38501118568232656,
+    "ci_low": 0.3706935123042505,
+    "ci_high": 0.39888143176733776,
+    "n": 149,
+    "user_types": [
+     "multimodal",
+     "text_persona"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.36766666666666675,
+    "ci_low": 0.35,
+    "ci_high": 0.38533333333333336,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "bayes_bt",
+   "family": "g3_inspace",
+   "all_multi_mode_users": {
+    "mean": 0.39299999999999996,
+    "ci_low": 0.3753333333333334,
+    "ci_high": 0.41100000000000003,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.39299999999999996,
+    "ci_low": 0.3753333333333334,
+    "ci_high": 0.41100000000000003,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.12866666666666665,
+    "ci_low": 0.095,
+    "ci_high": 0.1646749999999999,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.12866666666666665,
+    "ci_low": 0.095,
+    "ci_high": 0.1646749999999999,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5648769574944071,
+    "ci_low": 0.5391498881431768,
+    "ci_high": 0.59082774049217,
+    "n": 149,
+    "user_types": [
+     "multimodal",
+     "text_persona"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5996666666666666,
+    "ci_low": 0.572,
+    "ci_high": 0.6286666666666666,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "hybrid",
+   "family": "g3_inspace",
+   "all_multi_mode_users": {
+    "mean": 0.6859999999999998,
+    "ci_low": 0.6556666666666666,
+    "ci_high": 0.7163333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.6859999999999998,
+    "ci_low": 0.6556666666666666,
+    "ci_high": 0.7163333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.13466666666666666,
+    "ci_low": 0.098325,
+    "ci_high": 0.17300833333333324,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.13466666666666666,
+    "ci_low": 0.098325,
+    "ci_high": 0.17300833333333324,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.554586129753915,
+    "ci_low": 0.5288590604026846,
+    "ci_high": 0.5805369127516778,
+    "n": 149,
+    "user_types": [
+     "multimodal",
+     "text_persona"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5903333333333335,
+    "ci_low": 0.5609916666666666,
+    "ci_high": 0.6203333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "multifacet",
+   "family": "g3_inspace",
+   "all_multi_mode_users": {
+    "mean": 0.6883333333333331,
+    "ci_low": 0.6573333333333332,
+    "ci_high": 0.7193333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.6883333333333331,
+    "ci_low": 0.6573333333333332,
+    "ci_high": 0.7193333333333333,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.014333333333333332,
+    "ci_low": 0.003666666666666667,
+    "ci_high": 0.029000000000000005,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.014333333333333332,
+    "ci_low": 0.003666666666666667,
+    "ci_high": 0.029000000000000005,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.21140939597315436,
+    "ci_low": 0.18680089485458615,
+    "ci_high": 0.23601789709172258,
+    "n": 149,
+    "user_types": [
+     "multimodal",
+     "text_persona"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.236,
+    "ci_low": 0.20799999999999996,
+    "ci_high": 0.26366666666666666,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "popularity",
+   "family": "g3_inspace",
+   "all_multi_mode_users": {
+    "mean": 0.16733333333333333,
+    "ci_low": 0.13733333333333334,
+    "ci_high": 0.19766666666666666,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.16733333333333333,
+    "ci_low": 0.13733333333333334,
+    "ci_high": 0.19766666666666666,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n": 149,
+    "user_types": [
+     "multimodal",
+     "text_persona"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "random",
+   "family": "g3_inspace",
+   "all_multi_mode_users": {
+    "mean": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.056333333333333326,
+    "ci_low": 0.03333333333333333,
+    "ci_high": 0.08166666666666667,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.056333333333333326,
+    "ci_low": 0.03333333333333333,
+    "ci_high": 0.08166666666666667,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.27091722595078294,
+    "ci_low": 0.25055928411633105,
+    "ci_high": 0.2910514541387024,
+    "n": 149,
+    "user_types": [
+     "multimodal",
+     "text_persona"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.2786666666666666,
+    "ci_low": 0.25666666666666665,
+    "ci_high": 0.30066666666666664,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "main",
+   "strategy": "rocchio_mmr",
+   "family": "g3_inspace",
+   "all_multi_mode_users": {
+    "mean": 0.32766666666666666,
+    "ci_low": 0.3073333333333333,
+    "ci_high": 0.3470000000000001,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.32766666666666666,
+    "ci_low": 0.3073333333333333,
+    "ci_high": 0.3470000000000001,
+    "n": 100,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.06666666666666667,
+    "ci_low": 0.024074074074074074,
+    "ci_high": 0.11851851851851852,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.06666666666666667,
+    "ci_low": 0.024074074074074074,
+    "ci_high": 0.11851851851851852,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.3574074074074074,
+    "ci_low": 0.32222222222222213,
+    "ci_high": 0.3944444444444445,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.3574074074074074,
+    "ci_low": 0.32222222222222213,
+    "ci_high": 0.3944444444444445,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.1259259259259259,
+    "ci_low": 0.06296296296296296,
+    "ci_high": 0.19814814814814816,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.1259259259259259,
+    "ci_low": 0.06296296296296296,
+    "ci_high": 0.19814814814814816,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_128",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.6296296296296295,
+    "ci_low": 0.5592592592592591,
+    "ci_high": 0.6981481481481482,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.6296296296296295,
+    "ci_low": 0.5592592592592591,
+    "ci_high": 0.6981481481481482,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.10740740740740741,
+    "ci_low": 0.05185185185185184,
+    "ci_high": 0.17222222222222217,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.10740740740740741,
+    "ci_low": 0.05185185185185184,
+    "ci_high": 0.17222222222222217,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.3759259259259259,
+    "ci_low": 0.3388888888888889,
+    "ci_high": 0.412962962962963,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.3759259259259259,
+    "ci_low": 0.3388888888888889,
+    "ci_high": 0.412962962962963,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.1037037037037037,
+    "ci_low": 0.05,
+    "ci_high": 0.1648148148148148,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.1037037037037037,
+    "ci_low": 0.05,
+    "ci_high": 0.1648148148148148,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "pca_32",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.588888888888889,
+    "ci_low": 0.5222222222222223,
+    "ci_high": 0.6592592592592592,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.588888888888889,
+    "ci_low": 0.5222222222222223,
+    "ci_high": 0.6592592592592592,
+    "n": 30,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.04888888888888889,
+    "ci_low": 0.02,
+    "ci_high": 0.08333333333333331,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.04888888888888889,
+    "ci_low": 0.02,
+    "ci_high": 0.08333333333333331,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.34666666666666657,
+    "ci_low": 0.31444444444444447,
+    "ci_high": 0.37666666666666665,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.34666666666666657,
+    "ci_low": 0.31444444444444447,
+    "ci_high": 0.37666666666666665,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.08888888888888889,
+    "ci_low": 0.04777777777777778,
+    "ci_high": 0.13444444444444442,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.08888888888888889,
+    "ci_low": 0.04777777777777778,
+    "ci_high": 0.13444444444444442,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.6777777777777777,
+    "ci_low": 0.6255555555555555,
+    "ci_high": 0.731111111111111,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.6777777777777777,
+    "ci_low": 0.6255555555555555,
+    "ci_high": 0.731111111111111,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.1011111111111111,
+    "ci_low": 0.056666666666666664,
+    "ci_high": 0.15,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.1011111111111111,
+    "ci_low": 0.056666666666666664,
+    "ci_high": 0.15,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.6855555555555555,
+    "ci_low": 0.6377777777777778,
+    "ci_high": 0.7344444444444442,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.6855555555555555,
+    "ci_low": 0.6377777777777778,
+    "ci_high": 0.7344444444444442,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.048888888888888885,
+    "ci_low": 0.01888888888888889,
+    "ci_high": 0.08444444444444445,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.048888888888888885,
+    "ci_low": 0.01888888888888889,
+    "ci_high": 0.08444444444444445,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_dinov2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.2711111111111111,
+    "ci_low": 0.23777777777777775,
+    "ci_high": 0.3044444444444444,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.2711111111111111,
+    "ci_low": 0.23777777777777775,
+    "ci_high": 0.3044444444444444,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.08444444444444445,
+    "ci_low": 0.04555555555555555,
+    "ci_high": 0.1277777777777778,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.08444444444444445,
+    "ci_low": 0.04555555555555555,
+    "ci_high": 0.1277777777777778,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.36999999999999994,
+    "ci_low": 0.34222222222222215,
+    "ci_high": 0.3988888888888888,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.36999999999999994,
+    "ci_low": 0.34222222222222215,
+    "ci_high": 0.3988888888888888,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.1011111111111111,
+    "ci_low": 0.05555555555555555,
+    "ci_high": 0.15,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.1011111111111111,
+    "ci_low": 0.05555555555555555,
+    "ci_high": 0.15,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.6077777777777778,
+    "ci_low": 0.5633333333333334,
+    "ci_high": 0.6533333333333333,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.6077777777777778,
+    "ci_low": 0.5633333333333334,
+    "ci_high": 0.6533333333333333,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.10555555555555554,
+    "ci_low": 0.05666666666666667,
+    "ci_high": 0.1622222222222222,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.10555555555555554,
+    "ci_low": 0.05666666666666667,
+    "ci_high": 0.1622222222222222,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5933333333333334,
+    "ci_low": 0.5488888888888889,
+    "ci_high": 0.6377777777777777,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5933333333333334,
+    "ci_low": 0.5488888888888889,
+    "ci_high": 0.6377777777777777,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.04222222222222222,
+    "ci_low": 0.013333333333333332,
+    "ci_high": 0.07777777777777778,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.04222222222222222,
+    "ci_low": 0.013333333333333332,
+    "ci_high": 0.07777777777777778,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_hybrid",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.28444444444444444,
+    "ci_low": 0.24555555555555553,
+    "ci_high": 0.3222222222222222,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.28444444444444444,
+    "ci_low": 0.24555555555555553,
+    "ci_high": 0.3222222222222222,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.08999999999999998,
+    "ci_low": 0.05222222222222221,
+    "ci_high": 0.1311111111111111,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.08999999999999998,
+    "ci_low": 0.05222222222222221,
+    "ci_high": 0.1311111111111111,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "bayes_bt",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.3633333333333333,
+    "ci_low": 0.3344444444444445,
+    "ci_high": 0.39222222222222214,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.3633333333333333,
+    "ci_low": 0.3344444444444445,
+    "ci_high": 0.39222222222222214,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.14555555555555555,
+    "ci_low": 0.08888888888888889,
+    "ci_high": 0.20777777777777776,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.14555555555555555,
+    "ci_low": 0.08888888888888889,
+    "ci_high": 0.20777777777777776,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "hybrid",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5955555555555555,
+    "ci_low": 0.5466666666666666,
+    "ci_high": 0.6466666666666667,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5955555555555555,
+    "ci_low": 0.5466666666666666,
+    "ci_high": 0.6466666666666667,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.14888888888888888,
+    "ci_low": 0.0911111111111111,
+    "ci_high": 0.21333333333333332,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.14888888888888888,
+    "ci_low": 0.0911111111111111,
+    "ci_high": 0.21333333333333332,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "multifacet",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.5833333333333333,
+    "ci_low": 0.528861111111111,
+    "ci_high": 0.64,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.5833333333333333,
+    "ci_low": 0.528861111111111,
+    "ci_high": 0.64,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g1_attributes",
+   "all_multi_mode_users": {
+    "mean": 0.08333333333333331,
+    "ci_low": 0.04444444444444444,
+    "ci_high": 0.12777777777777774,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.08333333333333331,
+    "ci_low": 0.04444444444444444,
+    "ci_high": 0.12777777777777774,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  },
+  {
+   "run": "space_siglip2",
+   "strategy": "rocchio_mmr",
+   "family": "g2_heldout",
+   "all_multi_mode_users": {
+    "mean": 0.30777777777777776,
+    "ci_low": 0.2733333333333333,
+    "ci_high": 0.34222222222222215,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   },
+   "multimodal_type_only": {
+    "mean": 0.30777777777777776,
+    "ci_low": 0.2733333333333333,
+    "ci_high": 0.34222222222222215,
+    "n": 50,
+    "user_types": [
+     "multimodal"
+    ]
+   }
+  }
+ ]
+}

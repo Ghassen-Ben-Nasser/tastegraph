@@ -3,7 +3,9 @@ import path from "node:path";
 
 /**
  * Phase 1 gate: landing -> start -> 10 swipes -> recommendations (>= 6 items).
- * Desktop uses the keyboard; the mobile project swipes with real touch input.
+ * Desktop uses the keyboard; the mobile project swipes with real touch input. Since Phase 2 the
+ * end of the swipe stage shows the "what we learned" interstitial; the header's Recommendations
+ * link (shown after 3 reactions) still goes straight to the feed.
  */
 const SWIPES = 10;
 const MIN_RECS = 6;
@@ -31,18 +33,31 @@ async function startSession(page: Page, info?: TestInfo) {
   if (info) await snap(page, info, "2-swipe-deck");
 }
 
-/** Review UX-03: the card's object box never exceeds the 256 px source in CSS px. */
+/**
+ * Review UX-03: the card's object box never exceeds the widest image the API sent, in CSS px
+ * (256 for the ABO small set; up to the 512 / 1024 variants when the API provides them).
+ */
 async function expectCardObjectNotUpscaled(page: Page) {
-  const object = page.getByTestId("swipe-card").getByTestId("plinth-object");
+  const card = page.getByTestId("swipe-card");
+  const object = card.getByTestId("plinth-object");
   const box = await object.boundingBox();
   if (!box) throw new Error("plinth object has no box");
-  expect(box.width).toBeLessThanOrEqual(256.5);
-  expect(box.height).toBeLessThanOrEqual(256.5);
+  // The photo itself, not the blurred LQIP placeholder (a tiny data URL drawn while it loads).
+  const img = card.locator("picture img").first();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  const natural = await img.evaluate((el: HTMLImageElement) => Math.max(el.naturalWidth, el.naturalHeight));
+  // SVG mock images report their intrinsic size (256); raster variants report their pixels.
+  const limit = Math.max(256, natural) + 0.5;
+  expect(box.width).toBeLessThanOrEqual(limit);
+  expect(box.height).toBeLessThanOrEqual(limit);
 }
 
 const topCardId = (page: Page) => page.getByTestId("swipe-card").getAttribute("data-item-id");
 
 async function expectRecommendations(page: Page, info: TestInfo) {
+  // The stage is complete: the interstitial explains what was learned, then the header link.
+  await expect(page.getByTestId("stage-interstitial").filter({ visible: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("navigation", { name: "Session" }).getByRole("link", { name: "Recommendations" }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/recommendations$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Recommended for you" })).toBeVisible();
   const cards = page.getByTestId("rec-card");
@@ -79,7 +94,7 @@ test("desktop: keyboard swipes lead to recommendations", async ({ page, isMobile
   await expect(page.getByTestId("swipe-deck")).toBeFocused();
 
   for (let i = 0; i < SWIPES; i++) {
-    if (page.url().includes("/recommendations")) break;
+    if (await page.getByTestId("stage-interstitial").filter({ visible: true }).isVisible()) break;
     const before = await topCardId(page);
     await page.keyboard.press(i % 3 === 1 ? "ArrowLeft" : "ArrowRight");
     if (i < SWIPES - 1) {
@@ -95,7 +110,7 @@ test("mobile: touch swipes lead to recommendations", async ({ page, isMobile }, 
   const width = page.viewportSize()?.width ?? 400;
 
   for (let i = 0; i < SWIPES; i++) {
-    if (page.url().includes("/recommendations")) break;
+    if (await page.getByTestId("stage-interstitial").filter({ visible: true }).isVisible()) break;
     const before = await topCardId(page);
     await touchSwipe(page, (i % 3 === 1 ? -1 : 1) * width * 0.6);
     if (i < SWIPES - 1) {

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 
 import { MotionPrefs } from "@/components/motion-prefs";
 import { SiteFooter } from "@/components/site-footer";
+import { ShortcutSheet } from "@/components/shortcut-sheet";
+import { SkipLink } from "@/components/skip-link";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -23,16 +25,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={cn("h-full antialiased", sans.variable, serif.variable, mono.variable)}>
       <body className="flex min-h-full flex-col bg-wall font-sans text-ink">
-        <a
-          href="#main"
-          className="sr-only rounded-control bg-plinth px-4 py-2 text-label focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
-        >
-          Skip to content
-        </a>
+        <SkipLink />
         <MotionPrefs>
           <TooltipProvider delayDuration={300}>
-            {children}
+            {/*
+              The one #main id (skip-link fallback target): routes render a plain <main>, because
+              Next keeps visited routes mounted but hidden, and two id="main" would collide (UX2-19).
+            */}
+            <div id="main" className="flex flex-1 flex-col">
+              {children}
+            </div>
             <SiteFooter />
+            <ShortcutSheet />
             <Toaster />
           </TooltipProvider>
         </MotionPrefs>

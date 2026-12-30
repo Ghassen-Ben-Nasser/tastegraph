@@ -72,7 +72,16 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         routes=app.routes,
         tags=[
             {"name": t}
-            for t in ("sessions", "interaction", "profile", "recommendations", "catalog", "ops")
+            for t in (
+                "sessions",
+                "interaction",
+                "profile",
+                "recommendations",
+                "lab",
+                "catalog",
+                "eval",
+                "ops",
+            )
         ],
         separate_input_output_schemas=False,
     )
@@ -131,6 +140,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         RateLimitMiddleware,
         limiter=rt.limiter,
         session_limiter=rt.session_limiter,
+        lab_limiter=rt.lab_limiter,
         metrics=rt.metrics,
         trusted_proxy_hops=settings.trusted_proxy_hops,
         enabled=lambda: settings.rate_limit_enabled,

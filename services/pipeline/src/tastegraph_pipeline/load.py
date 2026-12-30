@@ -11,16 +11,23 @@ Projection storage convention (what the API's ``CatalogView`` loader reads; ADR-
 |---|---|---|---|
 | ``pca`` | ``{d, n_items, explained_variance_ratio_sum}`` | ``{mean, components, explained_variance, explained_variance_ratio}``, each ``{dtype: "<f4", shape, b64}`` | ``coords`` = PCA coordinates (d floats) |
 | ``umap2d`` | umap-learn params + seed | ``{"scaling": "unit_square"}`` | ``coords`` = ``[x, y]`` in [0, 1] |
-| ``kmedoids`` | ``{k, seed, metric, iterations, mean_cosine_distance}`` | ``{"medoid_item_ids": [...]}`` | ``cluster`` (0..k-1), ``is_medoid`` |
+| ``kmedoids`` | ``{k, seed, metric, iterations, mean_cosine_distance, eligible_items}`` | ``{"medoid_item_ids": [...], "clusters": [cluster summary, ...]}``; SigLIP 2 only: ``"label_vocabulary"`` (facet-label phrases + text-tower vectors, :mod:`tastegraph_pipeline.labels`, UX2-03) | ``cluster`` (0..k-1), ``is_medoid`` |
 
 All three rows share ``version`` = the ``projection_version`` and are flipped to
-``is_active = true`` together (one active row per (model, model_version, kind)).
+``is_active = true`` together. Activation deactivates every other active projection of the same
+``(model, kind)`` *across model versions* (review C7), so each served model has exactly one
+active version per kind and readers never need ``created_at`` to choose between versions.
+:func:`activate_projection_version` re-activates an older loaded version the same way.
+
+Only *served* spaces are written (SigLIP 2, DINOv2, hybrid). The held-out CLIP space
+(``served: false``, ADR-0007) is refused: it exists only in the eval bundle.
 """  # noqa: E501
 
 from __future__ import annotations
 
 import base64
 import os
+import pathlib
 import subprocess
 import sys
 import time
@@ -34,15 +41,23 @@ from psycopg.types.json import Jsonb
 from tastegraph_pipeline.blobstore import BlobStore
 from tastegraph_pipeline.cache import StageDir, stage_dir, stage_key, write_json_atomic
 from tastegraph_pipeline.config import Paths, repo_root
-from tastegraph_pipeline.dedupe import load_kept
-from tastegraph_pipeline.embed import load_embeddings, load_zeroshot
-from tastegraph_pipeline.embedders import get_spec
+from tastegraph_pipeline.dedupe import load_kept, load_photo
+from tastegraph_pipeline.embed import load_embeddings, load_zeroshot, served_spaces, spaces
+from tastegraph_pipeline.embedders import space_info
 from tastegraph_pipeline.images import CONTENT_TYPES, load_images, to_signed64
 from tastegraph_pipeline.ingest import load_items
-from tastegraph_pipeline.project import UMAP_PARAMS, load_projection
+from tastegraph_pipeline.labels import LABEL_MODEL, label_artifact
+from tastegraph_pipeline.labels import summary as label_summary
+from tastegraph_pipeline.project import UMAP_PARAMS, load_clusters, load_projection
 
 STAGE = "load"
-CODE_VERSION = "load/v1"
+CODE_VERSION = "load/v3"
+
+
+class NotServedError(ValueError):
+    """Raised when asked to load an eval-only embedding space (ADR-0007)."""
+
+
 LICENSE = "CC BY 4.0"
 
 
@@ -76,24 +91,46 @@ def migrate(database_url: str) -> None:
 
 
 def upload_media(
-    store: BlobStore, images_sd: StageDir, rows: list[dict[str, Any]], workers: int = 16
+    store: BlobStore,
+    images_sd: StageDir,
+    rows: list[dict[str, Any]],
+    workers: int = 16,
+    *,
+    hires_sd: StageDir | None = None,
+    hires: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, int]:
-    keys = [v["key"] for r in rows for v in r["variants"]]
+    jobs = [(images_sd.path / "media", v["key"]) for r in rows for v in r["variants"]]
+    if hires_sd is not None and hires:
+        jobs += [
+            (hires_sd.path / "media", v["key"])
+            for r in rows
+            if r["item_id"] in hires
+            for v in hires[r["item_id"]]["variants"]
+        ]
 
-    def one(key: str) -> str:
+    def one(job: tuple[pathlib.Path, str]) -> str:
+        root, key = job
         if store.exists(key):
             return "skipped"
-        data = (images_sd.path / "media" / key).read_bytes()
+        data = (root / key).read_bytes()
         store.put(key, data, CONTENT_TYPES[key.rsplit(".", 1)[1]])
         return "uploaded"
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        results = list(ex.map(one, keys))
-    return {"uploaded": results.count("uploaded"), "skipped_existing": results.count("skipped")}
+        results = list(ex.map(one, jobs))
+    return {
+        "uploaded": results.count("uploaded"),
+        "skipped_existing": results.count("skipped"),
+        "objects": len(jobs),
+    }
 
 
 def item_row(
-    it: dict[str, Any], img: dict[str, Any], zs: dict[str, Any], catalog_version: str
+    it: dict[str, Any],
+    img: dict[str, Any],
+    zs: dict[str, Any],
+    catalog_version: str,
+    photo: dict[str, Any] | None = None,
 ) -> tuple[Any, ...]:
     attributes = {
         "super_category": it["super_category"],
@@ -114,8 +151,12 @@ def item_row(
             "bg_median_rgb": img["bg_median_rgb"],
             "bg_mean_luminance": img["bg_mean_luminance"],
             "pad_rgb": img["pad_rgb"],
+            "image_id": img["image_id"],
+            "source": img.get("image_source", "main"),
         },
         "p_non_product": zs.get("p_non_product"),
+        # UX-09 photo tag: studio_white | studio_tinted | lifestyle (dedupe stage).
+        "photo": photo or None,
         "catalog_version": catalog_version,
     }
     return (
@@ -200,13 +241,44 @@ def _write_projection(
         "VALUES (%s, %s, %s, %s, %s)",
         [(pid, i, c, cl, m) for i, c, cl, m in points],
     )
+    _activate(cur, pid)
+    return pid
+
+
+def _activate(cur: psycopg.Cursor[Any], pid: int) -> None:
+    """Make projection ``pid`` the only active one of its ``(model, kind)`` across every model
+    version (C7): the API then never has to order versions by ``created_at``."""
     cur.execute(
-        "UPDATE projections SET is_active = false "
-        "WHERE model = %s AND model_version = %s AND kind = %s AND id <> %s AND is_active",
-        (model, model_version, kind, pid),
+        "UPDATE projections p SET is_active = false FROM projections t "
+        "WHERE t.id = %s AND p.model = t.model AND p.kind = t.kind AND p.id <> t.id "
+        "AND p.is_active",
+        (pid,),
     )
     cur.execute("UPDATE projections SET is_active = true WHERE id = %s", (pid,))
-    return pid
+
+
+def activate_projection_version(database_url: str, version: str) -> dict[str, Any]:
+    """Re-activate an already loaded ``projection_version`` (all its models and kinds).
+
+    Used to roll back to an older catalog build without re-running the pipeline. Returns the
+    activated ``(model, model_version, kind)`` rows; raises ``LookupError`` if none exist.
+    """
+    with psycopg.connect(database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, model, model_version, kind FROM projections WHERE version = %s "
+            "ORDER BY model, kind",
+            (version,),
+        )
+        rows = cur.fetchall()
+        if not rows:
+            raise LookupError(f"no projections with version {version!r}")
+        for pid, *_ in rows:
+            _activate(cur, int(pid))
+        conn.commit()
+    return {
+        "projection_version": version,
+        "activated": [{"model": m, "model_version": mv, "kind": k} for _, m, mv, k in rows],
+    }
 
 
 def _upsert_items(
@@ -217,9 +289,15 @@ def _upsert_items(
     imgs: dict[str, dict[str, Any]],
     zs: dict[str, dict[str, Any]],
     pv: str,
+    photo: dict[str, dict[str, Any]] | None = None,
+    hires: dict[str, dict[str, Any]] | None = None,
 ) -> int:
     """Upsert items + main images; deactivate dropped items. Returns the deactivated count."""
-    cur.executemany(UPSERT_ITEM, [item_row(items[i], imgs[i], zs.get(i, {}), pv) for i in kept])
+    ph = photo or {}
+    cur.executemany(
+        UPSERT_ITEM,
+        [item_row(items[i], imgs[i], zs.get(i, {}), pv, ph.get(i)) for i in kept],
+    )
     cur.execute(
         "UPDATE items SET is_active = false, updated_at = now() "
         "WHERE source = 'abo' AND is_active AND NOT (id = ANY(%s))",
@@ -237,7 +315,13 @@ def _upsert_items(
         variants = [
             {k: v[k] for k in ("format", "width", "height", "key", "bytes")} for v in r["variants"]
         ]
+        # storage_key stays the 256 px WebP from the small set (the fallback, ADR-0008).
         webp = next(v for v in variants if v["format"] == "webp")
+        if hires and i in hires:
+            variants += [
+                {k: v[k] for k in ("format", "width", "height", "key", "bytes")}
+                for v in hires[i]["variants"]
+            ]
         rows.append(
             (
                 r["image_id"],
@@ -254,31 +338,51 @@ def _upsert_items(
     return deactivated
 
 
+def check_served(embed_sd: StageDir, model_name: str) -> None:
+    """Refuse eval-only spaces (the held-out CLIP model, ADR-0007) before any DB write."""
+    info = {s["name"]: s for s in spaces(embed_sd)}
+    if model_name not in info:
+        raise KeyError(f"{model_name!r} is not in embed stage {embed_sd.key[:16]}")
+    if not info[model_name].get("served", True):
+        raise NotServedError(f"{model_name!r} is eval-only (served: false) and is never loaded")
+
+
 def _write_model(
     cur: psycopg.Cursor[Any],
     model_name: str,
     kept: list[str],
     embed_sd: StageDir,
     project_sd: StageDir,
+    *,
+    label_vocabulary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Embeddings + the three projections of one embedding model."""
-    spec = get_spec(model_name)
+    """Embeddings + the three projections of one served embedding space.
+
+    ``label_vocabulary`` (SigLIP 2 only) is stored in the ``kmedoids`` artifact (UX2-03).
+    """
+    check_served(embed_sd, model_name)
+    hf_id, model_version, _ = space_info(model_name)
     proj_manifest = project_sd.manifest()
     pv = proj_manifest["projection_version"]
     seed = proj_manifest["params"]["seed"]
-    ids, vecs = load_embeddings(embed_sd, spec.name)
+    ids, vecs = load_embeddings(embed_sd, model_name)
     pos = {x: n for n, x in enumerate(ids)}
     dim = int(vecs.shape[1])
+    if label_vocabulary and int(label_vocabulary["vectors"]["shape"][1]) != dim:
+        raise ValueError(
+            f"label vocabulary is {label_vocabulary['vectors']['shape'][1]}-d, "
+            f"{model_name} image vectors are {dim}-d"
+        )
     cur.executemany(
         UPSERT_EMBEDDING,
-        [(i, spec.hf_id, spec.model_version, dim, vector_literal(vecs[pos[i]])) for i in kept],
+        [(i, hf_id, model_version, dim, vector_literal(vecs[pos[i]])) for i in kept],
     )
-    proj = load_projection(project_sd, spec.name)
+    proj = load_projection(project_sd, model_name)
     pids = [str(x) for x in proj["item_ids"]]
     if pids != kept:
         raise AssertionError("projection item order does not match the dedupe output")
-    pmeta = next(x for x in proj_manifest["models"] if x["model"] == spec.name)
-    common = {"model": spec.hf_id, "model_version": spec.model_version, "version": pv}
+    pmeta = next(x for x in proj_manifest["models"] if x["model"] == model_name)
+    common = {"model": hf_id, "model_version": model_version, "version": pv}
     coords = proj["pca_coords"]
     _write_projection(
         cur,
@@ -316,11 +420,16 @@ def _write_model(
             "metric": "cosine",
             "iterations": pmeta["kmedoids_iterations"],
             "mean_cosine_distance": pmeta["kmedoids_mean_cosine_distance"],
+            "eligible_items": pmeta.get("kmedoids_eligible_items"),
         },
-        artifact={"medoid_item_ids": [pids[k] for k in sorted(medoids)]},
+        artifact={
+            "medoid_item_ids": [pids[k] for k in sorted(medoids)],
+            "clusters": load_clusters(project_sd, model_name),
+            **({"label_vocabulary": label_vocabulary} if label_vocabulary else {}),
+        },
         points=[(i, None, int(labels[n]), n in medoids) for n, i in enumerate(pids)],
     )
-    return {"model": spec.hf_id, "model_version": spec.model_version, "dim": dim}
+    return {"name": model_name, "model": hf_id, "model_version": model_version, "dim": dim}
 
 
 def _table_counts(cur: psycopg.Cursor[Any]) -> dict[str, int]:
@@ -346,6 +455,8 @@ def run(
     database_url: str,
     store: BlobStore,
     run_migrations: bool = True,
+    hires_sd: StageDir | None = None,
+    labels_sd: StageDir | None = None,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     if run_migrations:
@@ -356,9 +467,14 @@ def run(
     items = {r["item_id"]: r for r in load_items(ingest_sd) if r["item_id"] in kept_set}
     imgs = {r["item_id"]: r for r in load_images(images_sd) if r["item_id"] in kept_set}
     pv = project_sd.manifest()["projection_version"]
+    photo = load_photo(dedupe_sd)
+    hires = _load_hires(hires_sd, kept_set)
+    served = served_spaces(embed_sd)
+    for name in served:
+        check_served(embed_sd, name)
 
     t1 = time.perf_counter()
-    media = upload_media(store, images_sd, [imgs[i] for i in kept])
+    media = upload_media(store, images_sd, [imgs[i] for i in kept], hires_sd=hires_sd, hires=hires)
     t_media = time.perf_counter() - t1
 
     t2 = time.perf_counter()
@@ -366,11 +482,26 @@ def run(
     with psycopg.connect(database_url) as conn:
         with conn.cursor() as cur:
             deactivated = _upsert_items(
-                cur, kept, items=items, imgs=imgs, zs=load_zeroshot(embed_sd), pv=pv
+                cur,
+                kept,
+                items=items,
+                imgs=imgs,
+                zs=load_zeroshot(embed_sd),
+                pv=pv,
+                photo=photo,
+                hires=hires,
             )
+            vocab = label_artifact(labels_sd) if labels_sd is not None else None
             models_out = [
-                _write_model(cur, m["name"], kept, embed_sd, project_sd)
-                for m in embed_sd.manifest()["models"]
+                _write_model(
+                    cur,
+                    m,
+                    kept,
+                    embed_sd,
+                    project_sd,
+                    label_vocabulary=vocab if m == LABEL_MODEL else None,
+                )
+                for m in served
             ]
         conn.commit()
         with conn.cursor() as cur:
@@ -396,6 +527,10 @@ def run(
             "backend": type(store).__name__,
             "example_url": store.public_url(imgs[kept[0]]["variants"][0]["key"]),
         },
+        "items_with_hires_variants": len(hires),
+        "label_vocabulary": label_summary(labels_sd)
+        if labels_sd is not None and LABEL_MODEL in served
+        else None,
         "items_deactivated": deactivated,
         **counts,
         "seconds": {"migrate": round(t_mig, 2), "media": round(t_media, 2), "db": round(t_db, 2)},
@@ -405,6 +540,14 @@ def run(
     sd.path.mkdir(parents=True, exist_ok=True)
     write_json_atomic(sd.path / "last_run.json", {**manifest, "database": _redact(database_url)})
     return manifest
+
+
+def _load_hires(hires_sd: StageDir | None, kept: set[str]) -> dict[str, dict[str, Any]]:
+    if hires_sd is None:
+        return {}
+    from tastegraph_pipeline.hires import load_hires
+
+    return {r["item_id"]: r for r in load_hires(hires_sd) if r["item_id"] in kept}
 
 
 def _redact(url: str) -> str:

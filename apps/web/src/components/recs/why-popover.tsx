@@ -72,8 +72,11 @@ export function WhyPopover({
         Why this?
       </PopoverTrigger>
       <PopoverContent
-        align="start"
-        className="w-80 gap-3 rounded-control bg-plinth p-4 text-ink shadow-float ring-0"
+        // Right-hand tiles: stay inside the viewport instead of running off the edge (UX2-13).
+        align="end"
+        avoidCollisions
+        collisionPadding={16}
+        className="w-[min(20rem,calc(100vw-2rem))] gap-3 rounded-control bg-plinth p-4 text-ink shadow-float ring-0"
         aria-label={`Why ${rec.item.title} is recommended`}
       >
         {load.state === "loading" || load.state === "idle" ? (

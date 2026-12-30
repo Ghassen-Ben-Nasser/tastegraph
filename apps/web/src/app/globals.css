@@ -220,6 +220,19 @@
     border-radius: var(--radius-plinth);
   }
 
+  /*
+   * Stage 2: a ring around both plinths reads as "both selected" during the choice hold (UX2-22),
+   * so keyboard focus is shown on the prompt instead; the chosen plinths carry the wash + ring.
+   */
+  .pair-surface:focus-visible {
+    outline: none;
+  }
+  .pair-surface:focus-visible .pair-prompt {
+    outline: 2px solid var(--color-verdigris);
+    outline-offset: 4px;
+    border-radius: var(--radius-control);
+  }
+
   .pb-safe {
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
@@ -231,4 +244,29 @@
   *::after {
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * Pages with a fixed mobile action bar (deck, pair, grid): the footer gets room under the bar so
+ * attribution is never covered, without a spacer that makes the interaction surface scroll.
+ */
+@media (max-width: 39.999rem) {
+  body[data-bottom-bar] footer {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* The Lab and Evaluation pages are back of house: the page and footer take the Lab register. */
+body[data-lab-page] {
+  background: var(--color-lab-bg);
+}
+body[data-lab-page] footer {
+  background: var(--color-lab-bg);
+}
+body[data-lab-page] footer p,
+body[data-lab-page] footer a {
+  color: var(--color-lab-ink-2);
+}
+body[data-lab-page] footer a:hover {
+  color: var(--color-lab-ink);
 }

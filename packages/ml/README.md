@@ -20,6 +20,13 @@ Pure-Python preference-learning library for Tastegraph. Depends only on `numpy` 
 - `tastegraph_ml.strategies.rocchio_mmr` — `RocchioMMRStrategy` (`rocchio_mmr`, model A): a
   Rocchio taste vector with MMR re-ranking (the module docstring has the full math and the
   references).
+- `tastegraph_ml.strategies.bayes_bt` — `BayesBTStrategy` (`bayes_bt`, model B): a Laplace
+  posterior over PCA coordinates with logistic (absolute) and Bradley-Terry (pairwise) rows, BALD
+  pairs and Thompson exploit slots (ADR-0004).
+- `tastegraph_ml.strategies.multi_facet` — `MultiFacetStrategy` (`multifacet`, model C): K facets,
+  each with its own model-B posterior.
+- `tastegraph_ml.strategies.hybrid` — `HybridStrategy` (`hybrid`): coverage and Rocchio early, B's
+  pairs, and C's facets.
 - `tastegraph_ml.replay` — `serve_selection` / `serve_recommendations` (call the strategy, build
   the `served` event to log, return the state after it) and `replay` / `catch_up` (fold the
   session log through `update`). Replaying the full log, `served` included, reproduces the live
@@ -84,29 +91,120 @@ facet edits naming an unknown facet are no-ops. `CatalogView.fingerprint` covers
 - **Persistence.** Hyperparameters are frozen into the state at `init_state` and persisted in its
   payload.
 
+## Strategy B: `bayes_bt` in brief
+
+The math and references are in the module docstrings of `bayes_bt.py` and `_posterior.py`. The
+implementation choices are in ADR-0004 "Implementation (Phase 2)".
+
+- **Model.** `θ = [w; b] ~ N(0, diag(σ_w², σ_b²))` with defaults `σ_w² = 4`, `σ_b² = 1`, over
+  centered PCA coordinates rescaled to unit RMS norm.
+  - Rows for absolute verdicts are `[z; 1]` (logistic) and rows for comparisons are
+    `[z_win − z_lose; 0]` (Bradley-Terry).
+  - The Laplace posterior is refit from the full observation list (Newton/IRLS, at most 5 steps,
+    Armijo backtracking), so `remove_item`, `undo` and observation order are exact. Property tests
+    check all three bit-for-bit.
+- **Evidence weights** (ADR-0004 table):
+  - like / dislike count 1.0 and save counts 1.5;
+  - a left / right pair is one comparison at 1.0;
+  - both / neither give two weak absolute rows at 0.5;
+  - a grid pick is a like, and each unpicked cell is a comparison "picked ≻ unpicked" at 0.25. A
+    grid with no pick gives weak negatives at 0.25 instead (`grid_pairwise=False` uses unary
+    negatives always).
+- **Selection.**
+  - Stage-1 coverage (cluster medoids, farthest first) runs until the evidence mass reaches 6 and
+    something is liked.
+  - Then pairs are the max-EIG (BALD, 32-node Gauss-Hermite) pair of a shortlist mixing the top
+    rows by mean and by variance.
+  - Swipe, feed and grid exploit slots are Thompson draws, and explore slots are the most uncertain
+    unvisited medoid.
+  - `set_exploration` moves the explore share from 0.1 to 0.5 and the Thompson temperature from
+    0.5 to 1.5.
+- **Recommendations.** Ranked by posterior mean, plus `rec_ucb·sd` if set (default 0), with MMR on
+  min-max-normalized utility. Up to 30 % of the slots are Thompson wildcards from clusters with no
+  likes. `score` is the moderated like probability `σ(κ(s²)·m)`.
+- **Profile.** One facet, `f0`. Confidence is `1 − uᵀΣ_w u/σ_w²` along the taste direction `u`.
+  The label uses majority attributes (if `item_attributes` is given) plus the dominant categories.
+  Muting `f0` makes every slot `explore`.
+
+## Strategy C: `multifacet` in brief
+
+- **Facets.**
+  - Online DP-means (Kulis & Jordan 2012) over the likes in the served space. A like starts a new
+    facet when its cosine to every centroid is below the catalog's q75 random-pair cosine, up to
+    5 facets.
+  - Facet id is `"f" + blake2b(founder item id)`, so ids stay stable while evidence is appended.
+    Removing a founder dissolves its facet, and the next member re-founds it under a new id.
+- **Per-facet posterior.** Each facet's own likes; dislikes shared by a softmax responsibility
+  over `cos/0.1`; comparisons assigned to the facet nearest the winner.
+  - Weight = `mass × confidence`, normalized. Allocation = `weight × boost`, or 0 if muted.
+- **Selection.**
+  - Swipe and feed exploit cards are a facet drawn by allocation and then a Thompson draw from it.
+  - Explore cards look for a new facet (unvisited medoids).
+  - Pairs are either within-facet EIG pairs, weighted by `alloc × (1 − confidence)`, or, with
+    probability 0.3, a cross-facet pair (each facet's best item) that resolves the facet weights.
+  - Grids split their exploit cells across facets by largest remainder. They add one uncertainty
+    cell for the least confident facet and fill the rest with wildcards.
+- **Recommendations.** Exploit slots are split by largest remainder and interleaved by smooth
+  weighted round-robin. Each slot takes its facet's best remaining candidate by MMR across
+  everything chosen so far. Wildcards are as in B. `because_item_ids` come from the item's own
+  facet.
+- **Edits.** Mute removes the facet from recommendations and exploit slots, unmute restores it, and
+  boost scales its share. With every facet muted, all slots are `explore`.
+
+## `hybrid` in brief
+
+- Stage 1 is coverage, with C's coverage rule in every mode.
+- Pair mode uses B's EIG pairs, with `facet_id` cleared because B's `f0` is not a hybrid facet.
+- Swipe, grid and feed use C's facets.
+- `recommend` uses Rocchio (`rocchio_mmr`) until C has a facet, then C's interleaved ranking.
+- `profile` is C's profile, labelled `hybrid`.
+- Facet edits reach C only. Each `reasoning` is prefixed with the stage and the sub-strategy, so
+  Lab mode shows the routing.
+- The sub-strategy params (`bayes`, `multifacet`, `rocchio`) are frozen into the state.
+
 ## Benchmarks
 
-- `uv run python packages/ml/benchmarks/bench_laplace.py` covers the Laplace update (see ADR-0004).
-- `uv run python packages/ml/benchmarks/bench_strategies.py` covers `select_next` / `update` /
-  `recommend` of `rocchio_mmr` and `popularity`.
+- `uv run python packages/ml/benchmarks/bench_laplace.py` covers the Laplace update alone (see
+  ADR-0004).
+- `packages/ml/benchmarks/bench_strategies.py` covers `select_next` in every mode,
+  `update` (ledger append), `update+refit` (append and derive the model) and `recommend` for
+  all six strategies.
   - **Setup:** `synthetic_catalog` (random unit vectors, 4 clusters) at N = 1k / 5k / 10k and
-    D = 768 / 64, with a mid-session state of 30 answered swipe cards. Each call runs on a cold
-    state copy; 200 repeats after 10 warm-up runs.
-  - **Run:** 2026-12-29 on an Apple M3 Pro, Python 3.12.5, numpy 2.5.5. Selected rows below
-    (ms, p50 / p95); the full table is in the script output.
+    D x d = 768 x 64, 768 x 128, 1536 x 64, 1536 x 128 (1,536 is the `hybrid` embedding). The
+    state is mid-session: 24 interactions (12 swipes, 10 pairs, 2 grids), each selection served
+    and answered by a hidden linear user. Each call runs on a cold state copy, so the posterior
+    and facets refit inside it, with 50 repeats after 5 warm-up runs.
+  - **Run:** 2026-12-29 on an Apple M3 Pro, Python 3.12.5, numpy 2.5.5, with
+    `VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --frozen python packages/ml/benchmarks/bench_strategies.py --repeats 50`.
+    The machine was busy (load average 15.9 -> 9.6), so the p95s include scheduler noise.
+    Selected rows are below (ms, p50 / p95); the full grid is in the script output.
 
-| strategy | N | D | swipe k=1 | pair k=1 | grid k=9 | update | recommend n=24 |
-|---|---|---|---|---|---|---|---|
-| rocchio_mmr | 1,000 | 768 | 0.285 / 0.307 | 0.336 / 0.445 | 0.900 / 1.414 | 0.011 / 0.014 | 0.636 / 0.695 |
-| rocchio_mmr | 10,000 | 768 | 1.857 / 2.071 | 2.710 / 3.687 | 5.271 / 7.321 | 0.011 / 0.012 | 1.714 / 2.195 |
-| rocchio_mmr | 10,000 | 64 | 0.453 / 0.495 | 1.021 / 1.091 | 1.653 / 1.955 | 0.011 / 0.013 | 1.329 / 1.596 |
-| popularity | 1,000 | 768 | 0.103 / 0.112 | 0.114 / 0.122 | 0.133 / 0.140 | 0.011 / 0.011 | 0.548 / 0.567 |
-| popularity | 10,000 | 768 | 1.610 / 2.777 | 1.315 / 1.713 | 1.390 / 2.604 | 0.011 / 0.013 | 1.729 / 1.886 |
-| popularity | 10,000 | 64 | 1.005 / 1.251 | 1.019 / 1.104 | 1.022 / 1.109 | 0.011 / 0.012 | 1.296 / 1.338 |
+| strategy | N | D x d | swipe k=1 | pair k=1 | grid k=9 | feed k=4 | update+refit | recommend n=24 |
+|---|---|---|---|---|---|---|---|---|
+| random | 1,000 | 768 x 64 | 0.086 / 0.107 | 0.087 / 0.091 | 0.096 / 0.104 | 0.089 / 0.120 | 0.015 / 0.016 | 0.118 / 0.126 |
+| random | 10,000 | 768 x 64 | 0.610 / 0.621 | 0.605 / 0.616 | 0.616 / 0.629 | 0.609 / 0.623 | 0.015 / 0.015 | 0.643 / 0.656 |
+| random | 10,000 | 1536 x 128 | 0.618 / 0.642 | 0.605 / 0.619 | 0.611 / 0.628 | 0.619 / 0.662 | 0.015 / 0.016 | 0.664 / 0.734 |
+| popularity | 1,000 | 768 x 64 | 0.134 / 0.141 | 0.150 / 0.155 | 0.175 / 0.182 | 0.149 / 0.156 | 0.015 / 0.016 | 0.739 / 0.803 |
+| popularity | 10,000 | 768 x 64 | 2.614 / 3.060 | 2.607 / 3.326 | 2.649 / 3.643 | 2.333 / 2.983 | 0.015 / 0.018 | 3.446 / 4.407 |
+| popularity | 10,000 | 1536 x 128 | 2.962 / 3.798 | 4.294 / 5.939 | 3.123 / 4.006 | 2.922 / 3.269 | 0.015 / 0.016 | 3.885 / 4.166 |
+| rocchio_mmr | 1,000 | 768 x 64 | 0.244 / 0.270 | 0.290 / 0.352 | 1.386 / 1.552 | 0.749 / 0.961 | 0.091 / 0.097 | 0.820 / 1.062 |
+| rocchio_mmr | 10,000 | 768 x 64 | 2.273 / 2.699 | 2.535 / 4.460 | 12.616 / 18.810 | 9.004 / 14.555 | 0.091 / 0.099 | 3.604 / 4.467 |
+| rocchio_mmr | 10,000 | 1536 x 128 | 2.544 / 3.494 | 2.837 / 3.698 | 22.966 / 35.247 | 16.919 / 25.856 | 0.107 / 0.296 | 5.147 / 13.129 |
+| bayes_bt | 1,000 | 768 x 64 | 0.586 / 0.796 | 2.071 / 2.443 | 1.699 / 2.006 | 1.018 / 1.304 | 0.474 / 0.746 | 1.743 / 2.733 |
+| bayes_bt | 10,000 | 768 x 64 | 0.672 / 0.693 | 2.702 / 3.726 | 3.525 / 4.898 | 2.088 / 2.529 | 0.628 / 0.682 | 2.899 / 4.788 |
+| bayes_bt | 10,000 | 1536 x 128 | 1.355 / 1.636 | 5.456 / 8.591 | 8.272 / 13.945 | 4.218 / 6.430 | 1.214 / 1.573 | 4.009 / 4.973 |
+| multifacet | 1,000 | 768 x 64 | 4.462 / 10.705 | 7.647 / 30.125 | 7.248 / 13.921 | 7.293 / 10.636 | 4.778 / 12.446 | 6.653 / 8.728 |
+| multifacet | 10,000 | 768 x 64 | 3.580 / 6.523 | 4.732 / 5.540 | 14.659 / 19.524 | 9.008 / 11.199 | 3.082 / 3.498 | 11.681 / 14.324 |
+| multifacet | 10,000 | 1536 x 128 | 5.074 / 10.147 | 7.936 / 10.242 | 23.680 / 49.078 | 6.454 / 7.386 | 3.626 / 3.853 | 13.662 / 14.973 |
+| hybrid | 1,000 | 768 x 64 | 3.456 / 4.298 | 2.256 / 2.511 | 5.861 / 8.137 | 4.721 / 4.953 | 2.809 / 3.367 | 5.771 / 6.198 |
+| hybrid | 10,000 | 768 x 64 | 4.081 / 4.539 | 2.963 / 6.248 | 16.313 / 20.600 | 11.712 / 14.975 | 4.498 / 7.924 | 13.181 / 14.530 |
+| hybrid | 10,000 | 1536 x 128 | 4.891 / 5.549 | 3.972 / 4.727 | 22.026 / 25.915 | 7.007 / 7.716 | 4.718 / 5.508 | 13.684 / 14.979 |
 
 - **Reading the numbers:**
-  - The slowest p95 in the run is 7.321 ms (`rocchio_mmr` grid, 10k x 768), against the 120 ms
-    selection budget.
-  - `update` only appends to the ledger. `rocchio_mmr` derives its taste vector lazily, so that
-    cost is inside the `select_next` / `recommend` timings.
-  - These timings are of the library alone. End-to-end API latency is **TBD (Phase 2)**.
+  - The worst p95 across the full grid is 77.4 ms for selection (`hybrid` grid, 10k x 768 x 128,
+    p50 38.7) and 87.5 ms for recommendations (`hybrid`, 5k x 768 x 128, p50 26.4). Both are
+    under the ADR-0006 budgets of 120 ms and 300 ms. The per-strategy worst cases are in ADR-0004
+    "Phase 2 measurements".
+  - `update` itself is about 0.02 ms for every strategy. The model cost sits in `update+refit` and
+    is paid again inside `select_next` / `recommend`, because the timed state is cold.
+  - These timings are of the library alone. End-to-end API latency is measured on the API side.

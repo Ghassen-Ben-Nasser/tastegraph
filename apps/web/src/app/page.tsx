@@ -13,7 +13,7 @@ export default function Home() {
   return (
     <>
       <SiteHeader actions={<ResumeLink label="Resume" />} />
-      <main id="main" className="mx-auto w-full max-w-[1280px] flex-1 px-5 sm:px-8 lg:px-16">
+      <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 sm:px-8 lg:px-16">
         <section className="group grid items-center gap-12 pt-10 pb-24 lg:grid-cols-12 lg:gap-8 lg:pt-20 lg:pb-32">
           {/* Full width until the salon hang has pieces to show; then the classic 5 + 6 split. */}
           <div className="lg:col-span-9 lg:group-has-[[data-salon]]:col-span-5">

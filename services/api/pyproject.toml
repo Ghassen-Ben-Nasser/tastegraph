@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 tastegraph-api = "tastegraph_api.__main__:main"
+tastegraph-api-purge = "tastegraph_api.purge:main"
 
 [tool.uv.sources]
 tastegraph-ml = { workspace = true }

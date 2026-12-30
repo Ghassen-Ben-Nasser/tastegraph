@@ -14,7 +14,7 @@ from tastegraph_pipeline.embedders import (
     preprocess,
 )
 from tastegraph_pipeline.testing import product_image
-from tastegraph_pipeline.zeroshot import PROMPTS, histogram, softmax_probs
+from tastegraph_pipeline.zeroshot import PROMPTS, histogram, kind_logits
 
 
 def test_registry_and_versions() -> None:
@@ -48,17 +48,18 @@ def test_l2_normalize() -> None:
         l2_normalize(np.zeros((1, 3)))
 
 
-def test_softmax_and_histogram() -> None:
+def test_kind_logits_and_histogram() -> None:
     img = np.eye(3, dtype=np.float32)
     txt = np.eye(3, dtype=np.float32)
-    p = softmax_probs(img, txt, 100.0)
-    assert np.allclose(p.sum(axis=1), 1.0)
-    assert (p.argmax(axis=1) == np.arange(3)).all()
+    names, kl = kind_logits(img, txt, 100.0, ["a", "b", "b"])
+    assert names == ["a", "b"]
+    assert np.allclose(kl[:, 0], [100.0, 0.0, 0.0])
+    assert np.allclose(kl[:, 1], [0.0, 50.0, 50.0])  # mean over the kind's prompts
     h = histogram(np.array([0.05, 0.95, 0.96]))
     assert sum(b["n"] for b in h) == 3
     assert h[-1]["n"] == 2
     assert PROMPTS["product"]
-    assert PROMPTS["non_product"]
+    assert len(PROMPTS) > 2
 
 
 @pytest.mark.model

@@ -4,13 +4,15 @@ import { motion } from "framer-motion";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-import { ApiError, newIdempotencyKey, type Recommendations, type SessionApi } from "@/lib/api";
+import { newIdempotencyKey, type Recommendations, type SessionApi } from "@/lib/api";
 import { rememberItems } from "@/lib/item-cache";
+import { terminalStatus } from "@/lib/retry";
 
 import { LiveRegion } from "../live-region";
 import { DURATION, EASE_STANDARD, useMotionPrefs } from "../motion-prefs";
 import { SkeletonPlinth } from "../plinth";
 import { EmptyState, ErrorPanel } from "../states/error-panel";
+import { SessionFullPanel } from "../states/session-full";
 import { Button } from "../ui/button";
 import { RecommendationCard } from "./recommendation-card";
 
@@ -23,7 +25,12 @@ const SURPRISE_EXPLORATION = 0.8;
 type Load =
   | { state: "loading" }
   | { state: "ready"; recs: Recommendations; version: number }
-  | { state: "error"; gone: boolean };
+  | { state: "error"; gone: boolean; full: boolean };
+
+function errorLoad(error: unknown): Load {
+  const terminal = terminalStatus(error);
+  return { state: "error", gone: terminal === "gone", full: terminal === "full" };
+}
 
 /** Columns per breakpoint, for arrow-key movement in the roving tabindex. */
 function columns(): number {
@@ -62,7 +69,7 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
         setReactions(0);
         if (announce) setAnnouncement((a) => ({ message: "Recommendations updated.", nonce: a.nonce + 1 }));
       } catch (error) {
-        setLoad({ state: "error", gone: error instanceof ApiError && error.sessionGone });
+        setLoad(errorLoad(error));
       } finally {
         setBusy(false);
       }
@@ -87,7 +94,7 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
         }));
       })
       .catch((error: unknown) => {
-        if (!cancelled) setLoad({ state: "error", gone: error instanceof ApiError && error.sessionGone });
+        if (!cancelled) setLoad(errorLoad(error));
       });
     return () => {
       cancelled = true;
@@ -141,6 +148,7 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
   }
 
   if (load.state === "error") {
+    if (load.full) return <SessionFullPanel sessionId={api.sessionId} />;
     if (load.gone) {
       return (
         <ErrorPanel title="That session isn't available any more." action={goneAction}>
@@ -181,15 +189,26 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
 
   return (
     <div className="flex flex-col gap-10">
-      {reactions >= REFRESH_AFTER && (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-control bg-shelf px-4 py-3 text-label">
-          <span>Your list has new suggestions.</span>
-          <Button size="sm" variant="outline" onClick={() => void fetchRecs(n, true)} disabled={busy}>
-            <RefreshCw aria-hidden="true" strokeWidth={1.5} />
-            Refresh list
-          </Button>
-        </div>
-      )}
+      {/*
+        The "new suggestions" nudge floats over the page (fixed, out of flow), so it never pushes
+        the grid down under the pointer (UX2-08; DESIGN.md 9.7). The status region is always
+        mounted so screen readers hear its content when it appears.
+      */}
+      <div
+        role="status"
+        data-testid="refresh-nudge"
+        className="pointer-events-none fixed inset-x-0 bottom-6 z-20 mx-auto flex w-fit max-w-[calc(100vw-2rem)] justify-center"
+      >
+        {reactions >= REFRESH_AFTER && (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-full bg-plinth px-4 py-2 text-label shadow-float ring-1 ring-hairline">
+            <span>Your list has new suggestions.</span>
+            <Button size="sm" variant="outline" onClick={() => void fetchRecs(n, true)} disabled={busy}>
+              <RefreshCw aria-hidden="true" strokeWidth={1.5} />
+              Refresh list
+            </Button>
+          </div>
+        )}
+      </div>
       <motion.ul
         key={load.version}
         initial={load.version > 1 ? { opacity: 0 } : false}

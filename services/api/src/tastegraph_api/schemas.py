@@ -7,9 +7,11 @@ FastAPI generates from them is structurally equivalent to the draft (checked by
 helper models here; primitive aliases of the draft (``ItemId``, ``FacetId``, ``DwellMs``) are
 inlined as constrained types.
 
-Only the endpoints of the Phase 1 slice (plus ``PATCH .../profile``, which the swipe deck's Undo
-needs) have models here; Phase 2 adds the rest (explanation, Lab, strategy switch, catalog map,
-eval report).
+Every path of the draft has its models here. The Phase 2 additions to the draft (additive only,
+ADR-0005 amendment 2026-12-29 "Phase 2 API completion") are ``ClusterSummary`` /
+``CatalogMap.clusters`` / ``CatalogMap.thumbnail_urls``, ``Explanation.score_parts`` and the
+Lab comparison (``POST .../lab``: ``LabCompareRequest``, ``LabComparison``,
+``StrategyComparison``).
 """
 
 from __future__ import annotations
@@ -29,10 +31,14 @@ from pydantic import (
 )
 
 __all__ = [
+    "CatalogMap",
+    "ClusterSummary",
     "CreateSessionRequest",
     "EmbeddingModelName",
     "EmbeddingSpace",
+    "EvalReport",
     "EventAccepted",
+    "Explanation",
     "Facet",
     "FeedEvent",
     "GridEvent",
@@ -44,8 +50,14 @@ __all__ = [
     "ItemImage",
     "ItemReaction",
     "ItemSummary",
+    "LabCompareRequest",
+    "LabComparison",
+    "LabState",
     "LabelCandidate",
+    "LatencySample",
+    "LatencyStat",
     "MapRegion",
+    "NeighbourEvidence",
     "PairEvent",
     "PostEventRequest",
     "Problem",
@@ -61,8 +73,12 @@ __all__ = [
     "Session",
     "SessionCreated",
     "SessionStats",
+    "SetStrategyRequest",
     "StageProgress",
+    "StrategyComparison",
+    "StrategyInfo",
     "StrategyName",
+    "StrategySwitched",
     "SwipeEvent",
     "TasteProfile",
 ]
@@ -579,6 +595,215 @@ class Recommendations(BaseModel):
     diversity: float = Field(ge=0, le=1)
     items: list[ScoredItem]
     latency_ms: float = Field(ge=0)
+
+
+Reaction = Literal[
+    "liked", "disliked", "saved", "pair_won", "pair_lost", "grid_picked", "grid_passed"
+]
+
+
+class NeighbourEvidence(BaseModel):
+    """A liked (or otherwise reacted-to) item close to the explained item."""
+
+    item: ItemSummary
+    similarity: float = Field(
+        ge=-1, le=1, description="Cosine similarity in the session's embedding space."
+    )
+    reaction: Reaction
+    event_seq: int | None = Field(default=None, ge=1)
+
+
+class ExplanationFacet(BaseModel):
+    """The facet an explained item belongs to (``Explanation.facet``)."""
+
+    id: FacetId
+    label: str | None = None
+
+
+class Explanation(BaseModel):
+    """Why an item is recommended: nearest liked neighbours, facet and score parts."""
+
+    item: ItemSummary
+    strategy: StrategyName
+    state_version: int = Field(ge=1)
+    score: float | None = None
+    facet: ExplanationFacet | None = None
+    reasoning: str
+    because: list[NeighbourEvidence] = Field(max_length=5)
+    embedding: EmbeddingSpace
+    score_parts: dict[str, float] | None = Field(
+        default=None,
+        description="Additive parts of `score` as reported by the strategy (`Scored.reasons`), "
+        "when the item is in the current recommendation page and the strategy reports them. "
+        "No Phase 2 strategy reports parts, so this is null for all of them (TBD Phase 3).",
+    )
+
+
+# -------------------------------------------------------------------------------------- lab
+
+
+class StrategyInfo(BaseModel):
+    """A strategy the session can switch to."""
+
+    name: StrategyName
+    description: str
+
+
+class LatencyStat(BaseModel):
+    """Latency summary of one strategy call over the session's log."""
+
+    count: int = Field(ge=0)
+    p50_ms: float | None
+    p95_ms: float | None
+
+
+class LatencySample(BaseModel):
+    """One timed strategy call (from the session's log)."""
+
+    call: Literal["select_next", "update", "recommend", "profile"]
+    strategy: StrategyName
+    ms: float = Field(ge=0)
+    ts: datetime
+
+
+class LabState(BaseModel):
+    """Evaluator view: strategy internals, last selection reasoning, latencies."""
+
+    session_id: str = Field(json_schema_extra={"format": "uuid"})
+    strategy: StrategyName
+    available_strategies: list[StrategyInfo]
+    embedding: EmbeddingSpace
+    state_version: int = Field(ge=1)
+    schema_version: int = Field(ge=1)
+    state_size_bytes: int = Field(ge=0)
+    state_summary: dict[str, Any] = Field(
+        description="Output of `Strategy.diagnostics(state)` (never the raw serialized state)."
+    )
+    last_selection: Selection | None
+    recent_latencies: list[LatencySample] = Field(max_length=50)
+    latency_by_call: dict[str, LatencyStat]
+
+
+class LabCompareRequest(BaseModel):
+    """Body of ``POST /v1/sessions/{session_id}/lab`` (side-by-side "what would X recommend")."""
+
+    model_config = _FORBID
+
+    strategies: list[StrategyName] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=6,
+        description="Strategies to compare (default: every registered one, active first).",
+        json_schema_extra={"uniqueItems": True},
+    )
+    n: int = Field(default=12, ge=1, le=48)
+    diversity: float = Field(
+        default=0.3,
+        ge=0,
+        le=1,
+        description="Rounded to 0.01 before ranking and caching; the response echoes it.",
+    )
+
+    @model_validator(mode="after")
+    def _unique(self) -> LabCompareRequest:
+        if self.strategies is not None and len(set(self.strategies)) != len(self.strategies):
+            raise ValueError("strategies must be unique")
+        return self
+
+
+class StrategyComparison(BaseModel):
+    """What one strategy would recommend now, given the session's whole log."""
+
+    strategy: StrategyName
+    active: bool = Field(description="True for the session's active strategy.")
+    items: list[ScoredItem]
+    overlap_with_active: float = Field(
+        ge=0, le=1, description="Share of these items that the active strategy also ranks."
+    )
+    replayed_events: int = Field(
+        ge=0, description="Log events applied for this call (0 = state was cached or active)."
+    )
+    replay_ms: float = Field(ge=0)
+    recommend_ms: float = Field(ge=0)
+    cached: bool = Field(description="True when the whole result came from the cache.")
+    state_summary: dict[str, Any]
+
+
+class LabComparison(BaseModel):
+    """Side-by-side recommendations of several strategies for one session (read-only)."""
+
+    session_id: str = Field(json_schema_extra={"format": "uuid"})
+    active_strategy: StrategyName
+    event_count: int = Field(ge=0, description="Log length the comparison is computed at.")
+    n: int = Field(ge=1)
+    diversity: float = Field(ge=0, le=1)
+    results: list[StrategyComparison]
+
+
+class SetStrategyRequest(BaseModel):
+    """Body of ``PUT /v1/sessions/{session_id}/strategy``."""
+
+    model_config = _FORBID
+
+    strategy: StrategyName
+
+
+class StrategySwitched(BaseModel):
+    """Result of a (possibly no-op) strategy switch."""
+
+    session: Session
+    previous_strategy: StrategyName
+    replayed_events: int = Field(
+        ge=0, description="Events applied to bring the target strategy's state up to date."
+    )
+
+
+# ---------------------------------------------------------------------------------- catalog
+
+
+class ClusterSummary(BaseModel):
+    """One k-medoids cluster of the served projection (for map labels / legends)."""
+
+    id: int = Field(ge=-1)
+    size: int = Field(ge=1)
+    x: float = Field(description="Mean UMAP x of the cluster's points.")
+    y: float = Field(description="Mean UMAP y of the cluster's points.")
+    medoid_item_id: ItemId | None = None
+    top_category: str
+
+
+class CatalogMap(BaseModel):
+    """Precomputed UMAP points of the whole catalog (columnar, index-aligned arrays)."""
+
+    embedding: EmbeddingSpace
+    projection_version: str
+    item_ids: list[ItemId]
+    x: list[float]
+    y: list[float]
+    cluster: list[Annotated[int, Field(ge=-1)]]
+    category_index: list[Annotated[int, Field(ge=0)]]
+    categories: list[str]
+    thumbnail_url_template: str | None = None
+    thumbnail_urls: list[str] | None = Field(
+        default=None,
+        description="Smallest image variant per point (index-aligned). Object keys are "
+        "content-addressed, so no `{item_id}` template exists.",
+    )
+    clusters: list[ClusterSummary] | None = None
+
+
+# ------------------------------------------------------------------------------------- eval
+
+
+class EvalReport(BaseModel):
+    """The evaluation harness output, served verbatim (only provenance fields are fixed)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: int = Field(ge=1)
+    generated_at: datetime
+    command: str = Field(description="Exact command that produced the report.")
+    git_sha: str | None = None
 
 
 # -------------------------------------------------------------------------------------- ops

@@ -1,0 +1,91 @@
+# Smoke evaluation: small N on the structured synthetic bundle, for CI (`make eval-smoke`).
+# Numbers from this config are a harness check, never results.
+name = "smoke"
+label = "smoke (synthetic bundle, small N) - harness check, not results"
+preliminary = true
+bootstrap_resamples = 500
+heldout_pairs = 100
+facet_pool = 200
+workers = 4
+cka_sample = 1500
+
+[bundle]
+source = "synthetic"
+synthetic_n = 1500
+synthetic_seed = 0
+
+[schedule]
+swipes = 10
+pairs = 12
+grids = 4
+feed = 14
+budgets = [5, 10, 20, 30, 40]
+
+[users]
+split = "evaluation"
+users_per_type = 4
+replicates = 2
+families = ["g1_attributes", "g2_heldout", "g3_inspace"]
+g1_min_support = 10
+g1_min_relevant = 10
+dense_kmeans_k = 8
+
+[users.types]
+g1_attributes = ["unimodal", "multimodal", "noisy_10", "drifting"]
+g2_heldout = ["unimodal", "multimodal", "text_persona", "fatigued", "position_biased"]
+g3_inspace = ["unimodal", "multimodal"]
+
+[[runs]]
+name = "main"
+space = "hybrid"
+headline = true
+
+# Pre-registered gates (same as full.toml). Recorded pass/fail; never tuned to pass.
+[[gates]]
+name = "rocchio_mmr beats random on G2 NDCG@24"
+strategy = "rocchio_mmr"
+baseline = "random"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "bayes_bt beats random on G2 NDCG@24"
+strategy = "bayes_bt"
+baseline = "random"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "bayes_bt beats popularity on G2 NDCG@24"
+strategy = "bayes_bt"
+baseline = "popularity"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "multifacet beats random on G2 NDCG@24"
+strategy = "multifacet"
+baseline = "random"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "multifacet beats popularity on G2 NDCG@24"
+strategy = "multifacet"
+baseline = "popularity"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "hybrid beats random on G2 NDCG@24"
+strategy = "hybrid"
+baseline = "random"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "hybrid beats popularity on G2 NDCG@24"
+strategy = "hybrid"
+baseline = "popularity"
+metric = "ndcg@24"
+family = "g2_heldout"

@@ -158,17 +158,50 @@ _FILLER = re.compile(
 _SEPARATORS = re.compile(r"\s*(?:,|\s[-\u2013\u2014|]\s|\(|\[|;|:|\s/\s)\s*")
 
 
+_PRODUCT_NOUN = re.compile(
+    r"\b(arm)?chairs?\b|\b(stools?|benches|bench|sofas?|couch(es)?|sectionals?|loveseats?|"
+    r"ottomans?|poufs?|recliners?|rockers?|seating|tables?|desks?|beds?|headboards?|daybeds?|"
+    r"futons?|bookcases?|bookshel(f|ves)|shel(f|ves)|shelving|cabinets?|dressers?|chests?|"
+    r"nightstands?|carts?|consoles?|stands?|racks?|organi[sz]ers?|lamps?|lights?|lighting|"
+    r"sconces?|chandeliers?|pendants?|lanterns?|fixtures?|flush mount|rugs?|runners?|mats?|"
+    r"mirrors?|vases?|planters?|pots?|art|prints?|canvas(es)?|maps?|posters?|paintings?|"
+    r"photographs?|clocks?|holders?|candles?|frames?|sculptures?|figurines?|bookends?|plants?|"
+    r"trees?|baskets?|pillows?|cushions?|throws?|dividers?|screens?|fountains?|hangers?|hooks?|"
+    r"bins?|box(es)?|trays?|bag|wardrobes?|hutch|sideboards?|buffets?|credenzas?|vanity|"
+    r"trunks?|drawers?)\b",
+    re.I,
+)
+"""Furniture / decor nouns: the display title is the segment that names the product."""
+_CLAUSE = re.compile(r"\s+(?:with|made of|for|featuring|including|that)\s+", re.I)
+
+
+def _strip_suffix_ci(t: str, suffix: str | None) -> str:
+    if not suffix:
+        return t
+    suf = html.unescape(suffix).strip()
+    if len(suf) < 3 or not t.lower().endswith(suf.lower()):
+        return t
+    head = t[: len(t) - len(suf)].rstrip(" -\u2013\u2014,/&")
+    return head if len(head.split()) >= 2 else t
+
+
 def clean_title(
-    item_name: str, brand: str | None = None, *, max_words: int = TITLE_MAX_WORDS
+    item_name: str,
+    brand: str | None = None,
+    *,
+    color: str | None = None,
+    max_words: int = TITLE_MAX_WORDS,
 ) -> str:
-    """Short display name from a keyword-stuffed ABO ``item_name``.
+    """Short display name from a keyword-stuffed ABO ``item_name`` (``title/v2``, review UX-08).
 
     Steps: HTML-unescape; drop "(Renewed)" and the store-brand prefix; drop the brand name
-    (canonical and raw) at the start; keep the wordiest of the first three separator-delimited
-    segments (comma, " - ", "(", ...; sizes / colours / pack counts follow a separator in
-    ABO); remove remaining dimension and pack tokens; collapse whitespace; cap at
-    ``max_words`` words, keeping the first word (often the model name) and the trailing
-    words (which carry the noun).
+    (canonical and raw) at the start; split on separators (comma, " - ", "(", ...; sizes /
+    colours / pack counts follow a separator in ABO) and keep, among the first three segments,
+    the **earliest one that names a product** (:data:`_PRODUCT_NOUN`; v1 took the wordiest,
+    which picked colour segments such as "Wood and Dark Metal"), else the wordiest; remove
+    dimension and pack tokens and a trailing colour equal to the listing's colour; if still
+    longer than ``max_words``, cut a trailing "with ... / for ..." clause after the noun, then
+    keep the first word (often the model name) and the trailing words (which carry the noun).
     """
     t = html.unescape(item_name).replace("\xa0", " ")
     t = _RENEWED.sub(" ", t)
@@ -178,17 +211,28 @@ def clean_title(
             t = t[len(b) :].lstrip(" .-\u2013\u2014:")
     t = re.sub(r"^\s*(umi\.?\s+(by\s+amazon\s*)?(essentials\s*)?)", "", t, flags=re.I)
     t = re.sub(r"^\s*by\s+amazon(\.com)?\b", "", t, flags=re.I).lstrip(" .-\u2013\u2014:")
-    # ABO names are "<brand> - <line> - <description>, <size>, <colour>": take the wordiest of
-    # the first three separator-delimited segments (earliest wins ties).
     segments = [seg for seg in _SEPARATORS.split(t) if seg and seg.strip()][:3]
     if segments:
-        t = max(segments, key=lambda seg: (len(_DIM.sub(" ", seg).split()), -segments.index(seg)))
+        named = [seg for seg in segments if _PRODUCT_NOUN.search(_DIM.sub(" ", seg))]
+        t = (
+            named[0]
+            if named
+            else max(
+                segments, key=lambda seg: (len(_DIM.sub(" ", seg).split()), -segments.index(seg))
+            )
+        )
     t = _SET_OF.sub(" ", t)
     t = _DIM.sub(" ", t)
     t = _FILLER.sub(" ", t)
     t = re.sub(r"[\s\-\u2013\u2014,./&]+$", "", re.sub(r"\s+", " ", t)).strip(
         " -\u2013\u2014,.;:/&"
     )
+    t = _strip_suffix_ci(t, color)
+    if len(t.split()) > max_words:
+        m = _PRODUCT_NOUN.search(t)
+        c = _CLAUSE.search(t, m.end()) if m else None
+        if c and len(t[: c.start()].split()) >= 2:
+            t = t[: c.start()]
     words = t.split()
     if len(words) > max_words:
         words = [words[0], *words[-(max_words - 1) :]]
@@ -196,6 +240,28 @@ def clean_title(
     if len(t) > TITLE_MAX_CHARS:
         cut = t[:TITLE_MAX_CHARS].rsplit(" ", 1)[0]
         t = cut or t[:TITLE_MAX_CHARS]
+    t = _strip_stray_punctuation(t)
     if not t:
         t = html.unescape(item_name).strip()[:TITLE_MAX_CHARS]
     return t[:1].upper() + t[1:]
+
+
+_LEADING_PUNCT = re.compile(r"^[\]\)\}>.,;:!?*/\\|~_\-\u2013\u2014\s]+")
+
+
+def _strip_stray_punctuation(t: str) -> str:
+    """Drop leading punctuation left by the source ("] Eono Smartphone Stand" -> "Eono ...",
+    review UX2-17) and unbalanced trailing closers ("Disc Holder Capacity)" -> "... Capacity")."""
+    t = _LEADING_PUNCT.sub("", t)
+    for opener, closer in (("(", ")"), ("[", "]"), ("{", "}")):
+        while t.endswith(closer) and t.count(closer) > t.count(opener):
+            t = t[:-1].rstrip()
+    return t
+
+
+def variant_key(brand: str | None, title: str) -> str:
+    """Variant family of an item for the dedupe stage's variant collapse: canonical brand +
+    lower-cased display title with punctuation removed (colours and sizes are already gone
+    from the display title)."""
+    low = re.sub(r"[^a-z0-9 ]+", " ", title.lower())
+    return f"{(brand or '').lower()}|{' '.join(low.split())}"

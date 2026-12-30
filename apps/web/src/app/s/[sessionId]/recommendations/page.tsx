@@ -15,7 +15,7 @@ export default function RecommendationsPage({ params }: PageProps<"/s/[sessionId
   return (
     <Suspense
       fallback={
-        <main id="main" className="mx-auto grid w-full max-w-[1280px] flex-1 grid-cols-2 gap-4 px-5 pt-40 sm:grid-cols-4 lg:px-16">
+        <main className="mx-auto grid w-full max-w-[1280px] flex-1 grid-cols-2 gap-4 px-5 pt-40 sm:grid-cols-4 lg:px-16">
           <SkeletonPlinth />
           <SkeletonPlinth />
         </main>

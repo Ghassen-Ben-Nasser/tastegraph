@@ -197,6 +197,82 @@ Smallest changes made while fixing the Phase 1 review findings (docs/review/phas
 - **Snapshots that do not decode (finding C4).** A snapshot that fails to deserialize for any reason (`SerializationError`, a catalog fingerprint mismatch, an unknown item, a missing param after a strategy change such as `rocchio_mmr` state schema v2) is rebuilt from the log, as decision 1 already did for a `SCHEMA_VERSION` mismatch.
 - **Unknown session ids (finding SEC-07).** A well-formed but unknown session id is 401 `unauthorized`, the same as a wrong token, and the token is compared against a dummy hash, so the response does not reveal whether a session exists. A malformed id is still 404.
 
+## Amendment 2026-12-29 (Phase 2): API completion
+
+Every path in `docs/api/openapi.yaml` is now served. The changes below are additive. There is no
+migration `0002`, migration `0001` is unchanged, and the Strategy protocol and event kinds
+are unchanged.
+
+- **OpenAPI additions.**
+  - `POST /v1/sessions/{id}/lab` (`compareStrategies`): body `LabCompareRequest`, response
+    `LabComparison` / `StrategyComparison`.
+  - `Explanation.score_parts`.
+  - `CatalogMap.thumbnail_urls` and `CatalogMap.clusters`, with a new `ClusterSummary` schema.
+  - A `304` response on `GET /v1/eval/report`.
+  - Problem examples `session-event-limit` and `not-served`.
+  - The TS client is regenerated from the file.
+- **Served-selection validation.** A `pair` event must name one pair of a served pair
+  selection, with left and right in served order at an even offset. A `grid` event's
+  `shown_ids` must equal one served grid. Each may be answered once, and an undo frees it
+  again. The check reads the `served` rows of the log, so pair 2 of a `k=2` selection stays
+  valid after pair 1 cleared the pending selection. A failed check is 422 `not-served`, and
+  nothing is appended.
+- **Event cap (SEC-04).** `_append` refuses `seq > TASTEGRAPH_MAX_SESSION_EVENTS` (2,000) with
+  422 `session-event-limit`. Replay and catch-up costs are therefore bounded per session.
+  `tastegraph-api-purge` deletes sessions idle for more than N days (FK cascade).
+- **`pending_selection.last_selection`.** The JSONB keeps the last served selection after the
+  event that answered it, so the Lab can show it with its reasoning. It is a key inside the
+  existing column.
+- **Strategy switch.** `PUT …/strategy` locks in this order: first the old active state row
+  (version bump), then `sessions` `FOR NO KEY UPDATE`, then re-read the strategy. This is the
+  same order writers use (state row, then session touch). `FOR UPDATE` deadlocked against the
+  FK `KEY SHARE` lock that event inserts hold on the session row; the concurrency test hit
+  this. A writer's session touch now also checks `strategy = <its strategy>`. A writer that
+  read the session before a committed switch therefore retries against the new active
+  strategy, so it never commits into the old state (the test saw one such lost update).
+  The target state is a catch-up of its stored state when that loads, otherwise a full replay.
+  Both equal a fresh `replay()` bit for bit (`test_phase2.py`).
+- **Lab comparison** is read-only. It uses the same replay as the switch and an LRU of states
+  per (session, strategy, catalog version), caught up with the log tail.
+  - Review fixes P2-COR-01 / -02: the cache is read once per request (a snapshot taken while
+    choosing the log range), and the tail is bounded by the active state's `event_count`
+    (`seq <= count`), so a concurrent eviction or `POST …/events` can neither cause a 503 nor
+    rank strategies on different events.
+  - Review fix SEC-P2-01: `diversity` is rounded to 0.01 (cache key and `recommend`, echoed in
+    the response). `POST …/lab` and `PUT …/strategy` draw from an extra per-client bucket
+    (`TASTEGRAPH_LAB_RATE_PER_S` 1 / `_BURST` 5, 429). Comparisons run on a dedicated pool of
+    `TASTEGRAPH_LAB_WORKERS` (2) threads with 2x that many slots; beyond it they are shed with
+    503 `unavailable` + `Retry-After: 1`. Additive OpenAPI change: `503` documented on
+    `compareStrategies` and `setStrategy` (the switch could already return it on a failed
+    replay).
+- **Event cap with `next_mode` (review fix P2-COR-03).** `POST …/events?next_mode=` whose
+  evidence lands exactly on the cap is accepted (201, `next: null`); the `served` row that
+  would exceed the cap is not written.
+- **Recommendations on a full session (review fix SEC-P2-02, integration gate).** `served` rows
+  count toward the cap, so a full session used to get 422 on every recommendations page that
+  missed the memo (and the memo is cleared by any switch or edit). `GET …/recommendations`
+  now computes the page from the stored state and, when its `served` row would not fit,
+  returns it without appending or saving (`state_version` unchanged; the stored RNG does not
+  move, so a repeat returns the same items). Explanations then fall back to the reactions,
+  since no memo is written. `GET …/next`, events and edits stay 422: anything they serve could
+  not be answered. OpenAPI: description only. Test:
+  `test_phase2_fixes.py::test_full_session_still_reads_recommendations`.
+- **Replay cost with undos (review P2-COR-04).** The cap bounds the replay length; the
+  `InteractionLedger` undo is now linear in the history (`packages/ml`), so the bound is
+  O(n * h), not cubic.
+- **`Explanation.score_parts` (review P2-COR-05).** No Phase 2 strategy reports
+  `Scored.reasons` (the frozen `tastegraph_ml.Scored` has no such field), so the field is null
+  for every shipped strategy. The API plumbing stays (tested with a double that reports parts);
+  filling it is TBD (Phase 3).
+- **C7.** The catalog loader picks projections by `is_active` only, never `created_at`. It
+  fails to load if active projections of one model span several model versions. The pipeline
+  keeps one active version per (model, kind), so no `0002` flag was needed.
+- **Measured** (`services/api/README.md`, "Phase 2 latency"; synthetic 5,600 × 1,536-d, loaded
+  machine).
+  - A full replay switch of 140 to 161 rows: 15.38 ms p50 / 45.74 ms p95 wall.
+  - A full replay of 1,981 rows: 115.59 ms p50 (3 samples).
+  - `POST …/lab` over 4 strategies with a 7-row catch-up each: 48.89 / 69.01 ms.
+
 ## References
 
 - pgvector README: HNSW, `vector_cosine_ops`, "Indexing … expression indexing with partial indexes" for multiple dimensions in one column, the 2,000-dimension HNSW limit for `vector`. https://github.com/pgvector/pgvector

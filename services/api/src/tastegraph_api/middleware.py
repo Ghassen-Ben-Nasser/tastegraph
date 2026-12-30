@@ -34,6 +34,8 @@ error_log = logging.getLogger("tastegraph.errors")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _UNVERSIONED_EXEMPT = ("/metrics", "/v1/health", "/v1/ready")
+_LAB_COSTLY = re.compile(r"^/v1/sessions/[^/]+/(lab|strategy)$")
+_LAB_METHODS = frozenset({"POST", "PUT"})
 
 
 def _route_template(scope: Scope) -> str:
@@ -146,7 +148,9 @@ class RateLimitMiddleware:
     The key is :func:`client_key` (peer address, or the ``trusted_proxy_hops``-th
     ``X-Forwarded-For`` hop from the right). ``POST /v1/sessions`` additionally draws from a
     stricter ``session_limiter`` (anonymous session creation is the cheapest way to grow the
-    database). Health, readiness, metrics, media and CORS preflights are exempt.
+    database). ``POST .../lab`` and ``PUT .../strategy`` draw from ``lab_limiter`` (each
+    replays up to ``max_session_events`` log rows into a strategy). Health, readiness, metrics,
+    media and CORS preflights are exempt.
     """
 
     def __init__(
@@ -157,11 +161,13 @@ class RateLimitMiddleware:
         *,
         trusted_proxy_hops: int = 0,
         session_limiter: TokenBucketLimiter | None = None,
+        lab_limiter: TokenBucketLimiter | None = None,
         enabled: Callable[[], bool] = lambda: True,
     ) -> None:
         self.app = app
         self.limiter = limiter
         self.session_limiter = session_limiter
+        self.lab_limiter = lab_limiter
         self.metrics = metrics
         self.trusted_proxy_hops = trusted_proxy_hops
         self.enabled = enabled
@@ -178,14 +184,22 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
         key = client_key(scope, self.trusted_proxy_hops)
+        method = scope.get("method")
         decision = self.limiter.hit(key)
         if (
             decision.allowed
             and self.session_limiter is not None
             and path == "/v1/sessions"
-            and scope.get("method") == "POST"
+            and method == "POST"
         ):
             decision = self.session_limiter.hit(key)
+        if (
+            decision.allowed
+            and self.lab_limiter is not None
+            and method in _LAB_METHODS
+            and _LAB_COSTLY.match(path)
+        ):
+            decision = self.lab_limiter.hit(key)
         if decision.allowed:
             await self.app(scope, receive, send)
             return

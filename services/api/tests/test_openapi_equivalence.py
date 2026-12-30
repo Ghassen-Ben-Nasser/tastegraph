@@ -39,7 +39,13 @@ IMPLEMENTED: tuple[tuple[str, str], ...] = (
     ("/v1/sessions/{session_id}/profile", "get"),
     ("/v1/sessions/{session_id}/profile", "patch"),
     ("/v1/sessions/{session_id}/recommendations", "get"),
+    ("/v1/sessions/{session_id}/items/{item_id}/explanation", "get"),
+    ("/v1/sessions/{session_id}/lab", "get"),
+    ("/v1/sessions/{session_id}/lab", "post"),
+    ("/v1/sessions/{session_id}/strategy", "put"),
     ("/v1/items/{item_id}", "get"),
+    ("/v1/catalog/map", "get"),
+    ("/v1/eval/report", "get"),
     ("/v1/health", "get"),
     ("/v1/ready", "get"),
     ("/metrics", "get"),
@@ -126,7 +132,9 @@ def _reachable(doc: dict[str, Any], roots: list[Any]) -> set[str]:
         node = stack.pop()
         if isinstance(node, dict):
             name = _ref_name(node)
-            if name and node["$ref"].startswith("#/components/schemas/") and "/" not in name:
+            ref = str(node.get("$ref", ""))
+            in_schemas = ref.startswith("#/components/schemas/")
+            if name and in_schemas and "/" not in ref.removeprefix("#/components/schemas/"):
                 if name not in seen:
                     seen.add(name)
                     stack.append(doc["components"]["schemas"][name])
@@ -169,12 +177,42 @@ def test_operation_matches_draft(generated: dict[str, Any], path: str, method: s
                 assert _ref_name(gen_content[media]["schema"]) == draft_name, (path, code)
 
 
+def test_every_draft_operation_is_implemented(generated: dict[str, Any]) -> None:
+    draft_ops = {
+        (path, method)
+        for path, item in DRAFT["paths"].items()
+        for method in item
+        if method in {"get", "post", "put", "patch", "delete"}
+    }
+    assert draft_ops == set(IMPLEMENTED)
+    generated_ops = {
+        (path, method)
+        for path, item in generated["paths"].items()
+        for method in item
+        if method in {"get", "post", "put", "patch", "delete"}
+    }
+    assert generated_ops == draft_ops
+
+
 def test_reachable_schemas_are_structurally_equivalent(generated: dict[str, Any]) -> None:
     roots = [DRAFT["paths"][p][m] for p, m in IMPLEMENTED] + [
         DRAFT["paths"][p].get("parameters", []) for p, _ in IMPLEMENTED
     ]
     names = _reachable(DRAFT, roots) - PRIMITIVE_ALIASES
-    assert {"Session", "Selection", "EventAccepted", "Recommendations", "TasteProfile"} <= names
+    assert {
+        "Session",
+        "Selection",
+        "EventAccepted",
+        "Recommendations",
+        "TasteProfile",
+        "Explanation",
+        "LabState",
+        "LabComparison",
+        "StrategySwitched",
+        "CatalogMap",
+        "ClusterSummary",
+        "EvalReport",
+    } <= names
     gen_schemas = generated["components"]["schemas"]
     missing = sorted(names - set(gen_schemas))
     assert not missing, f"schemas missing from the generated document: {missing}"

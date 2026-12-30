@@ -11,7 +11,7 @@ import { BrowseView } from "../browse-view";
 import { RecommendationsView } from "../recommendations-view";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/" }));
 
 let backend: FakeBackend;
 beforeEach(() => {
@@ -43,7 +43,7 @@ describe("BrowseView (session persistence)", () => {
     expect(screen.getByText("Browse, 0 of about 2")).toBeInTheDocument();
   });
 
-  it("goes to recommendations once the stage target is reached", async () => {
+  it("shows what it learned and leads to Compare once the stage target is reached", async () => {
     const { id, token } = sessionFor(backend);
     saveSession(id, token);
     const user = userEvent.setup();
@@ -52,7 +52,11 @@ describe("BrowseView (session persistence)", () => {
     await user.keyboard("{ArrowRight}");
     await waitFor(() => expect(screen.getByTestId("swipe-card")).toHaveAttribute("data-item-id", backend.items[1]!.id));
     await user.keyboard("{ArrowLeft}");
-    await waitFor(() => expect(push).toHaveBeenCalledWith(`/s/${id}/recommendations`));
+    const interstitial = await screen.findByTestId("stage-interstitial");
+    expect(screen.getByRole("heading", { name: "Good start. Now a few side-by-side choices." })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Start comparing" })).toHaveAttribute("href", `/s/${id}/compare`);
+    // Counts come from the profile endpoint: 2 reactions, 1 liked.
+    await waitFor(() => expect(interstitial).toHaveTextContent("So far: 2 reactions, 1 piece you liked."));
   });
 
   it("says the session is unavailable when this browser has no token for it", async () => {

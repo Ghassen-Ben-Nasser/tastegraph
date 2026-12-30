@@ -9,7 +9,7 @@ export default function NotFound() {
   return (
     <>
       <SiteHeader />
-      <main id="main" className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col items-center px-5 pt-16 pb-24 sm:px-8">
+      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col items-center px-5 pt-16 pb-24 sm:px-8">
         <EmptyState
           title="This page isn't on the wall."
           action={

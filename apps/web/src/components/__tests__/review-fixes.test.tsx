@@ -17,7 +17,7 @@ import { BrowseView, RECS_LINK_AFTER } from "../session/browse-view";
 import { RecommendationsView } from "../session/recommendations-view";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/" }));
 
 let backend: FakeBackend;
 beforeEach(() => {
@@ -117,18 +117,18 @@ describe("UX-04 / UX-10: recommendations page", () => {
     expect(await screen.findByTestId("recs-basis")).toHaveTextContent("Based on 0 reactions so far.");
   });
 
-  it(`hides the header's "See recommendations" until ${RECS_LINK_AFTER} reactions`, async () => {
+  it(`hides the header's "Recommendations" link until ${RECS_LINK_AFTER} reactions`, async () => {
     const { id, token } = sessionFor(backend);
     saveSession(id, token);
     const user = userEvent.setup();
     renderWithProviders(<BrowseView sessionId={id} />);
     await screen.findByTestId("swipe-card");
-    expect(screen.queryByRole("link", { name: "See recommendations" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Recommendations" })).not.toBeInTheDocument();
     for (let i = 0; i < RECS_LINK_AFTER; i++) {
       await waitFor(() => expect(screen.getByTestId("swipe-card")).toHaveAttribute("data-item-id", backend.items[i]!.id));
       await user.keyboard("{ArrowRight}");
     }
-    expect(await screen.findByRole("link", { name: "See recommendations" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Recommendations" })).toHaveAttribute("href", `/s/${id}/recommendations`);
   });
 });
 

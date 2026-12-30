@@ -373,9 +373,11 @@ def test_registry_guards() -> None:
     with pytest.raises(ValueError, match="already registered"):
         registry.register("random", RandomStrategy, RandomState)
     with pytest.raises(ValueError, match="does not match"):
-        registry.register("hybrid", RandomStrategy, RandomState)
+        registry.register("hybrid", RandomStrategy, RandomState, replace=True)
+    assert registry.create("hybrid").name == "hybrid"  # the failed replace changed nothing
     with pytest.raises(UnknownStrategyError):
-        registry.create("bayes_bt")
+        registry.create("not_a_strategy")
+    assert registry.available() == registry.STRATEGY_NAMES  # all six are implemented
 
 
 def test_registry_extra_names_listed_after_canonical() -> None:

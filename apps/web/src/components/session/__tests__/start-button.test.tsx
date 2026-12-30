@@ -10,7 +10,7 @@ import { renderWithProviders } from "@/test/render";
 import { StartButton } from "../start-button";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/" }));
 
 let backend: FakeBackend;
 beforeEach(() => {

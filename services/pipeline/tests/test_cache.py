@@ -39,5 +39,5 @@ def test_file_fingerprint_partial(tmp_path: pathlib.Path) -> None:
 
 
 def test_code_version_includes_source_digest() -> None:
-    assert ingest.CODE_VERSION.startswith("ingest/v1+")
+    assert ingest.CODE_VERSION.startswith(ingest.CODE_VERSION_BASE + "+")
     assert len(ingest.CODE_VERSION.split("+")[1]) == 12

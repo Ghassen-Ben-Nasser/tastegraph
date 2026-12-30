@@ -19,7 +19,10 @@ recorded size) and refuses to continue if the total exceeds ``--budget-gb`` (def
 brief's stop-and-ask limit) unless ``--allow-over-budget`` is given. ``--dry-run`` stops after
 the plan. The *fetch* pass downloads with ``--workers`` threads (one keep-alive connection
 each) into ``--out-dir/original/<path>``, skips files already present with the planned size
-(resumable), writes atomically, and appends ``manifest.jsonl``.
+(resumable), writes atomically, and appends ``manifest.jsonl``. In objects mode each body (and
+each reused file) must also match the HEAD ETag when that ETag is a single-part S3 MD5; a
+reused file that does not is fetched again, a fetched body that does not is an error
+(review SEC-P2-03). ``manifest.jsonl`` records the ETag next to the SHA-256.
 
 All paths come from untrusted downloaded metadata and are validated against
 ``^[0-9a-f]{2}/[0-9a-f]+\\.(jpg|png)$`` before use.
@@ -63,6 +66,7 @@ DEFAULT_OUT = pathlib.Path("data/raw/abo_originals")
 DEFAULT_INDEX = pathlib.Path("data/derived/originals_index")
 PATH_RE = re.compile(r"^[0-9a-f]{2}/[0-9a-f]+\.(jpg|png)$")
 IMAGE_ID_RE = re.compile(r"^[0-9A-Za-z+\-_.]{6,40}$")
+MD5_RE = re.compile(r"^[0-9a-f]{32}$")
 GB = 1_000_000_000
 
 
@@ -79,6 +83,28 @@ class PlanItem:
     meta: ImageMeta
     size: int
     data_offset: int | None = None  # tar offset in index mode
+    etag: str = ""  # HEAD ETag in objects mode ("" in index mode: the index has no digest)
+
+
+def etag_md5(etag: str) -> str | None:
+    """The body MD5 an S3 ETag stands for, or ``None`` if it does not stand for one.
+
+    A single-part S3 object's ETag is the hex MD5 of its body (quoted); a multipart upload's
+    ETag carries a ``-<parts>`` suffix and is not a body digest (review SEC-P2-03)."""
+    tag = etag.strip().removeprefix("W/").strip('"').lower()
+    if "-" in tag or not MD5_RE.match(tag):
+        return None
+    return tag
+
+
+def check_etag(item: PlanItem, data: bytes) -> None:
+    """Raise ``RuntimeError`` if ``data`` does not match the planned single-part ETag."""
+    want = etag_md5(item.etag)
+    if want is None:
+        return
+    got = hashlib.md5(data, usedforsecurity=False).hexdigest()
+    if got != want:
+        raise RuntimeError(f"{item.meta.path}: body MD5 {got} does not match ETag {item.etag}")
 
 
 # ------------------------------------------------------------------ inputs
@@ -193,7 +219,7 @@ def plan_from_objects(metas: list[ImageMeta], base_path: str, pool: Pool) -> lis
         info = client.head(f"{base_path}/{m.path}")
         if info.status != 200:
             raise SystemExit(f"HEAD {m.path} -> {info.status}")
-        return PlanItem(m, info.content_length)
+        return PlanItem(m, info.content_length, etag=info.etag)
 
     return pool.map(size_of, metas)
 
@@ -208,13 +234,25 @@ def write_atomic(dest: pathlib.Path, data: bytes) -> None:
     os.replace(tmp, dest)
 
 
+def already_present(item: PlanItem, out_dir: pathlib.Path) -> bool:
+    """A previous run left this original with the planned size (it will be skipped)."""
+    dest = out_dir / "original" / item.meta.path
+    return dest.is_file() and dest.stat().st_size == item.size
+
+
 def fetch_one(
     client: RangeClient, item: PlanItem, out_dir: pathlib.Path, source: str, remote_path: str
 ) -> dict[str, object]:
     dest = out_dir / "original" / item.meta.path
-    if dest.exists() and dest.stat().st_size == item.size:
+    if already_present(item, out_dir):
         data = dest.read_bytes()
         status = "skipped"
+        try:
+            check_etag(item, data)
+        except RuntimeError:
+            # Same size, different content (corrupt or tampered): fetch it again.
+            dest.unlink()
+            return fetch_one(client, item, out_dir, source, remote_path)
     else:
         if source == "index":
             assert item.data_offset is not None  # noqa: S101 - set by plan_from_index
@@ -223,6 +261,7 @@ def fetch_one(
             data = client.get(f"{remote_path}/{item.meta.path}")
         if len(data) != item.size:
             raise RuntimeError(f"{item.meta.path}: got {len(data)} bytes, planned {item.size}")
+        check_etag(item, data)
         write_atomic(dest, data)
         status = "fetched"
     return {
@@ -232,6 +271,7 @@ def fetch_one(
         "width": item.meta.width,
         "height": item.meta.height,
         "sha256": hashlib.sha256(data).hexdigest(),
+        "etag": item.etag.strip('"') or None,
         "status": status,
     }
 
@@ -274,12 +314,17 @@ def run(args: argparse.Namespace, factory: ClientFactory | None = None) -> dict[
         plan = plan_from_objects(metas, remote_path.rstrip("/"), pool)
     plan_s = time.monotonic() - t0
     total = sum(p.size for p in plan)
+    present = [p for p in plan if already_present(p, args.out_dir)]
+    present_bytes = sum(p.size for p in present)
     report: dict[str, object] = {
         "selected_ids": len(ids),
         "unknown_ids": len(unknown),
         "planned_images": len(plan),
         "planned_bytes": total,
         "planned_gb": round(total / GB, 3),
+        "already_present_images": len(present),
+        "already_present_bytes": present_bytes,
+        "to_download_bytes": total - present_bytes,
         "budget_gb": args.budget_gb,
         "plan_elapsed_s": round(plan_s, 2),
         "source": args.source,

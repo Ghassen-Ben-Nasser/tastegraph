@@ -15,6 +15,10 @@ export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
+  // The real API rate-limits per client IP, and every worker shares one IP: parallel workers
+  // drain the bucket and the app sees 429s a real visitor never would. One worker on the real
+  // stack; the mock API has no limiter. Override with E2E_WORKERS.
+  workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : mock ? undefined : 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

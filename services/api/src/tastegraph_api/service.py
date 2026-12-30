@@ -29,6 +29,24 @@ repeated ``GET`` calls return the same items without another ``served`` row (dec
 Server-written idempotency keys live in reserved namespaces that clients cannot use
 (:data:`RESERVED_KEY_PREFIXES`): ``served:<uuid>:<seq>`` for served rows and
 ``edit:<digest>:<i>`` for the 2nd.. edit of a batch.
+
+Phase 2 additions:
+
+* **Served-selection check.** A ``pair`` event must answer a pair this session was served (same
+  left / right order) that has no live (not undone) answer yet; a ``grid`` event's
+  ``shown_ids`` must equal a served grid that has no live answer. Otherwise 422 ``not-served``
+  (nothing appended). Pairs are checked against the log, not only the pending selection, so a
+  ``k > 1`` pair selection can be answered pair by pair.
+* **Event cap.** Every append beyond ``max_session_events`` rows is 422
+  ``session-event-limit`` (review SEC-04); pending selections / memoised recommendations are
+  still returned because they append nothing. ``POST .../events?next_mode=`` whose evidence
+  lands exactly on the cap is accepted with ``next: null`` (the ``served`` row would not fit).
+  ``GET .../recommendations`` on a full session is served read-only: computed from the stored
+  state, nothing appended or saved (review SEC-P2-02), so a full session keeps its feed.
+* **Strategy switch** (``PUT .../strategy``) catches up or replays the target strategy's state
+  from the log (ADR-0005 decision 4), see :meth:`SessionService.set_strategy`.
+* **Explanation, Lab state** and the read-only **Lab comparison** live in
+  :mod:`tastegraph_api.insights`.
 """
 
 from __future__ import annotations
@@ -37,11 +55,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import random
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -65,7 +84,9 @@ from tastegraph_ml import (
     StrategyState,
     TastegraphMLError,
     UnknownItemError,
+    UnknownStrategyError,
     available,
+    catch_up,
     create,
     event_from_dict,
     event_to_dict,
@@ -74,15 +95,24 @@ from tastegraph_ml import (
     serve_recommendations,
     serve_selection,
 )
+from tastegraph_ml.ledger import InteractionLedger
 from tastegraph_ml.types import (
     BoostFacetEvent,
+    FeedEvent,
+    FeedVerdict,
+    GridEvent,
     MuteFacetEvent,
+    PairEvent,
+    PairOutcome,
+    SwipeEvent,
+    SwipeVerdict,
     UnmuteFacetEvent,
     event_item_ids,
 )
 
 __all__ = [
     "DEFAULT_K",
+    "FALLBACK_STRATEGIES",
     "LABEL_DISCLAIMER",
     "MAX_ATTEMPTS",
     "MAX_GET_ATTEMPTS",
@@ -104,11 +134,16 @@ RETRY_BASE_S = 0.005
 lockstep in which immediate retries of a burst all collide again)."""
 
 RESERVED_KEY_PREFIXES = ("served:", "edit:")
+LABELLED_STRATEGIES = frozenset({"bayes_bt", "multifacet", "hybrid"})
+"""Strategies whose constructor takes ``label_vocabulary`` (facet labels, review UX2-03)."""
 """Idempotency-Key namespaces written by the server only (client keys there are a 422)."""
 
 DEFAULT_K: dict[str, int] = {"swipe": 3, "pair": 1, "grid": 9, "feed": 12}
 MAX_PAIRS = 3
 LABEL_DISCLAIMER = "Labels are our best guess at words for what you picked."
+FALLBACK_STRATEGIES = ("rocchio_mmr", "random")
+"""Used, in order, when the configured default strategy is not registered (yet)."""
+DEFAULT_MAX_SESSION_EVENTS = 2_000
 EVIDENCE_KINDS = ("swipe", "pair", "grid", "feed")
 EDIT_KINDS = ("remove_item", "mute_facet", "unmute_facet", "boost_facet", "set_exploration")
 STAGES: tuple[tuple[int, str], ...] = ((1, "swipe"), (2, "pair"), (3, "grid"))
@@ -127,7 +162,12 @@ _SAVE_STATE = text(
     "last_event_id = :last_event_id, updated_at = now() "
     "WHERE session_id = :sid AND strategy = :strategy AND version = :version RETURNING version"
 )
-_TOUCH = text("UPDATE sessions SET updated_at = now(), last_seen_at = now() WHERE id = :sid")
+# ``strategy = :strategy``: a writer whose session row read predates a committed strategy switch
+# must not commit into the old strategy's state (zero rows -> retry with the new active one).
+_TOUCH = text(
+    "UPDATE sessions SET updated_at = now(), last_seen_at = now() "
+    "WHERE id = :sid AND strategy = :strategy RETURNING id"
+)
 _INSERT_EVENT = text(
     "INSERT INTO events (session_id, seq, client_ts, mode, kind, payload, strategy, "
     "state_version, latency_ms, idempotency_key, request_hash) VALUES (:sid, :seq, :client_ts, "
@@ -142,6 +182,51 @@ _BY_KEYS = text(
     "SELECT id, seq, kind FROM events WHERE session_id = :sid AND idempotency_key = ANY(:keys)"
 )
 _LOG = text("SELECT seq, payload FROM events WHERE session_id = :sid ORDER BY seq")
+_LOG_TAIL = text(
+    "SELECT seq, payload FROM events WHERE session_id = :sid AND seq > :after ORDER BY seq"
+)
+_LAST_EVENT_ID = text("SELECT max(id) FROM events WHERE session_id = :sid")
+_SERVED_PAIRS = text(
+    "SELECT e.payload->'item_ids' AS ids FROM events e WHERE e.session_id = :sid "
+    "AND e.kind = 'served' AND e.mode = 'pair' AND e.payload->'item_ids' @> CAST(:ids AS jsonb)"
+)
+_ANSWERED_PAIR = text(
+    "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'pair' "
+    "AND e.payload->>'left_id' = :left AND e.payload->>'right_id' = :right "
+    "AND NOT EXISTS (SELECT 1 FROM events u WHERE u.session_id = e.session_id "
+    "AND u.kind = 'undo' AND (u.payload->>'target_seq')::int = e.seq) LIMIT 1"
+)
+_SERVED_GRID = text(
+    "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'served' AND e.mode = 'grid' "
+    "AND e.payload->'item_ids' @> CAST(:ids AS jsonb) "
+    "AND jsonb_array_length(e.payload->'item_ids') = :n LIMIT 1"
+)
+_ANSWERED_GRID = text(
+    "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'grid' "
+    "AND e.payload->'shown_ids' @> CAST(:ids AS jsonb) "
+    "AND jsonb_array_length(e.payload->'shown_ids') = :n "
+    "AND NOT EXISTS (SELECT 1 FROM events u WHERE u.session_id = e.session_id "
+    "AND u.kind = 'undo' AND (u.payload->>'target_seq')::int = e.seq) LIMIT 1"
+)
+# NO KEY UPDATE (not FOR UPDATE): event inserts hold a FK ``KEY SHARE`` lock on the session row,
+# which FOR UPDATE would wait for while the writer waits for the state row: a deadlock.
+_LOCK_SESSION = text("SELECT strategy FROM sessions WHERE id = :sid FOR NO KEY UPDATE")
+_BUMP_STATE = text(
+    "UPDATE strategy_states SET version = version + 1, updated_at = now() "
+    "WHERE session_id = :sid AND strategy = :strategy RETURNING version"
+)
+_UPSERT_STATE = text(
+    "INSERT INTO strategy_states (session_id, strategy, schema_version, version, state, "
+    "last_event_id) VALUES (:sid, :strategy, :schema_version, 1, CAST(:state AS jsonb), :last) "
+    "ON CONFLICT (session_id, strategy) DO UPDATE SET state = EXCLUDED.state, "
+    "schema_version = EXCLUDED.schema_version, version = strategy_states.version + 1, "
+    "pending_selection = NULL, last_event_id = EXCLUDED.last_event_id, updated_at = now() "
+    "RETURNING version"
+)
+_SET_STRATEGY = text(
+    "UPDATE sessions SET strategy = :strategy, updated_at = now(), last_seen_at = now() "
+    "WHERE id = :sid RETURNING updated_at"
+)
 _COUNTS = text(
     "SELECT e.kind, count(*) AS n FROM events e WHERE e.session_id = :sid "
     "AND e.kind NOT IN ('served', 'undo') AND NOT EXISTS (SELECT 1 FROM events u "
@@ -220,6 +305,10 @@ def _validation(loc: list[str | int], msg: str) -> ProblemError:
     )
 
 
+def _not_served(detail: str) -> ProblemError:
+    return ProblemError(422, "not-served", "Event does not answer a served selection", detail)
+
+
 def _check_key(key: str) -> None:
     if key.startswith(RESERVED_KEY_PREFIXES):
         raise _validation(
@@ -238,6 +327,79 @@ def _edit_key(key: str, index: int) -> str:
 def _served_key(seq: int) -> str:
     """A server-only key for a ``served`` row (never derived from client input)."""
     return f"served:{uuid.uuid4().hex}:{seq}"
+
+
+def score_parts(scored: Any) -> dict[str, float] | None:
+    """Additive score parts of a ``Scored`` (``Scored.reasons``, if the strategy reports them).
+
+    Accepts a mapping or ``(name, value)`` pairs; non-finite or non-numeric values are dropped.
+    Returns None when the strategy reports nothing. No shipped ``tastegraph_ml`` strategy sets
+    ``Scored.reasons`` in Phase 2 (the type has no such field yet), so ``Explanation.score_parts``
+    is null for them; a strategy that adds the attribute lights it up (TBD Phase 3).
+    """
+    raw = getattr(scored, "reasons", None)
+    if not raw:
+        return None
+    pairs = raw.items() if isinstance(raw, dict) else raw
+    out: dict[str, float] = {}
+    try:
+        for name, value in pairs:
+            if isinstance(value, int | float) and not isinstance(value, bool):
+                number = float(value)
+                if math.isfinite(number):
+                    out[str(name)] = round(number, 6)
+    except (TypeError, ValueError):
+        return None
+    return out or None
+
+
+def _reaction(event: Any, item_id: str) -> str | None:  # noqa: PLR0911 (one per outcome)
+    """The ``ItemReaction.reaction`` an evidence event expresses about ``item_id``."""
+    match event:
+        case SwipeEvent(verdict=verdict):
+            if verdict is SwipeVerdict.LIKE:
+                return "liked"
+            return "disliked" if verdict is SwipeVerdict.DISLIKE else None
+        case FeedEvent(verdict=verdict):
+            if verdict is FeedVerdict.SAVE:
+                return "saved"
+            return "liked" if verdict is FeedVerdict.LIKE else "disliked"
+        case PairEvent(left_id=left, outcome=outcome):
+            if outcome is PairOutcome.BOTH:
+                return "liked"
+            if outcome is PairOutcome.NEITHER:
+                return "disliked"
+            won = (outcome is PairOutcome.LEFT) == (item_id == left)
+            return "pair_won" if won else "pair_lost"
+        case GridEvent(picked_ids=picked):
+            return "grid_picked" if item_id in picked else "grid_passed"
+    return None
+
+
+def reactions_of(state: StrategyState) -> dict[str, tuple[str, int]] | None:
+    """``item_id -> (reaction, seq)`` from the state's observation list (latest event wins).
+
+    Uses the strategy-independent :class:`~tastegraph_ml.ledger.InteractionLedger` every
+    built-in state embeds (``state.ledger``): undone events are already gone from its history,
+    removed items are left out, skips carry no reaction. Ordered by the latest seq. Returns None
+    for a state without a ledger.
+    """
+    ledger = getattr(state, "ledger", None)
+    if not isinstance(ledger, InteractionLedger):
+        return None
+    removed = set(ledger.removed)
+    latest: dict[str, tuple[str, int]] = {}
+    for seq, event in ledger.history:
+        for item_id in event_item_ids(event):
+            if item_id in removed:
+                continue
+            reaction = _reaction(event, item_id)
+            if reaction is None:
+                latest.pop(item_id, None)
+            else:
+                latest.pop(item_id, None)
+                latest[item_id] = (reaction, seq)
+    return latest
 
 
 def _check_k(mode: str, k: int | None, param: str) -> int:
@@ -259,7 +421,9 @@ class SessionService:
         default_strategy: str,
         default_embedding: str,
         stage_targets: dict[str, int],
+        max_session_events: int = DEFAULT_MAX_SESSION_EVENTS,
     ) -> None:
+        self.max_session_events = max_session_events
         self.engine = engine
         self.catalogs = catalogs
         self.metrics = metrics
@@ -267,24 +431,45 @@ class SessionService:
         self.default_embedding = s.EmbeddingModelName(default_embedding)
         self.stage_targets = stage_targets
         self._strategies: dict[str, Strategy[Any]] = {}
+        self._vocab_of: dict[str, object | None] = {}
 
     # ------------------------------------------------------------------ strategies / catalog
 
     def strategy(self, name: str) -> Strategy[Any]:
-        """The (stateless, shared) strategy instance registered under ``name``."""
-        if name not in self._strategies:
-            self._strategies[name] = create(name)
-        return self._strategies[name]
+        """The (stateless, shared) strategy instance registered under ``name``.
+
+        Strategies that name facets (:data:`LABELLED_STRATEGIES`) get the catalog's zero-shot
+        label vocabulary (review UX2-03). It only changes facet *words*, never ranking or state,
+        so the instance is rebuilt when a catalog (re)load brings a vocabulary.
+        """
+        vocab = self.catalogs.label_vocabulary if name in LABELLED_STRATEGIES else None
+        cached = self._strategies.get(name)
+        if cached is None or self._vocab_of.get(name) is not vocab:
+            cached = create(name, label_vocabulary=vocab) if vocab is not None else create(name)
+            self._strategies[name] = cached
+            self._vocab_of[name] = vocab
+        return cached
 
     def resolve_default_strategy(self) -> str:
-        """The configured default, or ``random`` (logged) while it is not registered yet."""
-        if self.default_strategy in available():
+        """The configured default, else the first registered of :data:`FALLBACK_STRATEGIES`.
+
+        ``hybrid`` (the configured default) is registered by ``tastegraph_ml`` once it is
+        implemented; until then sessions get ``rocchio_mmr`` and a warning is logged. This never
+        raises, whatever is (not) registered.
+        """
+        names = available()
+        if self.default_strategy in names:
             return self.default_strategy
+        fallback = next((n for n in FALLBACK_STRATEGIES if n in names), names[0])
         log.warning(
-            "default strategy not registered; falling back to random",
-            extra={"configured": self.default_strategy, "available": list(available())},
+            "default strategy not registered; falling back",
+            extra={
+                "configured": self.default_strategy,
+                "fallback": fallback,
+                "available": list(names),
+            },
         )
-        return "random"
+        return fallback
 
     async def _catalog(self, name: s.EmbeddingModelName) -> LoadedCatalog:
         await self.catalogs.ensure_loaded(self.engine)
@@ -400,6 +585,13 @@ class SessionService:
         hash_: bytes,
         client_ts: datetime | None = None,
     ) -> int:
+        if seq > self.max_session_events:
+            raise ProblemError(
+                422,
+                "session-event-limit",
+                "Session event limit reached",
+                f"This session has reached its limit of {self.max_session_events} logged events.",
+            )
         result = await conn.execute(
             _INSERT_EVENT,
             {
@@ -428,7 +620,14 @@ class SessionService:
         version: int,
         pending: dict[str, Any],
         last_event_id: int,
+        previous: dict[str, Any] | None = None,
     ) -> int:
+        # The latest served selection survives the clear (Lab's ``last_selection``); only the
+        # ``selection`` key is the repeatable pending selection.
+        prev = previous or {}
+        last = pending.get("selection") or prev.get("selection") or prev.get("last_selection")
+        if last:
+            pending = {**pending, "last_selection": last}
         result = await conn.execute(
             _SAVE_STATE,
             {
@@ -444,8 +643,38 @@ class SessionService:
         new_version = result.scalar_one_or_none()
         if new_version is None:
             raise _RaceError
-        await conn.execute(_TOUCH, {"sid": ctx.session.id})
+        touched = await conn.execute(_TOUCH, {"sid": ctx.session.id, "strategy": ctx.name})
+        if touched.first() is None:
+            raise _RaceError
         return int(new_version)
+
+    async def _check_served(self, conn: AsyncConnection, ctx: _Ctx, event: Any) -> None:
+        """A pair / grid event must answer a selection this session was served (422 else)."""
+        sid = ctx.session.id
+        if isinstance(event, PairEvent):
+            left, right = event.left_id, event.right_id
+            rows = (
+                await conn.execute(_SERVED_PAIRS, {"sid": sid, "ids": _json([left, right])})
+            ).all()
+            served = any(
+                ids[i] == left and ids[i + 1] == right
+                for r in rows
+                for ids in [list(r.ids)]
+                for i in range(0, len(ids) - 1, 2)
+            )
+            if not served:
+                raise _not_served(f"pair ({left}, {right}) was not served to this session")
+            answered = (
+                await conn.execute(_ANSWERED_PAIR, {"sid": sid, "left": left, "right": right})
+            ).first()
+            if answered is not None:
+                raise _not_served(f"pair ({left}, {right}) is already answered (undo it first)")
+        elif isinstance(event, GridEvent):
+            params = {"sid": sid, "ids": _json(list(event.shown_ids)), "n": len(event.shown_ids)}
+            if (await conn.execute(_SERVED_GRID, params)).first() is None:
+                raise _not_served("shown_ids do not match a grid served to this session")
+            if (await conn.execute(_ANSWERED_GRID, params)).first() is not None:
+                raise _not_served("this grid is already answered (undo it first)")
 
     # ------------------------------------------------------------------- progress and views
 
@@ -663,6 +892,7 @@ class SessionService:
                 version=row.version,
                 pending={**row.pending, "selection": pend},
                 last_event_id=event_id,
+                previous=row.pending,
             )
             counts = await self._counts(conn, ctx.session.id)
             return self._selection_out(ctx, pend, version, self._progress(counts))
@@ -720,6 +950,7 @@ class SessionService:
                     "Unknown catalog item",
                     f"Not in the session's catalog: {', '.join(sorted(set(unknown)))}",
                 )
+            await self._check_served(conn, ctx, event)
             state = await self._decode(conn, ctx, row)
             with self.metrics.time_strategy(ctx.name, "update") as timer:
                 try:
@@ -742,7 +973,13 @@ class SessionService:
             seq = new_state.event_count
             pending: dict[str, Any] = {}
             last_id = event_id
-            if next_mode is not None and nk is not None:
+            # Serve the next selection only if its `served` row fits under the event cap: the
+            # evidence that lands exactly on the cap must not be rolled back (P2-COR-03).
+            if (
+                next_mode is not None
+                and nk is not None
+                and new_state.event_count + 1 <= self.max_session_events
+            ):
                 new_state, pend, last_id = await self._serve_selection(
                     conn,
                     ctx,
@@ -759,6 +996,7 @@ class SessionService:
                 version=row.version,
                 pending=pending,
                 last_event_id=last_id,
+                previous=row.pending,
             )
             nxt = None
             if "selection" in pending:
@@ -855,17 +1093,6 @@ class SessionService:
             with self.metrics.time_strategy(ctx.name, "recommend") as timer:
                 served = serve_recommendations(ctx.strategy, state, n, diversity)
             seq = served.state.event_count
-            event_id = await self._append(
-                conn,
-                ctx,
-                seq=seq,
-                payload=event_to_dict(served.event),
-                mode="feed",
-                state_version=row.version + 1,
-                latency_ms=timer.ms,
-                key=_served_key(seq),
-                hash_=request_hash({"call": "recommend", "n": n, "diversity": diversity}),
-            )
             memo = {
                 "n": n,
                 "diversity": diversity,
@@ -880,10 +1107,28 @@ class SessionService:
                         "facet_id": r.facet_id,
                         "reasoning": r.reasoning,
                         "because_item_ids": list(r.because_item_ids[:3]),
+                        "reasons": score_parts(r),
                     }
                     for r in served.result
                 ],
             }
+            if seq > self.max_session_events:
+                # Review SEC-P2-02: a full session can still read its recommendations. The
+                # ``served`` row would not fit, so the page is computed from the stored state
+                # and returned without appending or saving anything (state_version unchanged).
+                # The stored state and its RNG do not move, so a repeat returns the same page.
+                return self._recs_out(ctx, memo, row.version)
+            event_id = await self._append(
+                conn,
+                ctx,
+                seq=seq,
+                payload=event_to_dict(served.event),
+                mode="feed",
+                state_version=row.version + 1,
+                latency_ms=timer.ms,
+                key=_served_key(seq),
+                hash_=request_hash({"call": "recommend", "n": n, "diversity": diversity}),
+            )
             version = await self._save(
                 conn,
                 ctx,
@@ -891,6 +1136,7 @@ class SessionService:
                 version=row.version,
                 pending={**row.pending, "recommendations": memo},
                 last_event_id=event_id,
+                previous=row.pending,
             )
             return self._recs_out(ctx, memo, version)
 
@@ -953,10 +1199,11 @@ class SessionService:
                     region=region,
                 )
             )
-        reactions = [s.ItemReaction(item_id=i, reaction="liked") for i in prof.liked_item_ids]
-        reactions += [
-            s.ItemReaction(item_id=i, reaction="disliked") for i in prof.disliked_item_ids
-        ]
+        derived = reactions_of(state)
+        if derived is None:  # a state without a ledger: the profile's like / dislike lists
+            derived = {i: ("liked", 0) for i in prof.liked_item_ids}
+            derived.update({i: ("disliked", 0) for i in prof.disliked_item_ids})
+        reactions = [s.ItemReaction(item_id=i, reaction=r) for i, (r, _) in derived.items()]
         return s.TasteProfile(
             session_id=str(ctx.session.id),
             strategy=s.StrategyName(ctx.name),
@@ -1060,7 +1307,13 @@ class SessionService:
                 )
                 seqs.append(state.event_count)
             saved = await self._save(
-                conn, ctx, state=state, version=row.version, pending={}, last_event_id=event_ids[-1]
+                conn,
+                ctx,
+                state=state,
+                version=row.version,
+                pending={},
+                last_event_id=event_ids[-1],
+                previous=row.pending,
             )
             return s.ProfilePatchResponse(
                 profile=self._profile_out(ctx, state, saved),
@@ -1109,3 +1362,129 @@ class SessionService:
             seqs=[int(r.seq) for r in by_seq],
             replayed=True,
         )
+
+    # ------------------------------------------------------------------------ strategy switch
+
+    async def set_strategy(
+        self, session_id: uuid.UUID, token: str | None, target: s.StrategyName
+    ) -> s.StrategySwitched:
+        """``PUT /v1/sessions/{id}/strategy``: make ``target`` active, rebuilt from the log.
+
+        One transaction (ADR-0005 decision 4):
+
+        1. the active strategy's state row gets ``version + 1``. That takes its row lock and
+           makes every in-flight write of the old strategy (``UPDATE ... WHERE version = :v``)
+           fail and retry, and its retry then sees the new active strategy, so no event is
+           applied to the old state after the log is read here;
+        2. ``SELECT ... FOR NO KEY UPDATE`` on the session row serialises concurrent switches
+           (it does not conflict with the FK ``KEY SHARE`` lock an event insert holds); if the
+           active strategy changed meanwhile the transaction is retried. Locks are taken in the
+           writers' order (state row, then session row), so a switch never deadlocks with an
+           event write;
+        3. the target's stored state (if any) is caught up with the log tail
+           (``seq > state.event_count``), else the full log is replayed into
+           ``init_state(catalog, session.seed)``; an unloadable stored state is replayed too;
+        4. the target row is upserted (pending selection cleared) and ``sessions.strategy`` set.
+        """
+        name = target.value
+        if name not in available():
+            raise _validation(["body", "strategy"], f"strategy {name!r} is not available")
+
+        async def tx(conn: AsyncConnection) -> s.StrategySwitched:
+            ctx = await self._ctx(conn, session_id, token)
+            previous = ctx.name
+            if previous == name:
+                row = await self._state_row(conn, ctx)
+                counts = await self._counts(conn, ctx.session.id)
+                return s.StrategySwitched(
+                    session=self._session_out(ctx, row.version, row.schema_version, counts),
+                    previous_strategy=s.StrategyName(previous),
+                    replayed_events=0,
+                )
+            await conn.execute(_BUMP_STATE, {"sid": ctx.session.id, "strategy": previous})
+            locked = (await conn.execute(_LOCK_SESSION, {"sid": ctx.session.id})).scalar_one()
+            if str(locked) != previous:  # a concurrent switch won: start over
+                raise _RaceError
+            strategy = self.strategy(name)
+            target_ctx = _Ctx(
+                session=_SessionRow(
+                    id=ctx.session.id,
+                    strategy=name,
+                    embedding_model=ctx.session.embedding_model,
+                    embedding_model_version=ctx.session.embedding_model_version,
+                    seed=ctx.session.seed,
+                    created_at=ctx.session.created_at,
+                    updated_at=ctx.session.updated_at,
+                ),
+                catalog=ctx.catalog,
+                strategy=strategy,
+            )
+            stored = (await conn.execute(_STATE, {"sid": ctx.session.id, "strategy": name})).first()
+            with self.metrics.time_strategy(name, "replay"):
+                state, replayed = await self._rebuild(conn, target_ctx, stored)
+            last_id = (await conn.execute(_LAST_EVENT_ID, {"sid": ctx.session.id})).scalar()
+            version = (
+                await conn.execute(
+                    _UPSERT_STATE,
+                    {
+                        "sid": ctx.session.id,
+                        "strategy": name,
+                        "schema_version": state.schema_version,
+                        "state": _json(state.to_dict()),
+                        "last": last_id,
+                    },
+                )
+            ).scalar_one()
+            updated_at = (
+                await conn.execute(_SET_STRATEGY, {"sid": ctx.session.id, "strategy": name})
+            ).scalar_one()
+            bind(strategy=name)
+            counts = await self._counts(conn, ctx.session.id)
+            out_ctx = _Ctx(
+                session=replace(target_ctx.session, updated_at=updated_at),
+                catalog=ctx.catalog,
+                strategy=strategy,
+            )
+            log.info(
+                "strategy switched",
+                extra={"previous": previous, "target": name, "replayed_events": replayed},
+            )
+            return s.StrategySwitched(
+                session=self._session_out(out_ctx, int(version), state.schema_version, counts),
+                previous_strategy=s.StrategyName(previous),
+                replayed_events=replayed,
+            )
+
+        return await self._run(tx)
+
+    async def _rebuild(
+        self, conn: AsyncConnection, ctx: _Ctx, stored: Any
+    ) -> tuple[StrategyState, int]:
+        """Catch ``stored`` up with the log tail, else replay the whole log (state, applied)."""
+        if stored is not None:
+            try:
+                state = load_state(stored.state, ctx.catalog.view)
+                rows = (
+                    await conn.execute(
+                        _LOG_TAIL, {"sid": ctx.session.id, "after": state.event_count}
+                    )
+                ).all()
+                tail = [LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows]
+                caught: StrategyState = await asyncio.to_thread(catch_up, ctx.strategy, state, tail)
+                return caught, len(tail)
+            except (TastegraphMLError, UnknownStrategyError) as exc:
+                log.warning("stored state unusable; replaying the log", extra={"error": str(exc)})
+        rows = (await conn.execute(_LOG, {"sid": ctx.session.id})).all()
+        events = [LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows]
+        try:
+            rebuilt: StrategyState = await asyncio.to_thread(
+                replay, ctx.strategy, ctx.catalog.view, ctx.session.seed, events
+            )
+        except TastegraphMLError as exc:
+            raise ProblemError(
+                503,
+                "unavailable",
+                "Service temporarily unavailable",
+                "The session log cannot be replayed into this strategy.",
+            ) from exc
+        return rebuilt, len(events)

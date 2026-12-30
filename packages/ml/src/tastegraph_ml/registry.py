@@ -3,8 +3,8 @@
 The API and eval harness create strategies by name (``create("random")``) and restore persisted
 sessions with :func:`load_state`, which dispatches on the ``"strategy"`` key of the stored dict.
 
-Built-in names are frozen in :data:`STRATEGY_NAMES`; strategies other than ``random`` are
-registered as they are implemented (Phase 1-2). Registering a name outside that list is allowed
+Built-in names are frozen in :data:`STRATEGY_NAMES`; all six are registered lazily on first
+use. Registering a name outside that list is allowed
 (for experiments) but must be explicit via ``allow_unknown=True``.
 """
 
@@ -52,8 +52,12 @@ STRATEGY_NAMES: tuple[str, ...] = (
   Implemented in :mod:`tastegraph_ml.strategies.popularity`.
 * ``rocchio_mmr`` — model A, a Rocchio taste vector with MMR re-ranking
   (:mod:`tastegraph_ml.strategies.rocchio_mmr`).
-* ``bayes_bt`` (model B), ``multifacet`` (model C) and ``hybrid`` — see ADR-0004 and the plan
-  (Phase 2).
+* ``bayes_bt`` — model B, a Bayesian Bradley-Terry / logistic model with a Laplace posterior,
+  EIG pair selection and Thompson sampling (:mod:`tastegraph_ml.strategies.bayes_bt`, ADR-0004).
+* ``multifacet`` — model C, a mixture of taste facets (online DP-means over the likes) with a
+  Laplace posterior per facet (:mod:`tastegraph_ml.strategies.multi_facet`).
+* ``hybrid`` — coverage, then B's EIG pairs, then C's facets
+  (:mod:`tastegraph_ml.strategies.hybrid`).
 """
 
 type StrategyFactory = Callable[..., Strategy[Any]]
@@ -129,6 +133,27 @@ def _ensure_builtins() -> None:
         )
 
         register("rocchio_mmr", RocchioMMRStrategy, RocchioState)
+    if "bayes_bt" not in _REGISTRY:
+        from tastegraph_ml.strategies.bayes_bt import (  # noqa: PLC0415 (cycle)
+            BayesBTStrategy,
+            BayesState,
+        )
+
+        register("bayes_bt", BayesBTStrategy, BayesState)
+    if "multifacet" not in _REGISTRY:
+        from tastegraph_ml.strategies.multi_facet import (  # noqa: PLC0415 (cycle)
+            MultiFacetState,
+            MultiFacetStrategy,
+        )
+
+        register("multifacet", MultiFacetStrategy, MultiFacetState)
+    if "hybrid" not in _REGISTRY:
+        from tastegraph_ml.strategies.hybrid import (  # noqa: PLC0415 (cycle)
+            HybridState,
+            HybridStrategy,
+        )
+
+        register("hybrid", HybridStrategy, HybridState)
 
 
 def available() -> tuple[str, ...]:

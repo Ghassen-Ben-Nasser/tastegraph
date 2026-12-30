@@ -10,7 +10,7 @@ import { renderWithProviders } from "@/test/render";
 import { SiteFooter } from "../../site-footer";
 import { pickSalonItems, SALON_SIZE, SalonHang } from "../salon-hang";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/" }));
 
 let backend: FakeBackend;
 beforeEach(() => {
@@ -31,7 +31,7 @@ describe("Landing", () => {
     renderWithProviders(<Home />);
     expect(screen.getByRole("link", { name: "Resume where you left off" })).toHaveAttribute(
       "href",
-      "/s/00000000-0000-4000-8000-00000000abcd/browse",
+      "/s/00000000-0000-4000-8000-00000000abcd",
     );
   });
 

@@ -1,6 +1,6 @@
 """API test fixtures: a throwaway pgvector container, a seeded synthetic catalog, app clients.
 
-The container (``tg-p1-api-pg`` on port 55442, override with ``TG_API_TEST_PG_PORT``) is started
+The container (``tg-p2-api-pg`` on port 55530, override with ``TG_API_TEST_PG_PORT``) is started
 once per test session, migrated with ``alembic upgrade head`` (exactly as ops does it), seeded
 with :func:`tastegraph_ml.testing.synthetic_catalog` and removed at the end. If Docker is not
 available, the DB-backed tests are skipped cleanly. Set ``TG_API_TEST_DATABASE_URL`` to run
@@ -32,8 +32,8 @@ from tastegraph_api.settings import Settings
 from tastegraph_ml.testing import synthetic_catalog
 
 API_ROOT = Path(__file__).resolve().parents[1]
-CONTAINER = os.environ.get("TG_API_TEST_PG_NAME", "tg-p1-api-pg")
-PORT = int(os.environ.get("TG_API_TEST_PG_PORT", "55442"))
+CONTAINER = os.environ.get("TG_API_TEST_PG_NAME", "tg-p2-api-pg")
+PORT = int(os.environ.get("TG_API_TEST_PG_PORT", "55530"))
 IMAGE = "pgvector/pgvector:pg16"
 CATALOG_N = 60
 SYNTHETIC_SPACES = "siglip2-base=synthetic/random-unit"
@@ -152,6 +152,8 @@ def make_settings(database_url: str, tmp_path: Path) -> Callable[..., Settings]:
             "rate_limit_burst": 10_000,
             "session_rate_per_s": 10_000.0,
             "session_rate_burst": 10_000,
+            "lab_rate_per_s": 10_000.0,
+            "lab_rate_burst": 10_000,
             "media_root": tmp_path / "media",
             "log_json": True,
             "db_pool_size": 5,
@@ -228,3 +230,27 @@ async def api(make_client: Callable[..., Any]) -> AppClient:
     """Default app client."""
     client: AppClient = await make_client()
     return client
+
+
+def _load_facet_double() -> Any:
+    import importlib.util  # noqa: PLC0415 - tests run with --import-mode=importlib
+
+    spec = importlib.util.spec_from_file_location(
+        "tastegraph_api_tests_facet_double", Path(__file__).with_name("facet_double.py")
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+FACET_DOUBLE = _load_facet_double()
+
+
+@pytest.fixture
+def facet_double() -> Iterator[Any]:
+    """Register the two-facet test double as ``multifacet`` (registry restored afterwards)."""
+    with FACET_DOUBLE.use_facet_double():
+        yield FACET_DOUBLE

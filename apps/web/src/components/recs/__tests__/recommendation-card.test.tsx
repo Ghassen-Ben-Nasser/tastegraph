@@ -123,4 +123,35 @@ describe("RecommendationCard", () => {
     expect(await screen.findByText("Close to pieces you liked.")).toBeInTheDocument();
     expect(screen.getByText("Why this piece")).toBeInTheDocument();
   });
+
+  it("UX-11: feedback actions are labelled in text (not icon-only) and 'Why this?' sits in the wall label", () => {
+    const { api } = sessionFor(backend);
+    renderWithProviders(<RecommendationCard rec={rec()} api={api} />);
+    const group = screen.getByRole("group", { name: `Feedback on ${backend.items[6]!.title}` });
+    const buttons = within(group).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Like", "Pass", "Save"]);
+    // Each accessible name starts with the visible text (WCAG 2.5.3 label in name).
+    expect(buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Like", "Pass: not for me", "Save"]);
+    const why = screen.getByRole("button", { name: /Why this/ });
+    expect(group).not.toContainElement(why);
+    expect(why.parentElement?.parentElement).toHaveTextContent(backend.items[6]!.title);
+  });
+
+  it("UX2-12: action labels never ellipsize", () => {
+    const { api } = sessionFor(backend);
+    renderWithProviders(<RecommendationCard rec={rec()} api={api} />);
+    const group = screen.getByRole("group", { name: `Feedback on ${backend.items[6]!.title}` });
+    for (const label of within(group).getAllByText(/^(Like|Pass|Save)$/)) expect(label).not.toHaveClass("truncate");
+  });
+
+  it("UX2-09: 'Not for me' dims the photo only, never the verdict chip", async () => {
+    const { api } = sessionFor(backend);
+    const user = userEvent.setup();
+    renderWithProviders(<RecommendationCard rec={rec()} api={api} />);
+    await user.click(screen.getByRole("button", { name: /not for me/i }));
+    const chip = await screen.findByTestId("verdict-chip");
+    expect(chip).toHaveTextContent("Not for me");
+    for (let el: HTMLElement | null = chip; el; el = el.parentElement) expect(el).not.toHaveClass("opacity-60");
+    expect(screen.getByTestId("plinth-object")).toHaveClass("opacity-60");
+  });
 });

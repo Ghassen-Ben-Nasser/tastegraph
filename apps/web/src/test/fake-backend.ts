@@ -17,6 +17,10 @@ export interface FakeOptions {
   mediaBase?: string;
   items?: number;
   swipeTarget?: number;
+  pairTarget?: number;
+  gridTarget?: number;
+  /** Served by `GET /v1/eval/report`; null (default) answers 404, the "not yet run" state. */
+  evalReport?: S["EvalReport"] | null;
 }
 
 export interface FakeReply<T> {
@@ -40,6 +44,9 @@ interface FakeSession {
   stateVersion: number;
   events: StoredEvent[];
   exploration: number;
+  strategy: S["StrategyName"];
+  lastSelection: S["Selection"] | null;
+  latencies: S["LatencySample"][];
   pending: { key: string; selection: S["Selection"] } | null;
   idempotency: Map<string, { body: string; status: number; response: unknown }>;
 }
@@ -70,11 +77,26 @@ function fakeUuid(): string {
   return `00000000-0000-4000-8000-${hex}`;
 }
 
+/** Words a zero-shot labeller might guess per category (fixture text, not product data). */
+const FACET_LABELS: Record<string, string> = {
+  chair: "curved wood seating",
+  table: "low, round tables",
+  sofa: "soft, boxy sofas",
+  lighting: "slim metal lamps",
+  storage: "warm wood storage",
+  decor: "sculptural ceramics",
+};
+
+export const STRATEGY_NAMES: S["StrategyName"][] = ["random", "popularity", "rocchio_mmr", "bayes_bt", "multifacet", "hybrid"];
+
 export class FakeBackend {
   readonly items: S["ItemSummary"][];
   readonly swipeTarget: number;
+  readonly pairTarget: number;
+  readonly gridTarget: number;
+  evalReport: S["EvalReport"] | null;
   private readonly sessions = new Map<string, FakeSession>();
-  private failures: { match: RegExp; status: number; times: number }[] = [];
+  private failures: { match: RegExp; status: number; times: number; slug?: string }[] = [];
   private lostResponses: { match: RegExp; times: number }[] = [];
   /** Every request seen, for assertions. */
   readonly log: { method: string; path: string; headers: Record<string, string>; body: unknown }[] = [];
@@ -83,6 +105,9 @@ export class FakeBackend {
     const base = (options.mediaBase ?? "http://localhost:8000").replace(/\/+$/, "");
     const count = options.items ?? 60;
     this.swipeTarget = options.swipeTarget ?? 10;
+    this.pairTarget = options.pairTarget ?? 12;
+    this.gridTarget = options.gridTarget ?? 1;
+    this.evalReport = options.evalReport ?? null;
     this.items = Array.from({ length: count }, (_, i) => {
       const category = CATEGORIES[i % CATEGORIES.length]!;
       const id = `TG${String(i + 1).padStart(6, "0")}`;
@@ -103,9 +128,12 @@ export class FakeBackend {
     });
   }
 
-  /** Make the next `times` requests whose "METHOD path" matches fail with `status`. */
-  failNext(match: RegExp, status: number, times = 1): void {
-    this.failures.push({ match, status, times });
+  /**
+   * Make the next `times` requests whose "METHOD path" matches fail with `status`. `slug` sets the
+   * problem type (`urn:tastegraph:problem:<slug>`), e.g. "session-event-limit".
+   */
+  failNext(match: RegExp, status: number, times = 1, slug?: string): void {
+    this.failures.push({ match, status, times, ...(slug ? { slug } : {}) });
   }
 
   /**
@@ -131,7 +159,7 @@ export class FakeBackend {
     if (!f) return null;
     f.times -= 1;
     this.failures = this.failures.filter((x) => x.times > 0);
-    return problem(f.status, f.status === 429 ? "rate-limited" : "unavailable", "Injected failure");
+    return problem(f.status, f.slug ?? (f.status === 429 ? "rate-limited" : "unavailable"), "Injected failure");
   }
 
   session(id: string): FakeSession | undefined {
@@ -166,14 +194,101 @@ export class FakeBackend {
 
   private reactedIds(s: FakeSession): Set<string> {
     const ids = new Set<string>();
-    for (const e of this.evidence(s)) if (typeof e.payload.item_id === "string") ids.add(e.payload.item_id);
+    for (const r of this.reactions(s)) ids.add(r.item_id);
     return ids;
   }
 
+  /** Every item reaction, in log order, from swipes, feed, pairs and grids (removed items dropped). */
+  private reactions(s: FakeSession): S["ItemReaction"][] {
+    const removed = this.edits(s).removed;
+    const out: S["ItemReaction"][] = [];
+    for (const e of this.evidence(s)) {
+      const p = e.payload;
+      if (e.kind === "swipe" || e.kind === "feed") {
+        if (p.verdict === "skip") continue;
+        out.push({
+          item_id: p.item_id as string,
+          reaction: p.verdict === "like" ? "liked" : p.verdict === "save" ? "saved" : "disliked",
+        });
+      } else if (e.kind === "pair") {
+        const l = p.left_id as string;
+        const r = p.right_id as string;
+        const o = p.outcome as string;
+        if (o === "left" || o === "right") {
+          out.push({ item_id: o === "left" ? l : r, reaction: "pair_won" }, { item_id: o === "left" ? r : l, reaction: "pair_lost" });
+        } else if (o === "both") {
+          out.push({ item_id: l, reaction: "pair_won" }, { item_id: r, reaction: "pair_won" });
+        } else {
+          out.push({ item_id: l, reaction: "pair_lost" }, { item_id: r, reaction: "pair_lost" });
+        }
+      } else if (e.kind === "grid") {
+        const picked = new Set(p.picked_ids as string[]);
+        for (const id of p.shown_ids as string[]) out.push({ item_id: id, reaction: picked.has(id) ? "grid_picked" : "grid_passed" });
+      }
+    }
+    return out.filter((r) => !removed.has(r.item_id));
+  }
+
   private likedIds(s: FakeSession): string[] {
-    return this.evidence(s)
-      .filter((e) => e.payload.verdict === "like" || e.payload.verdict === "save")
-      .map((e) => e.payload.item_id as string);
+    const positive = new Set(["liked", "saved", "pair_won", "grid_picked"]);
+    return this.reactions(s)
+      .filter((r) => positive.has(r.reaction))
+      .map((r) => r.item_id);
+  }
+
+  /** Profile edits in effect: every edit event that has not been undone, applied in order. */
+  private edits(s: FakeSession): { muted: Set<string>; boost: Map<string, number>; removed: Set<string>; exploration: number } {
+    const muted = new Set<string>();
+    const boost = new Map<string, number>();
+    const removed = new Set<string>();
+    let exploration = 0.3;
+    for (const e of s.events) {
+      if (e.undone) continue;
+      const p = e.payload;
+      if (e.kind === "mute_facet") muted.add(p.facet_id as string);
+      if (e.kind === "unmute_facet") muted.delete(p.facet_id as string);
+      if (e.kind === "boost_facet") boost.set(p.facet_id as string, (boost.get(p.facet_id as string) ?? 1) * (p.factor as number));
+      if (e.kind === "remove_item") removed.add(p.item_id as string);
+      if (e.kind === "set_exploration") exploration = p.value as number;
+    }
+    return { muted, boost, removed, exploration };
+  }
+
+  /** Facets: one per category with at least two liked pieces (a stand-in, not a strategy). */
+  private facets(s: FakeSession): S["Facet"][] {
+    const liked = [...new Set(this.likedIds(s))];
+    const byCat = new Map<string, S["ItemSummary"][]>();
+    for (const id of liked) {
+      const item = this.items.find((i) => i.id === id);
+      if (item) byCat.set(item.category, [...(byCat.get(item.category) ?? []), item]);
+    }
+    const { muted, boost } = this.edits(s);
+    const total = liked.length || 1;
+    const map = this.getCatalogMap().body as S["CatalogMap"];
+    return [...byCat.entries()]
+      .filter(([, items]) => items.length >= 2)
+      .map(([cat, items]) => {
+        const id = `f-${cat}`;
+        const idx = items.map((it) => this.items.indexOf(it));
+        const cx = idx.reduce((a, i) => a + (map.x[i] ?? 0), 0) / idx.length;
+        const cy = idx.reduce((a, i) => a + (map.y[i] ?? 0), 0) / idx.length;
+        return {
+          id,
+          label: FACET_LABELS[cat] ?? cat,
+          label_candidates: [{ text: FACET_LABELS[cat] ?? cat, score: 0.5 }],
+          weight: items.length / total,
+          confidence: Math.min(1, items.length / 8),
+          supporting_interactions: items.length,
+          representative_items: items.slice(0, 4),
+          muted: muted.has(id),
+          boost: boost.get(id) ?? 1,
+          region: { x: cx, y: cy, radius: 0.35 },
+        };
+      });
+  }
+
+  private record(s: FakeSession, call: S["LatencySample"]["call"], ms: number): void {
+    s.latencies = [...s.latencies, { call, strategy: s.strategy, ms, ts: new Date().toISOString() }].slice(-50);
   }
 
   progress(s: FakeSession): S["StageProgress"] {
@@ -181,13 +296,13 @@ export class FakeBackend {
     const swipe = ev.filter((e) => e.kind === "swipe").length;
     const pair = ev.filter((e) => e.kind === "pair").length;
     const grid = ev.filter((e) => e.kind === "grid").length;
-    const current = swipe < this.swipeTarget ? 1 : pair < 12 ? 2 : grid < 1 ? 3 : 4;
+    const current = swipe < this.swipeTarget ? 1 : pair < this.pairTarget ? 2 : grid < this.gridTarget ? 3 : 4;
     return {
       current_stage: current,
       stages: [
         { stage: 1, mode: "swipe", target: this.swipeTarget, completed: swipe },
-        { stage: 2, mode: "pair", target: 12, completed: pair },
-        { stage: 3, mode: "grid", target: 1, completed: grid },
+        { stage: 2, mode: "pair", target: this.pairTarget, completed: pair },
+        { stage: 3, mode: "grid", target: this.gridTarget, completed: grid },
       ],
     };
   }
@@ -201,7 +316,7 @@ export class FakeBackend {
       id: s.id,
       created_at: s.createdAt,
       updated_at: s.updatedAt,
-      strategy: "rocchio_mmr",
+      strategy: s.strategy,
       embedding: { name: "siglip2-base", model: "fake", model_version: "fake", dim: 768 },
       state_version: s.stateVersion,
       schema_version: 1,
@@ -232,13 +347,13 @@ export class FakeBackend {
       selection_id: `sel_${s.id.slice(-6)}_${served.seq}`,
       mode,
       k,
-      strategy: "rocchio_mmr",
+      strategy: s.strategy,
       state_version: s.stateVersion,
       items: chosen.map((item, i) => ({
         item,
-        slot: i === 0 ? "coverage" : "exploit",
+        slot: mode === "grid" && i === chosen.length - 1 ? "explore" : i === 0 ? "coverage" : "exploit",
         reasoning: "Fake backend: next unseen item in catalog order.",
-        score: null,
+        score: mode === "pair" ? 0.1 : null,
         facet_id: null,
       })),
       latency_ms: 0.1,
@@ -246,6 +361,8 @@ export class FakeBackend {
       progress: this.progress(s),
     };
     s.pending = { key, selection };
+    s.lastSelection = selection;
+    this.record(s, "select_next", 0.1);
     return selection;
   }
 
@@ -261,6 +378,9 @@ export class FakeBackend {
       stateVersion: 1,
       events: [],
       exploration: 0.3,
+      strategy: "rocchio_mmr",
+      lastSelection: null,
+      latencies: [],
       pending: null,
       idempotency: new Map(),
     };
@@ -304,12 +424,13 @@ export class FakeBackend {
     }
     const ev = this.append(s, body.event.kind, body.event as unknown as Record<string, unknown>);
     s.pending = null;
+    this.record(s, "update", 0.1);
     const next = query.next_mode ? this.select(s, query.next_mode, query.next_k ?? 3) : null;
     const response: S["EventAccepted"] = {
       event_id: ev.seq,
       seq: ev.seq,
       kind: body.event.kind,
-      strategy: "rocchio_mmr",
+      strategy: s.strategy,
       state_version: s.stateVersion,
       replayed: false,
       latency_ms: 0.1,
@@ -320,23 +441,24 @@ export class FakeBackend {
   }
 
   private profileView(s: FakeSession): S["TasteProfile"] {
-    const reactions: S["ItemReaction"][] = this.evidence(s)
-      .filter((e) => typeof e.payload.item_id === "string")
-      .map((e) => ({
-        item_id: e.payload.item_id as string,
-        reaction: e.payload.verdict === "like" ? "liked" : e.payload.verdict === "save" ? "saved" : "disliked",
-      }));
+    const e = this.edits(s);
     return {
       session_id: s.id,
-      strategy: "rocchio_mmr",
+      strategy: s.strategy,
       state_version: s.stateVersion,
       interaction_count: this.evidence(s).length,
-      exploration: s.exploration,
-      facets: [],
-      reactions,
-      removed_item_ids: [],
+      exploration: e.exploration,
+      facets: this.facets(s),
+      reactions: this.reactions(s),
+      removed_item_ids: [...e.removed],
       label_disclaimer: "Labels are our best guess at words for what you picked.",
     };
+  }
+
+  getProfile(id: string, authorization: string | null): FakeReply<S["TasteProfile"]> {
+    const s = this.auth(id, authorization);
+    if ("status" in s) return s;
+    return { status: 200, body: this.profileView(s) };
   }
 
   editProfile(
@@ -363,6 +485,9 @@ export class FakeBackend {
         }
         target.undone = true;
       }
+      if ((edit.kind === "mute_facet" || edit.kind === "unmute_facet" || edit.kind === "boost_facet") && !this.facets(s).some((f) => f.id === edit.facet_id)) {
+        return problem(422, "unknown-facet", "Unknown facet");
+      }
       if (edit.kind === "set_exploration") s.exploration = edit.value;
       seqs.push(this.append(s, edit.kind, edit as unknown as Record<string, unknown>).seq);
     }
@@ -382,21 +507,27 @@ export class FakeBackend {
     if ("status" in s) return s;
     const reacted = this.reactedIds(s);
     const liked = this.likedIds(s);
+    const facets = this.facets(s);
+    const mutedCats = new Set(facets.filter((f) => f.muted).map((f) => f.id.slice(2)));
+    if (facets.length > 0 && facets.every((f) => f.muted)) {
+      return { status: 200, body: { strategy: s.strategy, state_version: s.stateVersion, n, diversity, latency_ms: 0.2, items: [] } };
+    }
     const likedCats = new Map<string, string[]>();
     for (const lid of liked) {
       const cat = this.items.find((i) => i.id === lid)?.category ?? "";
       likedCats.set(cat, [...(likedCats.get(cat) ?? []), lid]);
     }
     const ranked = this.items
-      .filter((i) => !reacted.has(i.id))
+      .filter((i) => !reacted.has(i.id) && !mutedCats.has(i.category))
       .map((item, idx) => ({ item, score: (likedCats.get(item.category)?.length ?? 0) - idx / 1000 }))
       .sort((a, b) => b.score - a.score)
       .slice(0, n);
     this.append(s, "served", { call: "recommend", mode: "feed", item_ids: ranked.map((r) => r.item.id), k: n, diversity });
+    this.record(s, "recommend", 0.2);
     return {
       status: 200,
       body: {
-        strategy: "rocchio_mmr",
+        strategy: s.strategy,
         state_version: s.stateVersion,
         n,
         diversity,
@@ -406,7 +537,7 @@ export class FakeBackend {
           item: r.item,
           score: r.score,
           slot: i % 6 === 5 ? "explore" : "exploit",
-          facet_id: null,
+          facet_id: facets.find((f) => f.id === `f-${r.item.category}`)?.id ?? null,
           reasoning: "Fake backend: same category as pieces you liked.",
           because_item_ids: (likedCats.get(r.item.category) ?? []).slice(0, 3),
         })),
@@ -428,15 +559,118 @@ export class FakeBackend {
       status: 200,
       body: {
         item,
-        strategy: "rocchio_mmr",
+        strategy: s.strategy,
         state_version: s.stateVersion,
         score: null,
-        facet: null,
+        facet: (() => {
+          const f = this.facets(s).find((x) => x.id === `f-${item.category}`);
+          return f ? { id: f.id, label: f.label } : null;
+        })(),
         reasoning: because.length > 0 ? `Because you liked these ${because.length} pieces.` : "Close to your overall taste.",
         because,
         embedding: { name: "siglip2-base", model: "fake", model_version: "fake", dim: 768 },
       },
     };
+  }
+
+  getLab(id: string, authorization: string | null): FakeReply<S["LabState"]> {
+    const s = this.auth(id, authorization);
+    if ("status" in s) return s;
+    const calls = ["select_next", "update", "recommend"] as const;
+    const latency_by_call: Record<string, S["LatencyStat"]> = {};
+    for (const c of calls) {
+      const ms = s.latencies.filter((l) => l.call === c).map((l) => l.ms);
+      latency_by_call[c] = { count: ms.length, p50_ms: ms.length ? ms[Math.floor(ms.length / 2)]! : null, p95_ms: ms.length ? Math.max(...ms) : null };
+    }
+    const ev = this.evidence(s);
+    return {
+      status: 200,
+      body: {
+        session_id: s.id,
+        strategy: s.strategy,
+        available_strategies: STRATEGY_NAMES.map((name) => ({ name, description: `Fake backend description of ${name}.` })),
+        embedding: { name: "siglip2-base", model: "fake", model_version: "fake", dim: 768 },
+        state_version: s.stateVersion,
+        schema_version: 1,
+        state_size_bytes: 1024 + 16 * ev.length,
+        state_summary: {
+          fake: true,
+          evidence_events: ev.length,
+          liked_items: this.likedIds(s).length,
+          facet_weights: this.facets(s).map((f) => f.weight),
+        },
+        last_selection: s.lastSelection,
+        recent_latencies: s.latencies,
+        latency_by_call,
+      },
+    };
+  }
+
+  setStrategy(id: string, authorization: string | null, body: S["SetStrategyRequest"]): FakeReply<S["StrategySwitched"]> {
+    const s = this.auth(id, authorization);
+    if ("status" in s) return s;
+    if (!STRATEGY_NAMES.includes(body.strategy)) return problem(422, "validation", "Unknown strategy");
+    const previous = s.strategy;
+    s.strategy = body.strategy;
+    s.pending = null;
+    return { status: 200, body: { session: this.sessionView(s), previous_strategy: previous, replayed_events: previous === body.strategy ? 0 : s.events.length } };
+  }
+
+  compareStrategies(id: string, authorization: string | null, body: Partial<S["LabCompareRequest"]> = {}): FakeReply<S["LabComparison"]> {
+    const s = this.auth(id, authorization);
+    if ("status" in s) return s;
+    const n = body.n ?? 12;
+    const diversity = body.diversity ?? 0.3;
+    const wanted = body.strategies ?? [s.strategy, ...STRATEGY_NAMES.filter((x) => x !== s.strategy)];
+    if (wanted.some((x) => !STRATEGY_NAMES.includes(x))) return problem(422, "validation", "Unknown strategy");
+    const reacted = this.reactedIds(s);
+    const pool = this.items.filter((i) => !reacted.has(i.id));
+    const lists = new Map<string, S["ItemSummary"][]>();
+    wanted.forEach((name) => {
+      // A deterministic, strategy-specific rotation: a fixture, not a model.
+      const offset = (STRATEGY_NAMES.indexOf(name) * 3) % Math.max(1, pool.length);
+      lists.set(name, [...pool.slice(offset), ...pool.slice(0, offset)].slice(0, n));
+    });
+    const activeIds = new Set((lists.get(s.strategy) ?? []).map((i) => i.id));
+    return {
+      status: 200,
+      body: {
+        session_id: s.id,
+        active_strategy: s.strategy,
+        event_count: s.events.length,
+        n,
+        diversity,
+        results: wanted.map((name) => {
+          const items = lists.get(name) ?? [];
+          const active = name === s.strategy;
+          return {
+            strategy: name,
+            active,
+            items: items.map((item, i) => ({ rank: i + 1, item, score: 1 - i / 100, slot: "exploit" as const, facet_id: null, reasoning: "Fake backend.", because_item_ids: [] })),
+            overlap_with_active: items.length ? items.filter((i) => activeIds.has(i.id)).length / items.length : 0,
+            replayed_events: active ? 0 : s.events.length,
+            replay_ms: active ? 0 : 0.5,
+            recommend_ms: 0.2,
+            cached: false,
+            state_summary: { fake: true },
+          };
+        }),
+      },
+    };
+  }
+
+  getItem(itemId: string): FakeReply<S["ItemDetail"]> {
+    const item = this.items.find((i) => i.id === itemId);
+    if (!item) return problem(404, "not-found", "Item not found");
+    return {
+      status: 200,
+      body: { ...item, source: "abo", license: "CC BY 4.0", attribution: "Amazon Berkeley Objects (ABO) dataset, CC BY 4.0." },
+    };
+  }
+
+  getEvalReport(): FakeReply<S["EvalReport"]> {
+    if (!this.evalReport) return problem(404, "not-found", "No evaluation report");
+    return { status: 200, body: this.evalReport };
   }
 
   getCatalogMap(): FakeReply<S["CatalogMap"]> {
@@ -452,7 +686,19 @@ export class FakeBackend {
         cluster: this.items.map((_, i) => i % 8),
         category_index: this.items.map((i) => CATEGORIES.indexOf(i.category as (typeof CATEGORIES)[number])),
         categories: [...CATEGORIES],
-        thumbnail_url_template: `${base}/media/{item_id}.svg`,
+        // As the real pipeline serves it: index-aligned URLs (no template) plus cluster summaries.
+        thumbnail_urls: this.items.map((i) => `${base}/media/${i.id}.svg`),
+        clusters: Array.from({ length: Math.min(8, this.items.length) }, (_, c) => {
+          const members = this.items.map((_, i) => i).filter((i) => i % 8 === c);
+          return {
+            id: c,
+            size: members.length,
+            x: members.reduce((a, i) => a + Math.cos(i), 0) / members.length,
+            y: members.reduce((a, i) => a + Math.sin(i), 0) / members.length,
+            medoid_item_id: this.items[members[0]!]!.id,
+            top_category: this.items[members[0]!]!.category,
+          };
+        }),
       },
     };
   }

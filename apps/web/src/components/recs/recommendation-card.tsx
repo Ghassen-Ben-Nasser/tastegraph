@@ -7,14 +7,19 @@ import { toast } from "sonner";
 import { ApiError, newIdempotencyKey, type FeedVerdict, type ScoredItem, type SessionApi } from "@/lib/api";
 import { categoryLabel } from "@/lib/media";
 import { cn } from "@/lib/utils";
+import { characterShortcutBlocked } from "@/lib/shortcut-prefs";
 
 import { Plinth } from "../plinth";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WhyPopover } from "./why-popover";
 
-const ACTIONS: { verdict: FeedVerdict; label: string; done: string; key: string; Icon: typeof Heart }[] = [
+/**
+ * `label` is the short visible text (fits a 4-column tile without ellipsis, UX2-12); `name`, when
+ * set, is the fuller accessible name, which starts with the visible text (WCAG 2.5.3).
+ */
+const ACTIONS: { verdict: FeedVerdict; label: string; name?: string; done: string; key: string; Icon: typeof Heart }[] = [
   { verdict: "like", label: "Like", done: "Liked", key: "y", Icon: Heart },
-  { verdict: "dislike", label: "Not for me", done: "Not for me", key: "x", Icon: X },
+  { verdict: "dislike", label: "Pass", name: "Pass: not for me", done: "Not for me", key: "x", Icon: X },
   { verdict: "save", label: "Save", done: "Saved", key: "s", Icon: Bookmark },
 ];
 
@@ -77,6 +82,11 @@ export function RecommendationCard({ rec, api, tabIndex = 0, onFocus, onFeedback
       .then(() => onFeedback?.(next))
       .catch((error: unknown) => {
         setVerdict(previous);
+        if (error instanceof ApiError && error.sessionFull) {
+          // Terminal: no retry action, it cannot succeed (SEC-P2-02).
+          toast("This session has reached its limit. Start a new one to keep reacting.", { id: "session-full" });
+          return;
+        }
         const rateLimited = error instanceof ApiError && error.kind === "rate-limited";
         toast(
           rateLimited
@@ -88,7 +98,7 @@ export function RecommendationCard({ rec, api, tabIndex = 0, onFocus, onFeedback
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || characterShortcutBlocked(e)) return;
     const key = e.key.toLowerCase();
     const action = ACTIONS.find((a) => a.key === key);
     if (action) {
@@ -118,20 +128,20 @@ export function RecommendationCard({ rec, api, tabIndex = 0, onFocus, onFeedback
           item={rec.item}
           sizes={REC_SIZES}
           selected={verdict === "like" || verdict === "save"}
-          className={cn(
-            "transition-[box-shadow,opacity] duration-(--duration-quick) [@media(hover:hover)]:group-hover:ring-1 [@media(hover:hover)]:group-hover:ring-control-edge [@media(hover:hover)]:group-hover:ring-inset",
-            verdict === "dislike" && "opacity-60",
-          )}
+          className="transition-[box-shadow] duration-(--duration-quick) [@media(hover:hover)]:group-hover:ring-1 [@media(hover:hover)]:group-hover:ring-control-edge [@media(hover:hover)]:group-hover:ring-inset"
+          // Dim the photo only: the verdict chip keeps full contrast (UX2-09).
+          objectClassName={cn("transition-opacity duration-(--duration-quick)", verdict === "dislike" && "opacity-60")}
         >
           {wildcard && <WildcardTag />}
           {done && (
-            <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-verdigris px-2 py-0.5 text-caption font-medium text-plinth">
+            <span data-testid="verdict-chip" className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-verdigris px-2 py-0.5 text-caption font-medium text-plinth">
               <Check aria-hidden="true" className="size-3.5" strokeWidth={2} />
               {done.done}
             </span>
           )}
         </Plinth>
       </div>
+      {/* Wall label: title, then category with "Why this?" on the same line (UX-11). */}
       <div className="mt-3 flex flex-col gap-0.5">
         <p
           className="line-clamp-2 text-label font-medium text-ink-2 transition-colors [@media(hover:hover)]:group-hover:text-ink"
@@ -139,35 +149,36 @@ export function RecommendationCard({ rec, api, tabIndex = 0, onFocus, onFeedback
         >
           {rec.item.title}
         </p>
-        <p className="text-caption text-ink-3">{categoryLabel(rec.item.category)}</p>
+        <div className="flex min-h-8 items-center justify-between gap-2">
+          <p className="text-caption text-ink-3">{categoryLabel(rec.item.category)}</p>
+          <WhyPopover rec={rec} api={api} open={whyOpen} onOpenChange={setWhyOpen} />
+        </div>
       </div>
+      {/* Feedback: always visible and labelled, one segmented row (UX-11; DESIGN.md 9.7). */}
       <div
-        className="mt-2 flex flex-wrap items-center gap-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+        role="group"
+        aria-label={`Feedback on ${rec.item.title}`}
+        className="mt-1 grid grid-cols-3 gap-px overflow-hidden rounded-control ring-1 ring-hairline"
         data-verdict={verdict ?? undefined}
       >
-        {ACTIONS.map(({ verdict: v, label, Icon }) => (
-          <Tooltip key={v}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={label}
-                aria-pressed={verdict === v}
-                onClick={() => send(v)}
-                className={cn(
-                  "inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-control px-2 text-label font-medium text-ink-2 hover:bg-plinth hover:text-ink [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:min-w-8",
-                  verdict === v && "bg-verdigris-wash text-verdigris-press",
-                )}
-              >
-                <Icon aria-hidden="true" className="size-4" strokeWidth={1.5} />
-                <span className="hidden lg:inline">{label}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="bg-scrim text-plinth lg:hidden">{label}</TooltipContent>
-          </Tooltip>
+        {ACTIONS.map(({ verdict: v, label, name: accessibleName, Icon }) => (
+          <button
+            key={v}
+            type="button"
+            aria-label={accessibleName}
+            aria-pressed={verdict === v}
+            onClick={() => send(v)}
+            data-action={v}
+            className={cn(
+              "inline-flex min-h-12 flex-col items-center justify-center gap-0.5 bg-wall px-1 text-caption font-medium text-ink-2 hover:bg-plinth hover:text-ink",
+              "[@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:flex-row [@media(pointer:fine)]:gap-1.5",
+              verdict === v && "bg-verdigris-wash text-verdigris-press hover:bg-verdigris-wash hover:text-verdigris-press",
+            )}
+          >
+            <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
+            <span className="whitespace-nowrap">{label}</span>
+          </button>
         ))}
-        <span className="ml-auto pl-1">
-          <WhyPopover rec={rec} api={api} open={whyOpen} onOpenChange={setWhyOpen} />
-        </span>
       </div>
     </article>
   );

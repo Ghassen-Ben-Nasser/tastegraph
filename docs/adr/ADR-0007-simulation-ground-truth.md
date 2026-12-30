@@ -195,7 +195,8 @@ be noise.
   resamples, fixed seed). Differences between strategies are reported as **paired** bootstrap
   CIs, because every strategy faces the same users.
 - `report.json` records the split hashes and the config hash, so a reader can verify that the
-  evaluation config was frozen before evaluation users were run.
+  evaluation config was frozen before evaluation users were run (split hashes implemented
+  2026-12-30, see the amendment below).
 
 ## Consequences
 
@@ -258,7 +259,8 @@ python3 -I scripts/survey/stone_material_leak.py data/raw/abo/listings/metadata
 | Largest feasible pair | colour=brown & material=wood (344) |
 | Stone & Beam material leak (dropped as missing) | 459 pool items; across ABO, 750 of the 757 listings with `material == "stone"` |
 
-The following are all **TBD (Phase 2)**:
+The following were **TBD (Phase 2)** and are now measured in "Results" below, except
+like-rate calibration on tuning users (**TBD, Phase 3**):
 
 - the per-family realized like-rate of a random item, and the G1 relevant-set size distribution;
 - like-rate calibration on tuning users;
@@ -266,6 +268,230 @@ The following are all **TBD (Phase 2)**:
 - the per-attribute linear-probe accuracies;
 - the CKA between the tested spaces and CLIP space;
 - every strategy metric.
+
+## Implementation (Phase 2, `packages/eval`)
+
+Dated 2026-12-29. This is how the decision above is implemented, written down before any
+evaluation-user run on the real bundle. Code: `tastegraph_eval` (`users`, `responses`,
+`session`, `metrics`, `stats`, `runner`). Config: `packages/eval/configs/full.toml`. Report
+format: [docs/eval/SCHEMA.md](../eval/SCHEMA.md). Where the ADR left a choice open, the choice
+made is listed here. None of these choices changes a *(Proposed)* default above.
+
+- **Ground-truth inputs come from the eval bundle** (`tastegraph_eval.bundle`, format v1):
+  three served spaces, the held-out CLIP B/32 image embeddings, k-medoids clusters,
+  normalized attributes and, optionally, CLIP text embeddings of the 40 committed persona
+  prompts (`configs/personas.toml`). `EvalBundle.catalog_view` refuses to build a strategy view
+  over the held-out space.
+- **Session protocol = the product schedule.**
+  - The schedule is 10 swipes, 12 pairs, 4 grids of 3×3 and 14 feed cards, i.e. 40
+    interactions, with checkpoints at 5/10/20/30/40.
+  - Every selection is served with `serve_selection`, the API path that applies the `served`
+    event. Answers go through `update`.
+  - Measurement uses `recommend(state, n, diversity=0)` and `profile`, and the returned state
+    is discarded. No strategy internals are read.
+- **Interactions** count answered swipes, pairs, grids and feed cards, one each. Skips count
+  as interactions, because the user spent the turn.
+- **NDCG ideal set.** Every strategy excludes already-seen items from `recommend` by product
+  design, so the ideal DCG at a checkpoint is computed over items *not yet seen in that
+  session*. Without this, a strategy that shows the user the right items is penalized for having
+  shown them; with a 300-item synthetic catalog, NDCG fell with more interactions for that
+  reason alone. Precision@K is the plain fraction of relevant items in the top K.
+- **G1 details.**
+  - Tokens are material bucket, colour (`gray` → `grey`; `multi` dropped) and curated style.
+    The Stone & Beam `material == "stone"` leak is treated as missing.
+  - Feasible sets are single tokens and cross-field pairs with ≥ `g1_min_support` (30) items,
+    split by the parity of a BLAKE2b hash of the canonical string.
+  - A disliked token (weight −0.5) is drawn with probability 0.3, from feasible single tokens
+    that no mode uses.
+  - The optional soft brand / super-category token is **not used**, so a mode is purely visual.
+  - A drifting user's relevant set after `t_d` is the new mode's full matches. The
+    utility after `t_d` is the λ-mix.
+- **G2 / G3 details.**
+  - Seed clusters come from k-means (k = 24, fixed seed) in the family's own space: CLIP for
+    G2 and the tested space for G3. Even cluster ids are tuning clusters, odd ids are
+    evaluation clusters.
+  - A mode is `unit(unit(mean of 3 seed items) + 0.3 · random unit vector)`.
+  - Multi-modal modes must have pairwise cosine < 0.5, retried up to 200 times.
+  - Text-persona users use 1 prompt, or a 2-prompt mixture with probability 0.5.
+- **Behaviour details.**
+  - Fatigue raises `T` linearly in `(1 − e^(−t/κ))`, up to 2× at saturation.
+  - Grid noise flips each cell independently, keyed by `(t, cell)`.
+  - Skips are never flipped.
+  - The position bias is added to the left item's like-logit and to the Bradley–Terry choice
+    logit.
+- **Replicates.** "≥ 5 seeds" means 5 replicates per user. The hidden taste is fixed, while the
+  response draws and the strategy seed change. Replicates are averaged per user before the
+  bootstrap over users, so CIs reflect the spread across designers. Curves use ≤ 1,000
+  bootstrap resamples; headline metrics and paired comparisons use 10,000.
+- **Facet recovery and calibration.**
+  - Facets are the `facet_id` groups of `recommend(state, 500, 0)`. A strategy that sets no
+    facet id is one facet.
+  - Confidence calibration uses `profile().facets[*].confidence`. The outcome is "this facet's
+    top-20 has precision ≥ θ = 0.5 against some hidden mode". It is pooled over sessions into
+    10-bin reliability tables and ECE.
+- **Pairwise accuracy** (the brief's held-out pairs AUC) uses 200 pairs of items unseen in the
+  session, half of them containing a relevant item, scored by rank in the 500-item
+  recommendation. Unranked items tie, and ties count 0.5.
+- **Intra-list distance** is measured in the held-out CLIP space, so diversity is comparable
+  across tested spaces.
+- **Space kinship** (threat 1) is reported as linear CKA between each tested space and the CLIP
+  space, on 2,000 items.
+- **Attribute linear probes (threat 2)** are implemented (`metrics.linear_probe`, 5-fold) and
+  reported per space; see Results. **Not implemented yet:** the imputation sensitivity run
+  (threat 3), **TBD (Phase 3)**.
+- **Resumable runs** (added 2026-12-29 after a machine crash lost an unfinished run): each
+  finished task is appended to a JSONL checkpoint keyed by a hash of the simulation inputs
+  (config, bundle and code), workers default to `min(6, cpus − 1)`, and task submission pauses
+  above a 1-minute load average of 16 (`docs/eval/README.md`). None of this changes a number.
+
+### Amendment 2026-12-29: evaluation-user count (power check)
+
+Before the first full run, `users.users_per_type` in `full.toml` went from 50 to **100** for the
+main run (5 replicates unchanged; ablation runs unchanged). Basis: a 100-task probe of the same
+plan (`--limit 100`) gave per-user SDs of paired NDCG@24 differences of 0.08–0.36 and a
+throughput of 4.47 tasks/s on 6 workers. At 100 users per type, the pooled G2 minimum detectable
+difference (80% power, α = 0.05) is about 0.023–0.034, and the run fits the 2 h budget. The probe
+ran on evaluation users; only its variance and throughput were used, never its means. No
+strategy, hyperparameter, response default, relevance definition or gate changed. Reasoning in
+[docs/eval/ANALYSIS.md](../eval/ANALYSIS.md#choosing-n-power-check).
+
+### Amendment 2026-12-30: tuning split, reporting fixes (Phase 2 review)
+
+Written before the second evaluation-user run. No gate, response default, relevance definition
+or user population changed; the gate block of `full.toml` is identical to the one in the first
+run's report (config sha256 prefix `ea419d864fca`), so the config hash changes only because the
+ablation runs left the file.
+
+- **Ablations moved to the tuning split (MLR-02).** The first run's ablations (space, PCA,
+  exploration) ran on *evaluation* users, so they cannot choose a default. They now live in
+  `packages/eval/configs/tuning.toml` (`split = "tuning"`, 30 users per type, 2 replicates,
+  G1 + G2, unimodal / multimodal / noisy_20), together with evidence-weight, grid and facet
+  runs; `full.toml` keeps only `main`. A run with `reference = "<run>"` is reported as a paired
+  difference against that run on common users and replicates (`ablations` in `report.json`).
+  Runs can override strategy hyperparameters (`[runs.params.<strategy>]`), which is how the
+  tuning study varies them. The first defaults chosen this way are C's merge / prune values
+  (ADR-0004 amendment 2026-12-30).
+- **The simulated schedule has 4 grids; the product has 1 (P2-COR-06).** The session protocol
+  above says "the product schedule". The API's default `stage_targets` is
+  `swipe=10,pair=12,grid=1`, so a real user reaches the feed after one grid. The simulation
+  keeps 4 grids (14 feed cards): changing it after evaluation users have run would break the
+  pre-registration, and the per-stage effect is untested. Results describe the 4-grid
+  schedule.
+- **Provenance in the report (MLR-06, MLR-15).** `report.json` now records `git_dirty`,
+  `code_hash`, `run_key` and `split_hashes` (SHA-256 of each family's tuning and evaluation
+  populations: G1 feasible sets, seed clusters, personas), as this ADR required.
+- **Statistics (MLR-08, MLR-09).** Pooled comparisons, gates and ablations also report a
+  two-stage *taste-group cluster* bootstrap CI (resample hidden-taste seeds, then users), since
+  users built from one G1 constraint set, seed cluster or persona prompt are not independent.
+  Per-type comparisons carry Holm-adjusted p-values over the types of one family; gates carry a
+  Holm p over the gate family. Very small p-values print as `<1e-4`.
+- **Shared held-out pairs (MLR-11).** All strategies of a task are now scored on the same 200
+  held-out pairs (items unseen by every strategy). The report adds the tie fraction and a
+  ranked-only accuracy; the 0.5-for-ties number is labelled "rank-500 pairwise accuracy", not
+  AUC.
+- **Calibration (MLR-12).** The facet-confidence ECE compares a variance-reduction share with a
+  hit outcome; it is kept but labelled a heuristic. A *predictive* calibration is added for
+  strategies whose recommendation score is `P(like)` (`bayes_bt`, `multifacet`, `hybrid`):
+  score vs the simulated user's true `P(like)`, ECE and expected Brier.
+- **Facet recovery (MLR-10, MLR-14).** A strategy's wildcard recommendations (no `facet_id`)
+  are no longer counted as one more facet when the strategy sets facet ids. Facet recovery is
+  reported for all users with ≥ 2 hidden modes; `tastegraph-eval analyze` also splits out the
+  `multimodal` type alone, and docs must say which population they quote. Over-segmentation
+  (profile facets minus hidden modes) is reported per cell.
+- **Determinism (MLR-07).** Session rows round confidences to 9 digits, and a fresh-process
+  test checks byte-identical rows.
+
+## Results (fourth full run, 2026-12-30, studio-photo catalog)
+
+Bundle `pv2-9554f8297ba5` (4,664 items: room-scene photos dropped, 717 items served from a
+studio alternate photo, bed pillows and device stands excluded; Phase 2 second fixer pass,
+UX2-07), same config, gates and code hash as the third run: `make eval`. 9,500 tasks, 57,000
+sessions, 0 errors, `total=1614.8s`; code hash `05a465eefd34`, run key `2f7020f4f619`. It
+replaces the third run's `docs/eval/report.json` and `RESULTS.md`; commentary in
+[docs/eval/ANALYSIS.md](../eval/ANALYSIS.md).
+
+- **Gates: 9 of 9 pass**, also under the taste-group cluster CI; Holm p < 1e-4 for each.
+- **Ranking accuracy:** `bayes_bt` > `multifacet` ≈ `hybrid` > `rocchio_mmr` > `popularity` >
+  `random` in G1, G2 and G3. G2 NDCG@24: 0.371 / 0.337 / 0.335 / 0.266 / 0.070 / 0.029.
+  `hybrid − bayes_bt` = −0.036 [−0.045, −0.027] on G2 (cluster CI [−0.085, −0.001]); after
+  Holm over the 9 G2 types it is significant for 3 (`position_biased`, `fatigued`,
+  `noisy_20`).
+- **Facet recovery:** `multimodal` G2 users: `multifacet` 0.486, `hybrid` 0.495, `bayes_bt`
+  0.354, `rocchio_mmr` 0.302. All G2 users with ≥ 2 modes: 0.482 / 0.487 / 0.369 / 0.284.
+  C under-segments: 388 of 500 G2 `multimodal` sessions end with fewer facets than modes.
+- **Tuning study** (`make eval-tuning`, same catalog): 5,040 tasks, 15,120 sessions, 0 errors,
+  `total=352.1s`, run key `ab03446ee5d8`. Results in ADR-0004 "Tuning-split ablations, third
+  run".
+- Only the catalog changed from the third run; the run cannot say which part of that change
+  moved the numbers.
+
+## Results (third full run, 2026-12-30, curated catalog; superseded)
+
+Bundle `pv2-23bd83d6c991` (4,819 items, bundle format 2 with per-space geometry; ingest
+curation and category fixes from the Phase 2 review), same config and gates as the second run:
+`make eval`. 9,500 tasks, 57,000 sessions, 0 errors, `total=1688.1s`; code hash
+`05a465eefd34`, run key `ed63b8e90128`. It replaces the second run's `docs/eval/report.json`
+and `RESULTS.md`; commentary in [docs/eval/ANALYSIS.md](../eval/ANALYSIS.md).
+
+- **Gates: 9 of 9 pass**, also under the taste-group cluster CI; Holm p < 1e-4 for each.
+- **Ranking accuracy:** `bayes_bt` > `multifacet` ≈ `hybrid` > `rocchio_mmr` > `popularity` >
+  `random` in G1, G2 and G3. G2 NDCG@24: 0.391 / 0.341 / 0.341 / 0.265 / 0.091 / 0.029.
+  `hybrid − bayes_bt` = −0.050 [−0.059, −0.041] on G2 (cluster CI [−0.090, −0.019]); after
+  Holm over the 9 G2 types it is significant for 7 (not `drifting`, `fatigued`).
+- **Facet recovery:** `multimodal` G2 users: `multifacet` 0.553, `hybrid` 0.560, `bayes_bt`
+  0.368, `rocchio_mmr` 0.295. All G2 users with ≥ 2 modes: 0.516 / 0.522 / 0.381 / 0.279.
+- **Tuning study** (`make eval-tuning`, same catalog): 5,040 tasks, 15,120 sessions, 0 errors,
+  `total=394.5s`, run key `ceb94155dfe2`. Results in ADR-0004 "Tuning-split ablations, second
+  run". The space runs now use each space's own clusters, medoids and map (MLR-01).
+- The run cannot attribute the change from the second run (catalog and code hash both
+  changed).
+
+## Results (second full run, 2026-12-30; superseded)
+
+Same bundle and gates as the first run, after the Phase 2 review fixes (ADR-0004 amendments
+2026-12-30): `uv run --frozen tastegraph-eval run --config packages/eval/configs/full.toml --out docs/eval --checkpoint-dir data/derived/eval_runs --workers 6`.
+9,500 tasks, 57,000 sessions, 0 errors, `total=1286.3s`; code hash `804c0abe156f`, run key
+`d793bc4f2ef1`. It replaces the first run's `docs/eval/report.json` and `RESULTS.md`.
+
+- **Gates: 9 of 9 pass**, also under the taste-group cluster CI; Holm p < 1e-4 for each.
+- **Ranking accuracy:** `bayes_bt` > `multifacet` ≈ `hybrid` > `rocchio_mmr` > `popularity` >
+  `random` in G1, G2 and G3. G2 NDCG@24: 0.365 / 0.347 / 0.345 / 0.234 / 0.145 / 0.029.
+  `hybrid − bayes_bt` = −0.021 [−0.029, −0.012] on G2; after Holm over the 9 G2 types it is
+  significant only for `noisy_10`.
+- **Facet recovery:** `multimodal` G2 users: `multifacet` 0.453, `hybrid` 0.448, `bayes_bt`
+  0.359, `rocchio_mmr` 0.279. All G2 users with ≥ 2 modes (adds 49 two-prompt personas):
+  0.454 / 0.449 / 0.378 / 0.271.
+- **Tuning study** (`docs/eval/tuning/`, tuning users): 5,040 tasks, 15,120 sessions, 0 errors,
+  `total=475.9s`. Results are in ADR-0004 "Tuning-split ablations".
+- Like-rate calibration on tuning users: still **TBD (Phase 3)**.
+
+## Results (first full run, 2026-12-29; superseded)
+
+`make eval` on bundle `pv2-a9aca7b182b7` (4,872 items): 12,740 tasks, 68,520 sessions, 0
+errors, `total=2334.8s` on an Apple M3 Pro with 6 workers. Tables:
+[docs/eval/RESULTS.md](../eval/RESULTS.md). Commentary and caveats:
+[docs/eval/ANALYSIS.md](../eval/ANALYSIS.md).
+
+- **Gates: 9 of 9 pass.** Headline G2 NDCG@24 differences vs `random` / `popularity`:
+  `bayes_bt` +0.351 / +0.235, `hybrid` +0.282 / +0.166, `multifacet` +0.273 / +0.157,
+  `rocchio_mmr` +0.205 vs random. All paired 95% CIs exclude 0.
+- **Ranking accuracy:** `bayes_bt` > `multifacet` ≈ `hybrid` > `rocchio_mmr` > `popularity` >
+  `random` in G1, G2 and G3 alike. G2 NDCG@24: 0.380 / 0.302 / 0.311 / 0.234 / 0.145 / 0.029.
+  `bayes_bt − hybrid` = +0.069 [0.061, 0.077] on G2, and B leads for every G2 user type,
+  including the misspecified ones (threat 5).
+- **Facet recovery** (`multimodal`-type G2 users only): `hybrid` 0.600, `multifacet` 0.590,
+  `bayes_bt` 0.368, `rocchio_mmr` 0.279. For all G2 users with ≥ 2 modes the values were
+  0.565 / 0.555 / 0.385 / 0.271 (`docs/eval/analysis_first_run.json`, MLR-14).
+- **Measurements previously TBD:**
+  - Random-item like probability per family: G1 0.064–0.181, G2 0.213–0.233, G3 0.238–0.252
+    (main run, per type).
+  - G1 relevant-set sizes: min 30, max 1,069, per-type medians 57–274. G2 / G3 relevant set
+    = 244 items (5%).
+  - G1 users resampled: 2 of 800.
+  - Linear CKA vs CLIP: SigLIP 2 0.861, hybrid 0.822, DINOv2 0.727.
+  - Linear-probe balanced accuracy in the hybrid space: material 0.709, colour 0.591,
+    style 0.596 (balanced chance 0.111 / 0.091 / 0.167). No attribute was dropped.
+  - Like-rate calibration on tuning users: still **TBD (Phase 3)**; no tuning-split run yet.
 
 ## References
 

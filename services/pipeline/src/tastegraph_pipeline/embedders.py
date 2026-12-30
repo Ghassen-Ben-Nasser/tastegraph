@@ -2,8 +2,16 @@
 
 Adding a model is configuration only: add a :class:`ModelSpec` to :data:`MODEL_REGISTRY`
 (``pooling="image_features"`` for CLIP/SigLIP-style towers, ``"pooler_output"`` for
-DINOv2-style backbones) and pass its name to ``--models``. ``facebook/dinov2-base`` is already
-registered (Phase 2) with the ADR-0002 pinned revision.
+DINOv2-style backbones) and pass its name to ``--models``.
+
+Registered (ADR-0002, pinned revisions):
+
+* ``siglip2-base`` and ``dinov2-base``: served spaces (loaded into Postgres).
+* ``clip-heldout`` (``laion/CLIP-ViT-B-32-laion2B-s34B-b79K``): the ADR-0007 held-out
+  ground-truth space. ``served=False``: it is written only into the eval bundle and the load
+  stage refuses to write it to the database.
+* ``hybrid`` (:data:`HYBRID`) is not a network: it is derived from the two served vectors by
+  :func:`hybrid_embeddings` (ADR-0002 decision 7) and is the default served space.
 
 Preprocessing ``pad-white-square/v1`` (ADR-0002 decision 4), identical for every model: pad
 to a square on white (RGB 255), resize to the model's input size with its resample filter,
@@ -42,6 +50,8 @@ class ModelSpec:
     dim: int
     has_text: bool = False
     text_max_length: int = 64
+    served: bool = True
+    """False for eval-only spaces (the held-out CLIP model): never loaded into the DB/API."""
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -75,7 +85,87 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         pooling="pooler_output",
         dim=768,
     ),
+    # ADR-0002 decision 3 / ADR-0007: simulation ground truth only. Never served.
+    "clip-heldout": ModelSpec(
+        name="clip-heldout",
+        hf_id="laion/CLIP-ViT-B-32-laion2B-s34B-b79K",
+        revision="1a25a446712ba5ee05982a381eed697ef9b435cf",
+        image_size=224,
+        mean=(0.48145466, 0.4578275, 0.40821073),
+        std=(0.26862954, 0.26130258, 0.27577711),
+        resample=3,
+        pooling="image_features",
+        dim=512,
+        has_text=True,
+        text_max_length=77,
+        served=False,
+        # CLIP's text tower is trained with an attention mask; SigLIP's is not (it expects
+        # max-length padding without a mask).
+        extra={"text_attention_mask": True},
+    ),
 }
+
+
+@dataclass(frozen=True)
+class HybridSpec:
+    """The concatenated SigLIP 2 + DINOv2 space (ADR-0002 decision 7).
+
+    For unit vectors ``s`` and ``d``: ``h = [sqrt(w) * s ; sqrt(1 - w) * d]``, re-normalised
+    (a no-op up to float round-off, since ``||h||^2 = w + (1 - w) = 1``). Then
+    ``cos(h1, h2) = w * cos_s + (1 - w) * cos_d``: ``w`` is the share of similarity that comes
+    from SigLIP 2.
+    """
+
+    name: str
+    hf_id: str
+    parts: tuple[str, str]
+    w: float
+
+    @property
+    def dim(self) -> int:
+        return sum(MODEL_REGISTRY[p].dim for p in self.parts)
+
+    @property
+    def model_version(self) -> str:
+        """``w=<w>+<rev12 of each part>+<preprocessing>``, e.g.
+        ``w=0.50+3f9f96cb90da+f9e44c814b77+pad-white-square/v1``."""
+        revs = "+".join(MODEL_REGISTRY[p].revision[:12] for p in self.parts)
+        return f"w={self.w:.2f}+{revs}+{PREPROCESSING_VERSION}"
+
+
+HYBRID_W = 0.5
+"""Initial hybrid weight. ADR-0002 leaves ``w in {0.25, 0.5, 0.75}`` to the tuning-user ablation
+(eval harness); 0.5 is the served default until that ablation picks one. See DECISIONS_LOG."""
+
+HYBRID = HybridSpec(
+    name="hybrid", hf_id="hybrid:siglip2+dinov2", parts=("siglip2-base", "dinov2-base"), w=HYBRID_W
+)
+
+SERVED_DEFAULT = "hybrid"
+"""The served space the product uses by default (the API's ``TASTEGRAPH_DEFAULT_EMBEDDING``)."""
+
+
+def hybrid_embeddings(
+    s: NDArray[np.floating[Any]], d: NDArray[np.floating[Any]], w: float = HYBRID_W
+) -> NDArray[np.float32]:
+    """``[sqrt(w) s ; sqrt(1-w) d]`` re-normalised; inputs must be row-aligned unit vectors."""
+    if not 0.0 <= w <= 1.0:
+        raise ValueError(f"hybrid weight must be in [0, 1], got {w}")
+    if s.shape[0] != d.shape[0]:
+        raise ValueError(f"row mismatch: {s.shape[0]} vs {d.shape[0]}")
+    h = np.concatenate(
+        [np.sqrt(w) * np.asarray(s, np.float64), np.sqrt(1.0 - w) * np.asarray(d, np.float64)],
+        axis=1,
+    )
+    return l2_normalize(h)
+
+
+def space_info(name: str) -> tuple[str, str, int]:
+    """``(embeddings.model, embeddings.model_version, dim)`` of a served space name."""
+    if name == HYBRID.name:
+        return HYBRID.hf_id, HYBRID.model_version, HYBRID.dim
+    spec = get_spec(name)
+    return spec.hf_id, spec.model_version, spec.dim
 
 
 def get_spec(name: str) -> ModelSpec:
@@ -153,7 +243,10 @@ class Embedder:
         from transformers import AutoModel, AutoTokenizer
 
         dev = device or pick_device()
-        model = AutoModel.from_pretrained(spec.hf_id, revision=spec.revision, dtype=torch.float32)
+        # use_safetensors: never unpickle a downloaded .bin (the CLIP repo ships both).
+        model = AutoModel.from_pretrained(
+            spec.hf_id, revision=spec.revision, dtype=torch.float32, use_safetensors=True
+        )
         model = model.eval().to(dev)
         tok = (
             AutoTokenizer.from_pretrained(spec.hf_id, revision=spec.revision)
@@ -182,14 +275,16 @@ class Embedder:
         from device forward time (synchronized), excluding the first (warm-up) batch."""
         import torch
 
-        t0 = time.perf_counter()
-        arr = np.stack([preprocess(im, self.spec) for im in images])
-        t_pre = time.perf_counter() - t0
+        # Preprocess per batch: a whole-catalog N x 3 x 256 x 256 float32 array would be ~5 GB.
+        t_pre = 0.0
         feats: list[NDArray[np.float32]] = []
         fwd: list[tuple[int, float]] = []
         with torch.inference_mode():
-            for i in range(0, len(arr), batch_size):
-                pv = torch.from_numpy(arr[i : i + batch_size]).to(self.device)
+            for i in range(0, len(images), batch_size):
+                t0 = time.perf_counter()
+                arr = np.stack([preprocess(im, self.spec) for im in images[i : i + batch_size]])
+                t_pre += time.perf_counter() - t0
+                pv = torch.from_numpy(arr).to(self.device)
                 self._sync()
                 t1 = time.perf_counter()
                 out = self._forward_images(pv)
@@ -212,7 +307,8 @@ class Embedder:
         return emb, timing
 
     def embed_texts(self, texts: Sequence[str]) -> NDArray[np.float32]:
-        """Text tower (SigLIP): lower-cased, padded to ``max_length`` (ADR-0002 decision 1)."""
+        """Text tower (SigLIP 2 / CLIP): lower-cased, padded to ``max_length`` (ADR-0002
+        decision 1; 64 for SigLIP 2, 77 for CLIP)."""
         import torch
 
         if self.tokenizer is None:
@@ -224,10 +320,11 @@ class Embedder:
             truncation=True,
             return_tensors="pt",
         )
+        kwargs = {"input_ids": tok["input_ids"].to(self.device)}
+        if self.spec.extra.get("text_attention_mask") and "attention_mask" in tok:
+            kwargs["attention_mask"] = tok["attention_mask"].to(self.device)
         with torch.inference_mode():
-            out = _as_tensor(
-                self.model.get_text_features(input_ids=tok["input_ids"].to(self.device))
-            )
+            out = _as_tensor(self.model.get_text_features(**kwargs))
         return l2_normalize(out.float().cpu().numpy())
 
     def logit_params(self) -> tuple[float, float]:

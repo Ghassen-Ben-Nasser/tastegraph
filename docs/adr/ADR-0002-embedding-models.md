@@ -3,7 +3,9 @@
 - **Status:** Accepted for model ids, pooling, normalization and storage. **Proposed** for the
   hybrid weight `w` and the DINOv2 pooling ablation; both get fixed by ablation on *tuning* users
   in Phase 2. On-device cost (Phase 1, M3 Pro MPS, fp32): SigLIP 2 12.18 ms/image, DINOv2
-  13.65 ms/image; see "On-device cost" below.
+  13.65 ms/image; Phase 2 re-measurement on a loaded machine: SigLIP 2 15.65, DINOv2 15.26,
+  held-out CLIP B/32 2.58 ms/image; see "On-device cost" below. Phase 2 serves the hybrid at
+  `w = 0.5` (the pipeline's `HYBRID_W`) until the tuning-user ablation picks `w`.
 - **Date:** 2026-12-29
 
 ## Context
@@ -151,6 +153,16 @@ Verified outputs:
   `position_embeddings [1,1370,768]`; 86,580,480 params.
 - CLIP B/32: `visual_projection [512,768]`, `text_projection [512,512]`; 151,277,440 params.
 
+**Pinned downloads only (Phase 2 review SEC-P2-05, 2026-12-30).** The Phase 0 timing script
+`scripts/survey/time_embedders.py` called `from_pretrained(model_id)` with no revision and no
+`use_safetensors`, so running it pulled a moving `main` and could unpickle a `.bin`. No number in
+this ADR comes from it: every on-device figure below comes from `tastegraph-pipeline bench-embed`,
+which uses the pinned registry. The script is deleted. The test
+`services/pipeline/tests/test_phase2_review_fixes.py::test_every_from_pretrained_pins_a_revision_and_safetensors`
+parses every `.py` under `services/`, `packages/` and `scripts/`. It fails on any
+`from_pretrained` call without `revision=`, and on any model-weights call without
+`use_safetensors=True`.
+
 **On-device cost on M3 Pro MPS (measured in Phase 1, 2026-12-29).**
 
 Measured with the pipeline's own embedder (`services/pipeline/src/tastegraph_pipeline/embedders.py`:
@@ -188,7 +200,61 @@ Consequences:
 - A request-time image or text query (Phase 2+, if it is ever needed) costs about 12 ms on MPS
   and about 49 ms on CPU per image. That fits the latency budget even on a CPU-only host, but it
   is not free.
-- CLIP B/32 was not timed: it is not one of the two models adopted here.
+- Phase 1 did not time CLIP B/32. Phase 2 does, because the held-out space is now embedded (see
+  below).
+
+**Phase 2 re-measurement (2026-12-29, same machine and software).** The machine was shared with
+other workloads during this run (`uptime` load average 15 to 20), so these numbers
+are 12 to 28 % slower than the Phase 1 table for the same models; neither set is a best case.
+
+```bash
+uv run tastegraph-pipeline bench-embed --model siglip2-base --n 512 --batch-size 32 --repeats 3
+uv run tastegraph-pipeline bench-embed --model dinov2-base  --n 512 --batch-size 32 --repeats 3
+uv run tastegraph-pipeline bench-embed --model clip-heldout --n 512 --batch-size 32 --repeats 3
+```
+
+| Model | Device | Batch | Forward ms/image (median) | All repeats | CPU preprocess ms/image |
+|---|---|---:|---:|---|---:|
+| SigLIP 2 base/16 256 | MPS | 32 | 15.65 | 15.25, 15.66, 15.65 | 1.71 |
+| DINOv2 base/14 224 | MPS | 32 | 15.26 | 15.31, 15.17, 15.26 | 1.70 |
+| CLIP B/32 224 (held-out) | MPS | 32 | 2.58 | 2.58, 2.57, 2.61 | 1.62 |
+
+The embed stage on the whole capped catalog (`uv run tastegraph-pipeline embed`, 6,440 images,
+embed manifest `data/derived/embed/<key>/manifest.json`):
+
+| Model | dim | Steady ms/image | Total embed s | Model load s | max \|‖v‖ − 1\| |
+|---|---:|---:|---:|---:|---:|
+| SigLIP 2 | 768 | 15.07 | 118.3 | 7.6 | 2.9e-8 |
+| DINOv2 | 768 | 15.94 | 118.1 | 2.6 | 5.8e-9 |
+| CLIP B/32 (held-out) | 512 | 2.62 | 29.4 | 213.0 (includes the first download of the 605,157,884-byte weights) | 1.4e-8 |
+| hybrid (derived, no network) | 1,536 | — | 0.13 | — | 1.1e-8 |
+
+- Per-model vectors are cached by model spec, embedder code and images stage
+  (`data/derived/embed_vectors/<model>/<key16>/`). A prompt or hybrid change re-runs only the
+  zero-shot text tower and the concatenation: 7.3 s on the whole catalog instead of about 8 min.
+- **Held-out CLIP** (`laion/CLIP-ViT-B-32-laion2B-s34B-b79K` at revision
+  `1a25a446712ba5ee05982a381eed697ef9b435cf`): 224 px, CLIP mean/std, bicubic, `image_embeds`
+  after the visual projection, 512-d. Its spec is `served = False`. The load stage refuses it,
+  so it is never in Postgres, and it is written only to the eval bundle (`emb_clip_heldout`).
+  The 40 persona prompts of `packages/eval/configs/personas.toml` are embedded with its text
+  tower (`persona_text_emb`, 40 × 512). Sanity check on the bundle: the top-5 catalog items by
+  CLIP image-text cosine for "an industrial black metal bar stool" were 5 stools, and for
+  "a mid-century modern walnut lounge chair" 5 chairs.
+
+**Hybrid and the "equal influence" caveat.** Mean and std of pairwise cosine on a 2,000-item
+sample of the whole catalog (embed manifest `hybrid.pairwise_cosine`, seed 0):
+
+| Space | Mean pairwise cosine | Std |
+|---|---:|---:|
+| SigLIP 2 | 0.5996 | 0.0803 |
+| DINOv2 | 0.1512 | 0.1476 |
+| hybrid, `w = 0.5` | 0.3754 | 0.1044 |
+
+The hybrid cosine is exactly `w·cos_s + (1 − w)·cos_d`. DINOv2's cosine has about 1.8× the
+spread of SigLIP 2's, so at `w = 0.5` the hybrid ranking follows DINOv2 more than SigLIP 2 within
+a neighbourhood. A spread-matched weight would be
+`w / (1 − w) = 0.1476 / 0.0803`, that is `w ≈ 0.65`. That is a candidate for the ablation, not a
+decision. The `w` grid {0.25, 0.5, 0.75} stays as decided above.
 
 ## References
 

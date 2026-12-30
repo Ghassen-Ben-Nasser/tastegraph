@@ -1,0 +1,50 @@
+# ADR-0007 G2 text-persona prompt bank: 40 prompts written once, before any results exist,
+# split 20 tuning / 20 evaluation. The data pipeline embeds them with the CLIP B/32 *text*
+# tower and stores the rows as `persona_text_emb` (+ manifest "personas", same order) in the
+# eval bundle. Ground truth only: never served, never a ranking rule.
+# Load with tastegraph_eval.personas.load_personas().
+
+tuning = [
+  "a mid-century modern walnut lounge chair",
+  "a chunky boucle sofa in cream",
+  "a minimalist white oak dining table",
+  "an industrial black metal bar stool",
+  "a rattan accent chair with a natural finish",
+  "a velvet emerald green armchair",
+  "a rustic reclaimed wood coffee table",
+  "a sleek glass and chrome side table",
+  "a Scandinavian light wood bookshelf",
+  "a brass arc floor lamp",
+  "a tufted leather chesterfield sofa in brown",
+  "a colorful patterned area rug",
+  "a farmhouse style distressed white cabinet",
+  "a modern grey sectional sofa",
+  "a woven jute rug",
+  "a lacquered black lacquer console table",
+  "a soft pastel pink accent chair",
+  "a marble top round side table",
+  "an upholstered linen headboard in beige",
+  "a ceramic table lamp with a linen shade",
+]
+evaluation = [
+  "a Danish teak sideboard with tapered legs",
+  "a low japandi platform bed in light ash",
+  "a brutalist concrete side table",
+  "a cozy oversized blue fabric armchair",
+  "a gold metal glam mirror",
+  "a dark walnut writing desk",
+  "a cane-back dining chair",
+  "a tan leather sling chair",
+  "a white lacquer modern dresser",
+  "a bohemian macrame wall hanging",
+  "an art deco curved velvet sofa",
+  "a matte black minimalist floor lamp",
+  "a natural wicker storage basket",
+  "a rustic pine bench",
+  "a sculptural travertine coffee table",
+  "a bright yellow plastic stacking chair",
+  "a traditional oriental red rug",
+  "a smoked glass pendant light",
+  "a shaker style cherry wood nightstand",
+  "a modular charcoal fabric sofa",
+]

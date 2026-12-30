@@ -3,7 +3,8 @@
 import { animate, motion, useIsPresent, useMotionValue, useTransform, type PanInfo } from "framer-motion";
 import { useRef } from "react";
 
-import type { SelectedItem, SwipeVerdict } from "@/lib/api";
+import type { ItemSummary, SelectedItem, SwipeVerdict } from "@/lib/api";
+import { objectPx, widestVariantPx } from "@/lib/media";
 
 import { DURATION, EASE_EXIT, EASE_STANDARD, SNAP_SPRING } from "../motion-prefs";
 import { Plinth } from "../plinth";
@@ -16,6 +17,22 @@ export const COMMIT_VELOCITY = 500;
 /** The widest image variant the pipeline emits today (ADR-0008 T1); the card never upscales it. */
 export const CARD_OBJECT_MAX_PX = 256;
 export const CARD_SIZES = `${CARD_OBJECT_MAX_PX}px`;
+/** With T2 variants (512 / 1024) the desktop card plinth is 480 wide; its object box ~400. */
+export const CARD_OBJECT_T2_MAX_PX = 400;
+
+/** Object box for this item's card: grows with the widest source, never upscales it. */
+export function cardObjectPx(item: ItemSummary): number {
+  return objectPx(item, CARD_OBJECT_T2_MAX_PX);
+}
+
+export function cardSizes(item: ItemSummary): string {
+  return `${cardObjectPx(item)}px`;
+}
+
+/** The card plinth: 360 px for T1 sources, 480 px once larger variants exist (DESIGN.md 7). */
+export function cardPlinthClass(item: ItemSummary | null): string {
+  return item && widestVariantPx(item) >= 512 ? "max-w-[480px]" : "max-w-[360px]";
+}
 
 /**
  * Intent-chip strength in [0, 1] for a drag offset, by the same dominant-axis rule as
@@ -143,7 +160,7 @@ export function SwipeCard({
       aria-hidden={present ? undefined : true}
       data-item-id={item.item.id}
     >
-      <Plinth item={item.item} sizes={CARD_SIZES} maxObjectPx={CARD_OBJECT_MAX_PX} priority onLoad={onImageLoad}>
+      <Plinth item={item.item} sizes={cardSizes(item.item)} maxObjectPx={cardObjectPx(item.item)} priority onLoad={onImageLoad}>
         {/* Intent chips: a wall label at the top edge, never a wash over the photo. */}
         <motion.span
           aria-hidden="true"

@@ -309,7 +309,9 @@ paths:
         `recommend`, mode `feed`) and persists `update(state, served)`, like `GET .../next`.
         Results are memoised per `(n, diversity)` until the next client event or edit, so
         re-rendering the page neither reshuffles Thompson samples nor appends another `served`
-        row.
+        row. On a session whose log is full (`TASTEGRAPH_MAX_SESSION_EVENTS`), the page is
+        computed from the stored state and returned without appending or saving anything
+        (`state_version` unchanged, so a repeat returns the same items; review SEC-P2-02).
       parameters:
         - name: n
           in: query
@@ -372,6 +374,47 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [lab]
+      operationId: compareStrategies
+      summary: Side by side — what would each strategy recommend now (read-only).
+      description: |
+        Added in Phase 2 (additive; ADR-0005 amendment "Phase 2 API completion"). For every
+        requested strategy, the session's whole log is replayed into
+        `init_state(catalog, session.seed)` (`tastegraph_ml.replay.replay`; the active strategy
+        uses its stored state) and `recommend(state, n, diversity)` is called on the result.
+        Nothing is written: no `served` row, no state change, so the comparison never
+        influences the session. Replayed states are cached in memory per
+        `(session, strategy)` and caught up with the log tail, and results per
+        `(session, strategy, event_count, n, diversity)`, so a repeated comparison costs no
+        replay. `diversity` is rounded to 0.01 before ranking and caching (the response echoes
+        the rounded value). The log is capped per session (422 `session-event-limit`), which
+        bounds the replay length; since review P2-COR-04 an undo costs time linear in the
+        history, so a replay with undos is O(n * h) rather than cubic. This operation and `PUT …/strategy` also draw from a stricter
+        per-client bucket (`TASTEGRAPH_LAB_RATE_PER_S` / `_BURST`, default 1/s burst 5; 429),
+        and comparisons run on a small dedicated pool: when it is saturated the request is
+        shed with 503 `unavailable` and `Retry-After: 1` (review SEC-P2-01).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabCompareRequest' }
+            examples:
+              default:
+                value: { strategies: [rocchio_mmr, bayes_bt, hybrid], n: 12, diversity: 0.3 }
+      responses:
+        '200':
+          description: One recommendation list per strategy.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LabComparison' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/strategy:
     parameters:
@@ -410,6 +453,7 @@ paths:
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/items/{item_id}:
     parameters:
@@ -478,6 +522,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/EvalReport' }
+        '304':
+          description: Not modified (Phase 2, additive; `If-None-Match` matched the `ETag`).
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/health:
@@ -656,6 +702,28 @@ components:
               value:
                 type: urn:tastegraph:problem:idempotency-key-reused
                 title: Idempotency-Key reused with a different request body
+                status: 422
+                request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+            sessionEventLimit:
+              description: |
+                Phase 2 (review SEC-04): the session's log reached `TASTEGRAPH_MAX_SESSION_EVENTS`
+                rows (default 2,000, every kind counted). Nothing is appended; start a new
+                session. Pending selections and memoised recommendations are still returned,
+                and `GET …/recommendations` is served read-only (review SEC-P2-02).
+              value:
+                type: urn:tastegraph:problem:session-event-limit
+                title: Session event limit reached
+                status: 422
+                detail: This session has reached its limit of 2000 logged events.
+                request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
+            pendingSelection:
+              description: |
+                Phase 2: a `pair` event must answer a pair the server served to this session (in
+                the served left/right order) that has no live answer yet; a `grid` event's
+                `shown_ids` must equal a served grid.
+              value:
+                type: urn:tastegraph:problem:not-served
+                title: Event does not answer a served selection
                 status: 422
                 request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
     RateLimited:
@@ -1468,6 +1536,15 @@ components:
           maxItems: 5
           items: { $ref: '#/components/schemas/NeighbourEvidence' }
         embedding: { $ref: '#/components/schemas/EmbeddingSpace' }
+        score_parts:
+          type: [object, 'null']
+          additionalProperties: { type: number }
+          description: |
+            Phase 2 (additive): additive parts of `score` as the strategy reports them
+            (`Scored.reasons`), when the item is on the current recommendation page and the
+            strategy reports parts. Null otherwise. No Phase 2 strategy reports parts
+            (`tastegraph_ml.Scored` has no `reasons` field yet), so in Phase 2 this is always
+            null for the shipped strategies (TBD Phase 3).
 
     # ------------------------------------------------------------------ lab
     StrategyInfo:
@@ -1522,6 +1599,67 @@ components:
         latency_by_call:
           type: object
           additionalProperties: { $ref: '#/components/schemas/LatencyStat' }
+    LabCompareRequest:
+      type: object
+      additionalProperties: false
+      description: Phase 2 (additive). Body of `POST /v1/sessions/{session_id}/lab`.
+      properties:
+        strategies:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          description: Strategies to compare (default every registered one, the active first).
+          items: { $ref: '#/components/schemas/StrategyName' }
+        n: { type: integer, minimum: 1, maximum: 48, default: 12 }
+        diversity:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.3
+          description: Rounded to 0.01 before ranking and caching; the response echoes it.
+    StrategyComparison:
+      type: object
+      required:
+        [strategy, active, items, overlap_with_active, replayed_events, replay_ms, recommend_ms, cached, state_summary]
+      properties:
+        strategy: { $ref: '#/components/schemas/StrategyName' }
+        active: { type: boolean, description: True for the session's active strategy. }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ScoredItem' }
+        overlap_with_active:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Share of these items that the active strategy also ranks.
+        replayed_events:
+          type: integer
+          minimum: 0
+          description: Log events applied for this call (0 when the state was cached or active).
+        replay_ms: { type: number, minimum: 0 }
+        recommend_ms: { type: number, minimum: 0 }
+        cached: { type: boolean, description: True when the whole result came from the cache. }
+        state_summary:
+          type: object
+          additionalProperties: true
+          description: '`Strategy.diagnostics(state)` of the replayed state.'
+    LabComparison:
+      type: object
+      description: Phase 2 (additive). Read-only side-by-side recommendations.
+      required: [session_id, active_strategy, event_count, n, diversity, results]
+      properties:
+        session_id: { type: string, format: uuid }
+        active_strategy: { $ref: '#/components/schemas/StrategyName' }
+        event_count:
+          type: integer
+          minimum: 0
+          description: Log length the comparison was computed at.
+        n: { type: integer, minimum: 1 }
+        diversity: { type: number, minimum: 0, maximum: 1 }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/StrategyComparison' }
     SetStrategyRequest:
       type: object
       additionalProperties: false
@@ -1565,6 +1703,17 @@ components:
         thumbnail_url_template:
           type: string
           example: /images/{item_id}/160.webp
+        thumbnail_urls:
+          type: array
+          description: |
+            Phase 2 (additive): the smallest image variant of each point, index-aligned. The
+            pipeline's object keys are content-addressed, so no `{item_id}` template exists and
+            `thumbnail_url_template` is omitted.
+          items: { type: string, format: uri-reference }
+        clusters:
+          type: array
+          description: Phase 2 (additive). One summary per k-medoids cluster.
+          items: { $ref: '#/components/schemas/ClusterSummary' }
       example:
         embedding: { name: siglip2-base, model: TBD (ADR-0002), model_version: TBD (ADR-0002), dim: 768 }
         projection_version: umap2d-n15-d0.1-seed0
@@ -1575,6 +1724,19 @@ components:
         category_index: [0, 1]
         categories: [chair, table]
         thumbnail_url_template: /images/{item_id}/160.webp
+
+    ClusterSummary:
+      type: object
+      description: Phase 2 (additive). One k-medoids cluster of the served projection.
+      required: [id, size, x, y, top_category]
+      properties:
+        id: { type: integer, minimum: -1 }
+        size: { type: integer, minimum: 1 }
+        x: { type: number, description: Mean UMAP x of the cluster's points. }
+        y: { type: number, description: Mean UMAP y of the cluster's points. }
+        medoid_item_id:
+          oneOf: [{ $ref: '#/components/schemas/ItemId' }, { type: 'null' }]
+        top_category: { type: string }
 
     # ----------------------------------------------------------------- eval
     EvalReport:

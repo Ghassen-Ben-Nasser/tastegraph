@@ -4,8 +4,23 @@ background-whiteness statistic, and the ADR-0008 thumbnail variants.
 
 Variants (ADR-0008 as amended for the 256 px small set): the image is padded to a square
 (white, or the median border colour when the background is not white) and encoded at
-``min(256, long edge)`` px as WebP and AVIF, plus a 16 px WebP blur placeholder inlined as a
-``data:`` URL. Keys are content-addressed: ``img/{sha256(source)[:16]}/{w}.{fmt}``.
+``min(256, long edge)`` px as WebP and AVIF, plus a 12 px *lossless* WebP blur placeholder
+inlined as a ``data:`` URL (review UX-13: the Phase 1 16 px q40 lossy placeholder showed chroma
+blotches from 4:2:0 subsampling; lossless keeps the true colours at ~2x the bytes).
+Keys are content-addressed: ``img/{sha256(source)[:16]}/{w}.{fmt}``.
+
+**Studio alternate** (second fixer pass, review UX2-07). The ABO ``main_image_id`` is often a
+room scene or a tinted shot while one of the listing's ``other_image_id`` images is a clean
+studio cut-out. For an item whose main image is not ``studio_white`` (see :func:`photo_kind`;
+flat graphics such as wall art keep a tinted main, whose art fills the frame), the stage scores
+the main and its white-background alternates with the SigLIP 2 zero-shot prompts
+(:mod:`tastegraph_pipeline.zeroshot`) and serves the **first** alternate, in ABO order, that the
+prompts call a product shot (``top_kind == product``, ``p_non_product < ALT_MAX_NON_PRODUCT``,
+``p_scene < SCENE_TAG_THRESHOLD``). Dimension drawings, infographics and scale figures (most
+white alternates that are not the product) fail that test. The row then carries the
+alternate's ``image_id`` and ``image_source: "alternate"``; downstream stages (embed, dedupe,
+originals, load) follow ``image_id``. Items still not studio-white are handled by the dedupe
+stage (room scenes are dropped from the served catalog).
 
 Output (``<derived>/images/<key>/``): ``images.jsonl`` (kept), ``rejected.jsonl``,
 ``src/<image_id>.jpg`` (source bytes, input to the embed stage), ``media/img/...`` (variants,
@@ -23,6 +38,7 @@ import os
 import pathlib
 import sys
 import time
+from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from typing import Any
@@ -31,14 +47,16 @@ import numpy as np
 from PIL import Image, ImageOps
 from scipy.fft import dctn
 
+from tastegraph_pipeline import zeroshot as _zeroshot
 from tastegraph_pipeline.cache import StageDir, code_digest, stage_dir, stage_key
 from tastegraph_pipeline.config import Paths
 from tastegraph_pipeline.ingest import load_items
 from tastegraph_pipeline.tarindex import IMAGES_PREFIX, TarIndex
+from tastegraph_pipeline.zeroshot import PROMPT_SET_VERSION, SCORING_VERSION
 
 STAGE = "images"
-CODE_VERSION_BASE = "images/v1"
-CODE_VERSION = CODE_VERSION_BASE + "+" + code_digest(sys.modules[__name__])
+CODE_VERSION_BASE = "images/v3"
+CODE_VERSION = CODE_VERSION_BASE + "+" + code_digest(sys.modules[__name__], _zeroshot)
 
 MIN_LONG_EDGE = 128
 """Reject images whose long edge is below this (px). The small set is <= 256 px."""
@@ -49,13 +67,86 @@ VARIANT_WIDTHS = (256,)
 FORMATS = ("avif", "webp")
 WEBP_QUALITY = 82
 AVIF_QUALITY = 60
-BLUR_WIDTH = 16
-BLUR_QUALITY = 40
+BLUR_WIDTH = 12
+BLUR_QUALITY = 100
+"""Lossless WebP (``quality`` is the lossless effort, not a fidelity setting)."""
 WHITE_LEVEL = 235
 """A border pixel counts as white when all channels are >= this."""
 WHITE_BG_FRACTION = 0.9
 """Pad with pure white when at least this fraction of the border is white."""
 MAX_DECODE_PIXELS = 4096 * 4096
+
+PHOTO_KINDS = ("studio_white", "studio_tinted", "lifestyle")
+SCENE_TAG_THRESHOLD = 0.3
+"""``p_scene`` at or above this tags an item ``lifestyle`` (UX-09). Full-catalog contact sheets:
+the 0.3-0.5 band was almost all in-room shots; below 0.3 studio cut-outs start to appear."""
+ROOM_SHOT_MAX_WHITE = 0.5
+ROOM_SHOT_MIN_SCENE = 0.05
+"""A non-white shot (border < 50% white) with ``p_scene >= 0.05`` is a room shot too (second
+fixer pass): on the full catalog every such item outside the flat-graphic categories was a rug
+on a floor or a cabinet against a wall (contact sheet in docs/data/pipeline_report.md)."""
+FLAT_GRAPHIC_CATEGORIES = frozenset({"wall_art", "frame", "clock"})
+"""Categories whose product is a flat graphic: a tinted border is the art itself."""
+ALT_MAX_NON_PRODUCT = 0.5
+"""A white alternate is served only below this zero-shot ``p_non_product`` (and with
+``top_kind == product``): contact sheets of the rejected band were scale-figure diagrams,
+dimension drawings and feature infographics."""
+MAX_ALTERNATES = 8
+ALT_SCORER_MODEL = "siglip2-base"
+
+
+def photo_kind(bg_white_fraction: float, p_scene: float, category: str | None = None) -> str:
+    """``studio_white`` | ``studio_tinted`` | ``lifestyle`` for one photo."""
+    if p_scene >= SCENE_TAG_THRESHOLD:
+        return "lifestyle"
+    if bg_white_fraction >= WHITE_BG_FRACTION:
+        return "studio_white"
+    if (
+        bg_white_fraction < ROOM_SHOT_MAX_WHITE
+        and p_scene >= ROOM_SHOT_MIN_SCENE
+        and category not in FLAT_GRAPHIC_CATEGORIES
+    ):
+        return "lifestyle"
+    return "studio_tinted"
+
+
+def wants_alternate(kind: str, category: str | None) -> bool:
+    """Look for a studio alternate: every room scene, and tinted shots outside flat graphics."""
+    return kind == "lifestyle" or (
+        kind == "studio_tinted" and category not in FLAT_GRAPHIC_CATEGORIES
+    )
+
+
+def is_studio_alternate(score: dict[str, Any]) -> bool:
+    """Zero-shot verdict on a white-background alternate: the product itself, not a diagram."""
+    return (
+        score.get("top_kind") == "product"
+        and float(score["p_non_product"]) < ALT_MAX_NON_PRODUCT
+        and float(score["p_scene"]) < SCENE_TAG_THRESHOLD
+    )
+
+
+Scorer = Callable[[list[Image.Image]], list[dict[str, Any]]]
+"""Images -> zero-shot rows (``p_non_product``, ``p_scene``, ``top_kind``), in order."""
+
+
+def _default_scorer(device: str | None) -> Scorer:  # pragma: no cover - loads the real model
+    from tastegraph_pipeline.embedders import Embedder, get_spec
+    from tastegraph_pipeline.zeroshot import zero_shot_scores
+
+    state: dict[str, Embedder] = {}
+
+    def score(imgs: list[Image.Image]) -> list[dict[str, Any]]:
+        if not imgs:
+            return []
+        if "emb" not in state:
+            state["emb"] = Embedder.load(get_spec(ALT_SCORER_MODEL), device)
+        vecs, _ = state["emb"].embed_images(imgs, batch_size=32)
+        rows, _ = zero_shot_scores(state["emb"], vecs)
+        return rows
+
+    return score
+
 
 Image.MAX_IMAGE_PIXELS = MAX_DECODE_PIXELS  # decompression-bomb guard for untrusted input
 
@@ -152,10 +243,10 @@ def pad_square(img: Image.Image, color: tuple[int, int, int]) -> Image.Image:
     return canvas
 
 
-def encode(img: Image.Image, fmt: str, quality: int) -> bytes:
+def encode(img: Image.Image, fmt: str, quality: int, *, lossless: bool = False) -> bytes:
     buf = io.BytesIO()
     if fmt == "webp":
-        img.save(buf, format="WEBP", quality=quality, method=6)
+        img.save(buf, format="WEBP", quality=quality, method=6, lossless=lossless)
     elif fmt == "avif":
         img.save(buf, format="AVIF", quality=quality, speed=6)
     else:
@@ -167,7 +258,7 @@ def blur_data_url(img: Image.Image) -> str:
     small = img.resize(
         (BLUR_WIDTH, max(1, round(BLUR_WIDTH * img.height / img.width))), Image.Resampling.BOX
     )
-    data = encode(small, "webp", BLUR_QUALITY)
+    data = encode(small, "webp", BLUR_QUALITY, lossless=True)
     return "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
 
 
@@ -265,8 +356,130 @@ def _quantiles(values: list[float]) -> dict[str, float]:
     }
 
 
+def _process_all(jobs: list[Job], n_workers: int) -> list[dict[str, Any]]:
+    if n_workers == 1 or len(jobs) < 2:
+        return [process_one(j) for j in jobs]
+    with ProcessPoolExecutor(max_workers=n_workers) as ex:
+        return list(ex.map(process_one, jobs, chunksize=16))
+
+
+def _decode_file(path: pathlib.Path) -> Image.Image:
+    return decode(path.read_bytes())
+
+
+def _white_alternates(
+    want: dict[str, Any],
+    items: dict[str, dict[str, Any]],
+    read_many: Callable[[list[str]], Iterator[tuple[str, bytes]]],
+) -> tuple[list[tuple[str, int, str, bytes]], list[Image.Image], int, int]:
+    """Decodable, large enough, white-background alternates of the items in ``want``:
+    ``(item id, ABO position, image id, bytes)`` rows, their images, #read and #white."""
+    by_name: dict[str, list[tuple[str, int, str]]] = collections.defaultdict(list)
+    for item_id in want:
+        for k, alt in enumerate(items[item_id]["alternates"]):
+            by_name[IMAGES_PREFIX + alt["path"]].append((item_id, k, alt["image_id"]))
+    cands: list[tuple[str, int, str, bytes]] = []
+    imgs: list[Image.Image] = []
+    n_read = n_white = 0
+    for name, data in read_many(sorted(by_name)):
+        try:
+            img = decode(data)
+        except ImageRejectedError:
+            continue
+        n_read += 1
+        if max(img.size) < MIN_LONG_EDGE or border_stats(img)["bg_white_fraction"] < (
+            WHITE_BG_FRACTION
+        ):
+            continue
+        n_white += 1
+        for item_id, k, alt_id in by_name[name]:
+            cands.append((item_id, k, alt_id, data))
+            imgs.append(img)
+    return cands, imgs, n_read, n_white
+
+
+def select_alternates(
+    rows: list[dict[str, Any]],
+    items: dict[str, dict[str, Any]],
+    read_many: Callable[[list[str]], Iterator[tuple[str, bytes]]],
+    out: pathlib.Path,
+    scorer: Scorer,
+    *,
+    workers: int = 1,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Serve a studio alternate for items whose main image is not studio-white (module doc).
+
+    ``rows`` are :func:`process_one` results for the main images (kept or rejected); returns
+    the rows with the chosen alternates swapped in (``image_source`` set on every kept row)
+    and the counts for the manifest."""
+    kept = [r for r in rows if "rejected" not in r]
+    off = [
+        r
+        for r in kept
+        if r["bg_white_fraction"] < WHITE_BG_FRACTION and items[r["item_id"]].get("alternates")
+    ]
+    main_scores = scorer([_decode_file(source_path(out, r["image_id"])) for r in off])
+    want: dict[str, dict[str, Any]] = {}
+    main_kind: dict[str, str] = {}
+    for r, sc in zip(off, main_scores, strict=True):
+        cat = items[r["item_id"]].get("category")
+        kind = photo_kind(r["bg_white_fraction"], float(sc["p_scene"]), cat)
+        main_kind[r["item_id"]] = kind
+        if wants_alternate(kind, cat):
+            want[r["item_id"]] = {**sc, "kind": kind}
+    cands, imgs, n_alt_read, n_alt_white = _white_alternates(want, items, read_many)
+    alt_scores = scorer(imgs)
+    best: dict[str, tuple[int, str, bytes, dict[str, Any]]] = {}
+    for (item_id, k, alt_id, data), sc in zip(cands, alt_scores, strict=True):
+        if is_studio_alternate(sc) and (item_id not in best or k < best[item_id][0]):
+            best[item_id] = (k, alt_id, data, sc)
+    jobs = [Job(item_id, alt_id, data, str(out)) for item_id, (_, alt_id, data, _) in best.items()]
+    swapped = {r["item_id"]: r for r in _process_all(jobs, workers) if "rejected" not in r}
+    result: list[dict[str, Any]] = []
+    for r in rows:
+        if "rejected" in r:
+            result.append(r)
+            continue
+        new = swapped.get(r["item_id"])
+        if new is None:
+            result.append({**r, "image_source": "main"})
+            continue
+        k, _, _, sc = best[r["item_id"]]
+        result.append(
+            {
+                **new,
+                "image_source": "alternate",
+                "main_image_id": r["image_id"],
+                "main_photo_kind": main_kind[r["item_id"]],
+                "main_p_scene": round(float(want[r["item_id"]]["p_scene"]), 5),
+                "alternate_position": k,
+                "alternate_p_non_product": round(float(sc["p_non_product"]), 5),
+            }
+        )
+    stats = {
+        "main_not_white_with_alternates": len(off),
+        "main_kind_counts": dict(collections.Counter(main_kind.values()).most_common()),
+        "wanting_alternate": len(want),
+        "alternates_read": n_alt_read,
+        "alternates_white": n_alt_white,
+        "alternate_candidates_scored": len(cands),
+        "swapped_to_alternate": len(swapped),
+        "no_studio_alternate": len(want) - len(swapped),
+        "alternate_position_counts": dict(
+            sorted(collections.Counter(str(best[i][0]) for i in swapped).items())
+        ),
+    }
+    return result, stats
+
+
 def run(
-    paths: Paths, ingest_sd: StageDir, *, workers: int | None = None, force: bool = False
+    paths: Paths,
+    ingest_sd: StageDir,
+    *,
+    workers: int | None = None,
+    force: bool = False,
+    scorer: Scorer | None = None,
+    device: str | None = None,
 ) -> StageDir:
     params = {
         "min_long_edge": MIN_LONG_EDGE,
@@ -278,6 +491,15 @@ def run(
         "blur": [BLUR_WIDTH, BLUR_QUALITY],
         "white_level": WHITE_LEVEL,
         "white_bg_fraction": WHITE_BG_FRACTION,
+        "alternates": {
+            "model": ALT_SCORER_MODEL,
+            "prompts": PROMPT_SET_VERSION,
+            "scoring": SCORING_VERSION,
+            "max_non_product": ALT_MAX_NON_PRODUCT,
+            "scene_tag_threshold": SCENE_TAG_THRESHOLD,
+            "room_shot": [ROOM_SHOT_MAX_WHITE, ROOM_SHOT_MIN_SCENE],
+            "flat_graphic": sorted(FLAT_GRAPHIC_CATEGORIES),
+        },
     }
     sd = stage_dir(
         paths.derived_dir, STAGE, stage_key(STAGE, CODE_VERSION, params, {"ingest": ingest_sd.key})
@@ -297,12 +519,18 @@ def run(
     t_read = time.perf_counter() - t0
     n_workers = workers or max(1, (os.cpu_count() or 2) - 1)
     t1 = time.perf_counter()
-    if n_workers == 1:
-        results = [process_one(j) for j in jobs]
-    else:
-        with ProcessPoolExecutor(max_workers=n_workers) as ex:
-            results = list(ex.map(process_one, jobs, chunksize=16))
+    results = _process_all(jobs, n_workers)
     t_proc = time.perf_counter() - t1
+    t2 = time.perf_counter()
+    results, alt_stats = select_alternates(
+        results,
+        {r["item_id"]: r for r in items},
+        tar.read_many,
+        sd.path,
+        scorer or _default_scorer(device),
+        workers=n_workers,
+    )
+    t_alt = time.perf_counter() - t2
     kept = sorted((r for r in results if "rejected" not in r), key=lambda r: r["item_id"])
     rejected = sorted((r for r in results if "rejected" in r), key=lambda r: r["item_id"])
     with (sd.path / "images.jsonl").open("w", encoding="utf-8") as fh:
@@ -339,9 +567,11 @@ def run(
             "n_white_background": sum(
                 1 for r in kept if r["bg_white_fraction"] >= WHITE_BG_FRACTION
             ),
+            "alternates": alt_stats,
             "workers": n_workers,
             "seconds_read": round(t_read, 2),
             "seconds_process": round(t_proc, 2),
+            "seconds_alternates": round(t_alt, 2),
         }
     )
     return sd
