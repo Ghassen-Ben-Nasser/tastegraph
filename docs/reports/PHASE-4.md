@@ -3,7 +3,7 @@
 **Date:** 2026-12-30 · **Plan days:** 8–9 · **Status:** done. Findings are in `docs/review/findings.md`.
 
 ## Method
-- Four independent reviewers covered the whole codebase: correctness/architecture, security, ML/eval methodology, and UX of the running app. The UX reviewer drove the app in Claude in Chrome plus Playwright on mobile.
+- Four independent reviewers covered the whole codebase: correctness/architecture, security, ML/eval methodology, and UX of the running app. The UX reviewer drove the app in Chrome plus Playwright on mobile.
 - Each was told **not** to read the builders' reports, reviews or QA notes before forming findings: they got the code, not the conclusions.
 - An adversarial verifier per reviewer then tried to refute every finding by reproducing it.
 

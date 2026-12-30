@@ -16,7 +16,7 @@
   - axe runs on every page and state, plus visual snapshots.
   - `--repeat-each=3`: 285 passed, 0 failed.
   - It found 4 web bugs (missing h1s, two serious axe violations and a third), all fixed with tests.
-- **Exploratory QA** in Claude in Chrome and on an iPhone 13 profile:
+- **Exploratory QA** in Chrome and on an iPhone 13 profile:
   - Performance: one 76 ms long task, zero layout shift except on Evaluation (0.091), and no console errors.
   - GIFs and notes are in `docs/qa/phase3/explore/`.
   - It surfaced state-consistency bugs (two different lists for one session, no Profile refresh after a Lab switch, inconsistent facet names), all fixed.

@@ -1,7 +1,7 @@
 # Phase 3 exploratory QA: notes
 
 **Date:** 2026-12-30 · **Build:** ff63ba3, clean clone, `make up && make seed` (full catalog, 4,664 items), compose project `tg-p3exp`
-**Browsers:** Claude in Chrome at 1440×900 (desktop). Playwright Chromium with the iPhone 13 profile (390×844, DPR 3) for the phone pass; Chrome would not resize below 500 px.
+**Browsers:** Chrome at 1440×900 (desktop). Playwright Chromium with the iPhone 13 profile (390×844, DPR 3) for the phone pass; Chrome would not resize below 500 px.
 **Sessions:** desktop `bc3024a2…` (10 swipes, 12 pairs, 1 grid, recommendations, why, profile edits, Lab switch hybrid → B, Evaluation). Mobile: a fresh session with the same journey, plus API-down, unknown-session and 404 states.
 
 ## Measured (PerformanceObserver in the page)

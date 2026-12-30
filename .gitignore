@@ -50,7 +50,6 @@ test-results/
 .env.*
 !.env.example
 *.pem
-.claude/settings.local.json
 
 # --- os / editors
 .DS_Store

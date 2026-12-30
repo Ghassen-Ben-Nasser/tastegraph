@@ -4,7 +4,7 @@ Scope: HEAD `e07faf6`. Four independent reviewers (correctness, security, ml-met
 
 Severity scale: **blocker** breaks the demo or safety. **major** would be noticed by a demanding client or reviewer, or produces wrong numbers. **minor** is everything else.
 
-Scratch evidence (test harnesses, scripts, screenshots) is under `/private/tmp/claude-601/s/386490371734/scratchpad/p4-*/`.
+Scratch evidence (test harnesses, scripts, screenshots) was kept locally and is not part of the repository.
 
 ## Summary
 

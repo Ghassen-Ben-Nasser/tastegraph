@@ -106,7 +106,7 @@ Parallel agents in git worktrees, each with a self-contained brief:
 ## Phase 3 — Day 8: QA
 - Playwright: desktop Chromium + mobile viewport. Full journey, swipe gestures, keyboard-only flow, profile edit → recs change, refresh resumes, Lab switch, network-failure scenario.
 - axe on every page; visual regression snapshots of key screens.
-- Exploratory QA in a real browser (Claude in Chrome): jank, layout shift, copy, focus order. Screenshots/GIFs → `docs/qa/`.
+- Exploratory QA in a real browser (Chrome): jank, layout shift, copy, focus order. Screenshots/GIFs → `docs/qa/`.
 - Lighthouse desktop (≥90 perf/a11y/best practices); Locust/k6 50 concurrent sessions → `docs/perf.md`.
 
 ## Phase 4 — Days 8–9: Independent reviews (4 parallel agents, given code not conclusions)
