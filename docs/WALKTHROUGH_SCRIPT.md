@@ -13,7 +13,7 @@ spoken comes from a committed report. The source is named under each segment.
 | 5:30–6:30 | 5. Architecture and production considerations | 1 min |
 | 6:30–7:30 | 6. What I'd do next with a real catalog | 1 min |
 
-Live demo URL: https://tastegraph-delta.vercel.app (or record against the local stack).
+Live demo URL: https://tastegraph.gbncoretech.com (or record against the local stack).
 
 ## Pre-recording checklist
 

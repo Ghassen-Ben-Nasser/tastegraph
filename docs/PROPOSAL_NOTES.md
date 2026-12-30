@@ -4,7 +4,7 @@ Material for the application: what was built, the measured results, and drafted 
 screening questions. Every number here comes from a committed report or a command shown next to
 it. If something has not been measured, it says TBD.
 
-- Live demo: https://tastegraph-delta.vercel.app
+- Live demo: https://tastegraph.gbncoretech.com
 - Walkthrough video: TBD (being recorded). The script is in [WALKTHROUGH_SCRIPT.md](WALKTHROUGH_SCRIPT.md).
 - Repository: https://github.com/Ghassen-Ben-Nasser/tastegraph
 
@@ -248,7 +248,7 @@ manifest (`data/derived/ingest/160165acd12d09cc/manifest.json`, rebuilt by `make
 >   (it often shows one look where a designer has two). That is mitigated in the UI and
 >   documented as a limit, after a pre-registered tuning round in which no fix qualified.
 >
-> Demo: https://tastegraph-delta.vercel.app. Walkthrough video: TBD (being recorded). Code:
+> Demo: https://tastegraph.gbncoretech.com. Walkthrough video: TBD (being recorded). Code:
 > https://github.com/Ghassen-Ben-Nasser/tastegraph.
 
 Sources for the numbers in this answer: [RESULTS.md](eval/RESULTS.md) (sessions),

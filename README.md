@@ -9,7 +9,7 @@ their aesthetic in words. Six preference-learning strategies sit behind one inte
 compared in a simulation harness with pre-registered rules, and the one served by default was
 picked by a rule written before the run.
 
-- **Live demo:** https://tastegraph-delta.vercel.app (web on Vercel, API on Fly.io in iad, images on Tigris)
+- **Live demo:** https://tastegraph.gbncoretech.com (web on Vercel, API on Fly.io in iad, images on Tigris)
 - **Walkthrough video:** TBD (being recorded). The script is in [`docs/WALKTHROUGH_SCRIPT.md`](docs/WALKTHROUGH_SCRIPT.md).
 - **Catalog:** 3,465 cleaned products from the Amazon Berkeley Objects dataset (CC BY 4.0), see [`DATA_LICENSE.md`](DATA_LICENSE.md).
 
