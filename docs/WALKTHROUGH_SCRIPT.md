@@ -13,7 +13,7 @@ spoken comes from a committed report. The source is named under each segment.
 | 5:30–6:30 | 5. Architecture and production considerations | 1 min |
 | 6:30–7:30 | 6. What I'd do next with a real catalog | 1 min |
 
-Live demo URL: TBD (after deployment). Until then, record against the local stack.
+Live demo URL: https://tastegraph-delta.vercel.app (or record against the local stack).
 
 ## Pre-recording checklist
 
@@ -259,7 +259,8 @@ there is time, scroll to "Deployment view" and "Production considerations".
 >
 > On performance: under 50 concurrent sessions on the current catalog, the slowest p95 was
 > 39 milliseconds for the next item, against 120, and 131 for recommendations, against 300,
-> with no errors.
+> with no errors. On a busy laptop that number moves: two repeats gave 172 and 420
+> milliseconds, so the recommendations path is the first thing I would optimise.
 > Lighthouse gives 97 to 99 on every page. The evaluation page used to score 90 because it
 > loaded an 8-megabyte report. It now loads a summary with the same numbers and scores 96. The deployment target and its config templates
 > are written, but nothing is deployed yet.

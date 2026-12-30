@@ -5,7 +5,7 @@
 # this file it would try to upload data/ (many GiB), .venv, node_modules and infra/.env.prod.
 # Allowlist: ignore everything at the root, then re-include only what the web build needs:
 # the web app, the workspace package it imports, the pnpm installer its install command runs,
-# and the workspace manifests. Check the list with `node scripts/ci/vercel_files.mjs`.
+# and the workspace manifests. Check the list with `uv run python scripts/ci/vercel_files.py`.
 /*
 !/apps
 /apps/*

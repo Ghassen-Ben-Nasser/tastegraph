@@ -468,7 +468,8 @@ limit store for more than one replica.
 Brief budgets: next-item selection p95 < 120 ms and recommendations p95 < 300 ms server-side,
 FCP < 1.5 s. Measured on an Apple M3 Pro, with k6 and the stack on the same host over loopback,
 50 concurrent sessions, 5 minutes steady. The first rows are the Phase 7 re-run on the current
-build (commit `cf35913`) and the 3,465-item catalog (`pv2-af83dde02a35`). The rows marked
+build (images from commit `cf35913`; the serving-code changes since then are off the measured
+request path, perf.md) and the 3,465-item catalog (`pv2-af83dde02a35`). The rows marked
 "Phase 3" are from the earlier 4,447-item catalog (`pv2-6bf62ff330e9`). Source:
 [`docs/perf.md`](perf.md), which has the commands, raw outputs and machine details.
 
@@ -476,10 +477,9 @@ build (commit `cf35913`) and the 3,465-item catalog (`pv2-af83dde02a35`). The ro
 |---|---|---|---|
 | `GET …/next` (swipe / pair / grid), `hybrid`, current build | < 120 ms | 16.0–39.0 ms | perf.md "Phase 7 re-run", P7-1 |
 | `POST …/events` plus the next selection, one round trip, `hybrid`, current build | < 120 ms | 19.1–33.5 ms | perf.md P7-1 |
-| `GET …/recommendations?n=24`, `hybrid`, current build | < 300 ms | 131.3 ms (p99 435.7 ms; 98.4% within 300 ms server side) | perf.md P7-1 |
+| `GET …/recommendations?n=24`, `hybrid`, current build | < 300 ms | 131.3 ms (p99 435.7 ms; 98.4% within 300 ms server side). Repeats: 420.4 ms (89.9% within 300 ms) and 172.1 ms (98.6%) | perf.md P7-1, P7-3, P7-4 |
 | Errors, `hybrid`, current build | — | 0 of 14,530 requests | perf.md P7-1 |
-| `bayes_bt`, current build | as above | next ≤ 19.5 ms, recommendations 46.3 ms, but the grid event reached 141.0 ms during a host disk stall; clean re-run **TBD** | perf.md P7-2 |
-| Other strategies (A, C, baselines), current build | — | **TBD** | — |
+| Other strategies, current build, one run each: slowest next / slowest event + next / recommendations | as above | `bayes_bt` 41.4 / 54.7 / 109.2 ms; `multifacet` 66.1 / 64.6 / **351.7 ms (over budget)**; `rocchio_mmr` 43.9 / 35.2 / 61.9 ms; `popularity` 19.0 / 23.9 / 49.8 ms; `random` 17.0 / 20.6 / 17.3 ms; 0 errors in every run | perf.md P7-5 to P7-9 |
 | `GET …/next` (swipe / pair / grid), Phase 3 | < 120 ms | 11.0–17.5 ms | perf.md runs 1–2 |
 | `POST …/events` plus the next selection, Phase 3 | < 120 ms | 14.2–23.4 ms | perf.md runs 1–2 |
 | `GET …/recommendations?n=24`, Phase 3 | < 300 ms | 18.1 ms (`bayes_bt`), 34.4 ms (`hybrid`) | perf.md runs 1–2 |
@@ -493,14 +493,17 @@ build (commit `cf35913`) and the 3,465-item catalog (`pv2-af83dde02a35`). The ro
 
 What these numbers do not cover:
 
-- On the current build, `hybrid` recommendations p95 rose from 34.4 ms (Phase 3) to 131.3 ms,
-  and about 1.6% of them took longer than 300 ms server side. That is in line with the in-process
-  `hybrid` recommend p95 of 50.4 ms. The slowdown is not `hybrid`-only: `bayes_bt`
-  recommendations also went from p95 18.1 ms to 46.3 ms (p50 8.7 to 18.5 ms) on the current
-  build, while the p50 of every other endpoint was equal to Phase 3 or up to 1.1 ms lower. That points at work
-  common to every strategy, such as the served-page rules (category coverage reads 240 ranks
-  deep), but neither run isolates it: **TBD**. The budget still holds at p95, with less
-  headroom than before. The saturation rows were not repeated on the current build: **TBD**.
+- On the current build, `hybrid` recommendations p95 rose from 34.4 ms (Phase 3) to 131.3 ms
+  in the best run, and about 1.6% of them took longer than 300 ms server side. That is in line
+  with the in-process `hybrid` recommend p95 of 50.4 ms. The slowdown is not `hybrid`-only:
+  `bayes_bt` recommendations also went from p95 18.1 ms (Phase 3) to 46.3 ms (P7-2) and
+  109.2 ms (P7-5). That points at work common to every strategy, such as the served-page rules
+  (category coverage reads 240 ranks deep), but no run isolates it: **TBD**.
+- The same `hybrid` run repeated three times gave a recommendations p95 of 131.3, 420.4 and
+  172.1 ms on the shared laptop, so the 300 ms budget is not reliably met at 50 sessions there,
+  and one run per strategy cannot rank strategies that are close. `multifacet` (C, not served)
+  was over budget in its one run (351.7 ms). The saturation rows were not repeated on the
+  current build: **TBD**.
 - There is no network round trip, and client and server share the CPU. Every number is from a
   full M3 Pro core; a Fly `shared-cpu-1x` has a 6.25% CPU baseline once its burst balance is
   spent (docs/DEPLOY.md §8). Latency on a deployment host is **TBD (after deployment)**.

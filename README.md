@@ -9,8 +9,8 @@ their aesthetic in words. Six preference-learning strategies sit behind one inte
 compared in a simulation harness with pre-registered rules, and the one served by default was
 picked by a rule written before the run.
 
-- **Live demo:** TBD (after deployment)
-- **Walkthrough video:** TBD (after deployment). The script is in [`docs/WALKTHROUGH_SCRIPT.md`](docs/WALKTHROUGH_SCRIPT.md).
+- **Live demo:** https://tastegraph-delta.vercel.app (web on Vercel, API on Fly.io in iad, images on Tigris)
+- **Walkthrough video:** TBD (being recorded). The script is in [`docs/WALKTHROUGH_SCRIPT.md`](docs/WALKTHROUGH_SCRIPT.md).
 - **Catalog:** 3,465 cleaned products from the Amazon Berkeley Objects dataset (CC BY 4.0), see [`DATA_LICENSE.md`](DATA_LICENSE.md).
 
 ![The journey: browse, compare, pick, profile, recommendations, Lab](docs/media/journey.gif)
@@ -176,7 +176,11 @@ p95 of 3.8 ms for choosing the next item and 50.4 ms for a page of recommendatio
 Through the real API, on the current build and the full 3,465-item catalog, a k6 load test with
 50 concurrent `hybrid` sessions for 5 minutes measured next-item p95 16.0–39.0 ms (target
 120 ms) and recommendations p95 131.3 ms (target 300 ms; p99 435.7 ms), with 0 errors in 14,530
-requests. The other strategies were not re-run on this build: TBD
+requests. Two repeats on the same shared laptop gave recommendations p95s of 420.4 and
+172.1 ms, so that budget is not reliably met there. All six strategies were run once each with 0
+errors: next-item p95 ≤ 66.1 ms for every strategy (one run each; the `hybrid` repeat P7-3 reached 81.8 ms); recommendations p95 109.2 ms (`bayes_bt`),
+351.7 ms (`multifacet`, over budget; it is not served), 61.9 ms (`rocchio_mmr`), 49.8 ms
+(`popularity`), 17.3 ms (`random`). Latency on a deployment host is TBD
 ([`docs/perf.md`](docs/perf.md#phase-7-re-run-on-the-current-build-2026-12-30)).
 
 **Lighthouse (desktop).** On the earlier full catalog: 97–99 performance, 100 accessibility and

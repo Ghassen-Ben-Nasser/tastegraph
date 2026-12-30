@@ -22,9 +22,12 @@ or when a variable is missing.
 
 ## 0. What was tested locally (Phase 7, 2026-12-30)
 
-`infra/docker-compose.prod.yml` runs the production images the way production runs them. It ran
-on a clean clone of the repository (HEAD `cf35913` plus the Phase 7 changes), under compose
-project `tg-p7p`.
+`infra/docker-compose.prod.yml` runs the production images the way production runs them. The
+table below is the run on the **post-fix images**: a clean `git clone` of HEAD `7e6b8c6` (after
+every Phase 7 fix pass), compose project `tg-p7b`, ports moved as RUNBOOK §2 describes
+(`COMPOSE_PROJECT_NAME=tg-p7b POSTGRES_PORT=54500 MINIO_PORT=59500 MINIO_CONSOLE_PORT=60501
+API_PORT=60500 WEB_PORT=56500`). The first run, on the images before the fix passes (HEAD
+`cf35913` plus changes, project `tg-p7p`), is given in parentheses where it differs.
 
 The prod stack differs from the dev stack as follows:
 
@@ -50,38 +53,45 @@ make down-prod    # down -v --rmi local
 
 Measured results (the command for each is in brackets):
 
-| Check | Result |
+| Check | Result (post-fix run, `tg-p7b`) |
 |---|---|
-| `make up-prod`, image layers already cached | 46.7 s wall (`/usr/bin/time`). A cold-cache build was not timed. |
-| `make seed-prod` | `[seed] done in 209.5s`. 3,465 items, 10,395 embeddings, 20,542 media objects uploaded through `S3Store` in 78.3 s (load stage manifest). |
-| `/v1/health`, `/v1/ready` | 200, 200: `{"status":"ready","checks":{"database":"ok","migrations":"ok","catalog":"ok"}}` |
+| `make up-prod` | 593.8 s wall (`/usr/bin/time`), a **cold** build: the build log shows the base-image layers pulled again and every pnpm and uv package downloaded, with pnpm warning of tarball speeds under 50 KiB/s. A warm rebuild was not timed. (First run, layers cached: 46.7 s.) |
+| `make seed-prod` | `[seed] done in 233.1s` (238.3 s wall). 3,465 items, 10,395 embeddings, 20,542 media objects uploaded through `S3Store` in 41.5 s (load stage manifest). Pipeline stages came from the cache (`TASTEGRAPH_DERIVED_DIR` / `TASTEGRAPH_ABO_DIR` of the main tree). |
+| `make smoke-prod` | 32 checks `ok`, 0 `FAIL`, then the journey specs; `prod smoke: all checks passed`, 73.3 s wall |
+| `/v1/health`, `/v1/ready`, `/v1/serving` | 200, 200, 200. Ready: `{"status":"ready","checks":{"database":"ok","migrations":"ok","catalog":"ok"}}` |
 | `/docs`, `/redoc` | 404, 404. `/openapi.json`: 200, a decision recorded in ADR-0009 Phase 7. |
 | `/metrics` | 404 without the token, 200 with it |
-| CORS preflight | `Access-Control-Allow-Origin: http://localhost:56000` for the web origin; no header for `https://evil.example` |
-| Image URL served to a new session | `http://localhost:59000/tastegraph-images/img/<hash>/1024.webp` returns 200, `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable` |
-| Web headers (`curl -D -`) | CSP (`img-src 'self' data: blob: http://localhost:59000 http://localhost:60000`; `connect-src 'self' http://localhost:60000`), Permissions-Policy, `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`; no `X-Powered-By` |
-| Container users (`docker exec … id`) | api `uid=10001(app)`, web `uid=1000(node)`. Both run with a read-only root filesystem, and writing to `/app` is denied. |
-| DB role | `rolsuper = f`. `CREATE TABLE` as the app role is denied. The server process has no owner URL in its environment. |
-| Migrate job | exit 0. Re-running it with no image entrypoint (`--entrypoint tastegraph-migrate`) is a no-op, exit 0. With a bad URL it fails non-zero after its retries. |
-| Playwright journey (`make smoke-prod`) | 10 passed, 2 skipped (each device skips the other's input test), 1.3 min. A later run on the same stack had 1 flaky test: mobile `full-flow.spec.ts` failed once and passed on retry (9 passed, 1 flaky, 4.1 min). It is a race in the test, not the app: the app had moved on to the next screen while the test still clicked a grid tile that had been detached. The fix pass made those mobile grid taps stage-aware (`tapUnlessStageEnded`, as the swipe and pair taps already were); not re-run yet: TBD. |
-| Full Playwright suite on the prod stack | 102 passed, 14 skipped, 0 failed, 6.8 min (`playwright test --ignore-snapshots`, one worker) |
-| API memory (2 s `docker stats` samples during seed and the full suite) | peak 479.5 MiB of the 1 GiB limit. No OOM kill, 0 restarts. A catalog hot-reload peak (two catalog copies held at once) was not exercised: **TBD**, measured in §8 before production. |
-| API restart to `/v1/ready` 200 | 5.6 s and 4.5 s (two runs, `docker restart`; host 1-min load about 13), on a full core. On a Fly shared vCPU the catalog load also draws on the burst balance: TBD. |
-| Image sizes | api 635 MB, web 401 MB (`docker image ls`, unpacked). Content size 136.9 MB and 92.5 MB (`docker image inspect .Size`). |
-| `GET /v1/eval/report` | 200, 8,318,750 bytes. The report is now baked into the API image. |
-| Vercel commands, run as Vercel would in `apps/web` | `installCommand` 31.3 s (verified pnpm 12.18.0); `buildCommand` (`pnpm build`) 15.0 s, exit 0. The built CSP carried the production API and media origins. |
+| CORS preflight | `Access-Control-Allow-Origin: http://localhost:56500` for the web origin; no header for `https://evil.example` |
+| Image URL served to a new session | `http://localhost:59500/tastegraph-images/img/<hash>/1024.webp` returns 200, `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable` |
+| Web headers (`curl -D -`) | CSP (`img-src 'self' data: blob: http://localhost:59500 http://localhost:60500`; `connect-src 'self' http://localhost:60500`), Permissions-Policy, `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`; no `X-Powered-By` |
+| Container users (`docker exec … id`) | api `uid=10001(app)`, web `uid=1000(node)`. Both run with a read-only root filesystem (`ReadonlyRootfs=true`), and writing to `/app` is denied. |
+| Migrate job (`migrate.sh`: wait, alembic, grants) | exit 0; log: `Running upgrade -> 0001_initial`, `tastegraph-grants: tastegraph_app narrowed to the API's tables`, `tastegraph-migrate: schema at head`. Re-run through the entrypoint and with `--entrypoint tastegraph-migrate`: both exit 0, no-op. Against a closed port (`TASTEGRAPH_MIGRATE_ATTEMPTS=3`, `TASTEGRAPH_MIGRATE_RETRY_S=0.5`): `database unreachable after 3 attempts`, exit 1, about 3 s including container start. |
+| DB role | `rolsuper = f`. `CREATE TABLE` as the app role is denied; `DELETE FROM items` and `UPDATE alembic_version` give `permission denied`. The API server process has no `TASTEGRAPH_MIGRATION_DATABASE_URL` in its environment. |
+| DB role grants (`information_schema.role_table_grants`) | SELECT on `alembic_version`, `embeddings`, `item_images`, `items`, `projection_points`, `projections`; DELETE/INSERT/SELECT/UPDATE on `sessions`; INSERT/SELECT/UPDATE on `strategy_states`; INSERT/SELECT on `events`. Identical to the set the pgserver check below found. |
+| Playwright journey specs, desktop + mobile (`full-flow.spec.ts happy-path.spec.ts`, one worker), 3 runs | run 1 (in `make smoke-prod`): 10 passed, 2 skipped, 1.2 min; run 2: 10 passed, 2 skipped, 1.0 min; run 3: 10 passed, 2 skipped, 59.9 s. **0 flaky, 0 retries** in all three: the mobile `full-flow.spec.ts` flake of the first run (a detached grid tile) did not recur after the `tapUnlessStageEnded` fix. |
+| Full Playwright suite on the prod stack | 101 passed, 14 skipped, **1 flaky**, 0 failed, 6.6 min (`playwright test --ignore-snapshots`, one worker). The flaky test was mobile `profile-recs.spec.ts:84` "muting a facet removes its pieces": its first try threw in the test's seeding helper (`seedTwoTastes`: "no category pair produced a session the check accepts"), and the retry passed. It is a different test from the earlier flake, and the error is in test setup, before any assertion on the app. (First run: 102 passed, 14 skipped.) |
+| API memory (2 s `docker stats` samples from seed through the full suite and two restarts) | peak 512.5 MiB of the 1 GiB limit (web peak 133.3 MiB). No OOM kill, 0 restarts. A catalog hot-reload peak (two catalog copies held at once) was not exercised: **TBD**, measured in §8 before production. |
+| API restart to `/v1/ready` 200 | 4.8 s and 4.4 s (two runs, `docker restart`; host 1-min load about 3.7), on a full core; `/v1/serving` 200 afterwards. On a Fly shared vCPU the catalog load also draws on the burst balance: TBD. |
+| Image sizes | api 635 MB, web 401 MB (`docker image ls`, unpacked). Content size 136.9 MB and 92.5 MB (`docker image inspect .Size`: 136,945,583 and 92,513,528 bytes). |
+| `GET /v1/eval/report` | Not re-measured on this run. First run: 200, 8,318,750 bytes, from the report baked into the API image. |
+| Vercel commands on the **reduced tree** (only the 194 files, 2.02 MB, that `scripts/ci/vercel_files.py` lists for a clean clone, copied to an empty directory; run in its `apps/web` with `CI=1 VERCEL=1`) | `installCommand` exit 0, 4.3 s with a warm pnpm store (`install-pnpm: pnpm 12.18.0 installed (sha512 verified)`); `buildCommand` (`pnpm build`) exit 0, 10.2 s. The built CSP carried the given origins (`connect-src 'self' https://<api>`; `img-src ... https://<media> https://<api>`). With `VERCEL_ENV=production` and no `NEXT_PUBLIC_*` origins the build fails, exit 1, `NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MEDIA_URL must be set`; with them, exit 0. The install command ran with an empty npm global prefix (`NPM_CONFIG_PREFIX`): on this workstation the global `pnpm` is a corepack symlink, and `npm install -g` over it stops with `EEXIST`. |
 | `vercel.json` (now `apps/web/vercel.json`) | valid against `https://openapi.vercel.sh/vercel.json` (jsonschema 4.25.1, 0 errors; a misspelled key is rejected). Re-validated after the fix pass: jsonschema 4.26.0, 0 errors; `fly.toml` with its new `[checks.ready]` likewise 0 errors, and `type = "bogus"` there is rejected. |
 | `fly.toml` | parses (`tomllib`); valid against SchemaStore's `fly.json` (0 errors; a bad port and a bad `auto_stop_machines` are rejected) |
 
-The Vercel CLI and flyctl are not installed here, and `vercel build` needs a linked project, so
-neither CLI was run.
+The Vercel CLI and flyctl are installed on this workstation now (`/opt/homebrew/bin/flyctl`,
+`vercel` under Node 22.20.0), but neither has been run against an account or project yet, and
+`vercel build` needs a linked project. None of the results above comes from either CLI.
 
-**Phase 7 fix pass (review findings DS-P7-*, DC-*):** the changes since the run above were
-tested with unit tests and static checks only (`make test-py`, `make test-web`, `next build`).
-The prod stack was **not** brought up again: Docker Desktop was not answering and the shared
-disk was below the 5 GiB floor. Re-running `make up-prod && make seed-prod && make smoke-prod`
-on a clean copy is TBD. The new smoke checks are the `/v1/serving` probe and the API role's
-grants.
+With Docker answering again, `make test-py` ran the Docker-backed API tests too: 1,299 passed,
+7 skipped, 127.1 s (coverage 98.14%). The 7 skips are opt-in tests that need
+`TG_TEST_DATABASE_URL` (5), `TG_TEST_S3_ENDPOINT` (1) or `TG_TEST_MODELS=1` (1); during the
+Docker outage it was 1,174 passed, 132 skipped.
+
+**Phase 7 fix pass (review findings DS-P7-*, DC-*):** at the time, the changes since the first
+run were tested with unit tests and static checks only (`make test-py`, `make test-web`,
+`next build`): Docker Desktop was not answering and the shared disk was below the 5 GiB floor.
+The container re-run on a clean copy was done afterwards; it is the `tg-p7b` table above. The
+new smoke checks are the `/v1/serving` probe and the API role's grants, and both passed there.
 
 Instead, the database parts were checked without Docker, against a throwaway PostgreSQL 16 with
 pgvector 0.6.2 (the `pgserver` wheel, on 127.0.0.1, deleted afterwards):
@@ -99,12 +109,11 @@ pgvector 0.6.2 (the `pgserver` wheel, on 127.0.0.1, deleted afterwards):
 - `migrate.sh` against a closed port with 3 attempts 0.5 s apart exited 1 after 1.2 s.
   Against a missing database it exited 2 at once (0.2 s), with no retry.
 
-**Final fix pass (verification findings VER-P7-01 to VER-P7-04):** still no container run.
-`docker info` hung again (stopped after 2 min) and the disk had 3.1 GiB free (`df -h /`), below
-the 5 GiB floor, so the prod stack (`make up-prod && make seed-prod && make smoke-prod`) on the
-post-fix images, and whether the mobile `full-flow.spec.ts` flake is gone, remain **TBD**. Run
-them before the first deploy; the table above describes the images before the fix pass. Checked
-instead, against a throwaway PostgreSQL 16 with pgvector from the `pgserver` wheel on
+**Final fix pass (verification findings VER-P7-01 to VER-P7-04):** at the time there was no
+container run: `docker info` hung (stopped after 2 min) and the disk had 3.1 GiB free. After
+Docker Desktop was restarted and disk freed (`df -h /`: 129 GiB available), the prod stack ran on the post-fix
+images (the `tg-p7b` table above): all smoke checks passed, and the mobile `full-flow.spec.ts`
+flake did not recur in 3 journey runs. Checked before that, against a throwaway PostgreSQL 16 with pgvector from the `pgserver` wheel on
 127.0.0.1 (deleted afterwards):
 
 - `TG_TEST_DATABASE_URL=... make test-ci-scripts`: 64 passed, 0 skipped. The DB-role test now
@@ -418,7 +427,10 @@ Checks that write to production or load it **[GO-AHEAD]**:
   the deployed API, and compare p95 to the budgets (next < 120 ms, recommendations < 300 ms).
   If they break once the balance is spent, move to `performance-1x` ($33.00/month with 2 GB in
   `iad`/`ewr`, docs.fly.io/about/pricing, read 2026-12-30) and re-run. A local approximation is
-  `API_CPU_LIMIT=0.0625 make up-prod`; it was not run (Docker Desktop was not answering).
+  `API_CPU_LIMIT=0.0625 make up-prod`; it has not been run: **TBD**. The local baseline, on a
+  full core and a shared laptop, is in [perf.md "Phase 7 re-run"](perf.md#phase-7-re-run-on-the-current-build-2026-12-30):
+  for the served `hybrid` strategy at 50 sessions, the recommendations p95 was 131.3, 420.4 and
+  172.1 ms in three runs, so there is little headroom under 300 ms before any CPU throttling.
   Production latency stays **TBD** until this check ran.
 - **Memory peak during a catalog hot reload (review DS-P7-03).** Measure it on the local prod
   stack first (no go-ahead needed): with `make up-prod && make seed-prod` running, sample

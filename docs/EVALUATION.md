@@ -624,10 +624,11 @@ jq -r '.latency.main | to_entries[] | [.key, .value.select_next.p95_ms, .value.r
 Through the real API (50 concurrent sessions, 5 minutes, k6), [perf.md](perf.md#phase-7-re-run-on-the-current-build-2026-12-30)
 re-ran the load test on the current build and catalog in Phase 7. For `hybrid` (the served
 default): next-item p95 16.0–39.0 ms against the 120 ms budget, recommendations p95 131.3 ms
-(p99 435.7 ms) against 300 ms, 0 errors in 14,530 requests. For `bayes_bt`: recommendations p95
-46.3 ms and next-item p95 11.0–19.5 ms, but a host disk stall near the end of that run lifted
-its tail (grid event p95 141.0 ms), so a clean re-run is TBD. The other strategies were not
-load-tested on this build: TBD. The earlier Phase 3 run, on the 4,447-item catalog, measured
+(p99 435.7 ms) against 300 ms, 0 errors in 14,530 requests; two repeats of that run gave
+recommendations p95s of 420.4 and 172.1 ms on the same shared laptop. The other strategies, one
+run each with 0 errors, had recommendations p95s of 109.2 ms (`bayes_bt`), 351.7 ms
+(`multifacet`, over budget), 61.9 ms (`rocchio_mmr`), 49.8 ms (`popularity`) and 17.3 ms
+(`random`), and next-item p95s of at most 66.1 ms (the `hybrid` repeat P7-3 reached 81.8 ms). The earlier Phase 3 run, on the 4,447-item catalog, measured
 recommendations p95 18.1 ms (`bayes_bt`) and 34.4 ms (`hybrid`); both strategies' recommendations
 are slower on the current build.
 

@@ -1,6 +1,6 @@
 # Phase 7 report: deployment prep (local only)
 
-**Date:** 2026-12-30 · **Plan day:** 12 · **Status:** done, with one check still open (needs Docker) · **Commit:** 6f85370
+**Date:** 2026-12-30 · **Plan day:** 12 · **Status:** done; the container re-run and the remaining k6 runs were done in Phase 7b (see "Phase 7b update" below) · **Commit:** 6f85370
 
 Nothing was deployed, pushed or paid for, and no cloud account was created or logged into.
 
@@ -47,19 +47,46 @@ Nothing was deployed, pushed or paid for, and no cloud account was created or lo
 - The final fixer fixed the first and third. The DB parts were checked against a throwaway Postgres outside Docker.
 
 ## Still open
-1. **VER-P7-02: the post-fix images have not run in containers.** Docker Desktop stopped answering during the load test, and the disk is at about 3 GiB free.
-   - Once Docker answers and the disk has ≥ 5 GiB free, run `make up-prod && make seed-prod && make smoke-prod && make down-prod` on a clean copy, then update the DEPLOY.md §0 table.
-2. The k6 runs for `bayes_bt`, C, A, popularity and random were cut short by the same Docker failure. Only hybrid has full numbers on the current catalog.
-3. CI green on GitHub (DoD 6) and the actual deploys need your go-ahead.
-4. QA3-X06 is still deferred, as disclosed.
+Items 1 and 2 of the original list are done (Phase 7b, after Docker Desktop was restarted and disk freed):
+
+- ~~VER-P7-02: the post-fix images have not run in containers.~~ **Done.** The post-fix images ran on a clean copy as compose project `tg-p7b` (`make up-prod`, `seed-prod`, `smoke-prod`, `down-prod`: all smoke checks passed, results in the DEPLOY.md §0 table), and the verifier repeated the container check as `tg-p7bv`.
+- ~~The k6 runs for `bayes_bt`, C, A, popularity and random were cut short.~~ **Done.** P7-3 to P7-9 ran in a second sitting: two `hybrid` repeats (P7-3, P7-4) and one run each of `bayes_bt`, `multifacet` (C), `rocchio_mmr` (A), `popularity` and `random` (P7-5 to P7-9). Numbers: perf.md "Phase 7 re-run"; raw files `scripts/perf/results/k6-p7r-*.json`.
+
+Still open:
+1. **`hybrid` recommendations p95 spread.** Three runs of the same build and load gave 131.3, 420.4 and 172.1 ms (budget 300 ms; P7-3 was over). Tighter numbers need repeated runs on a quiet or deployment host: TBD.
+2. **C (`multifacet`) is over the recommendations budget:** p95 351.7 ms in its one run (P7-6). C is not served.
+3. **Cause of the recommendations regression** against Phase 3 (`hybrid` 34.4 → 131.3 ms, `bayes_bt` 18.1 → 109.2 ms p95): not isolated, TBD.
+4. **Lighthouse on the full catalog:** not run, TBD. The latest scores are still the Phase 6 ones on the synthetic catalog.
+5. **`API_CPU_LIMIT=0.0625 make up-prod`** (the local stand-in for a spent Fly burst balance, DEPLOY.md §8): not run, TBD.
+6. CI green on GitHub (DoD 6) and the actual deploys need your go-ahead.
+7. QA3-X06 is still deferred, as disclosed.
 
 ## My verification (Docker was hung, so the DB-backed tests skipped)
 | Check | Result |
 |---|---|
 | `make lint`, `make typecheck` | clean |
-| `make test-py` | 1,174 passed, 132 skipped (125 more skips than Phase 6: the Docker-backed DB tests could not start) |
+| `make test-py` | at the time: 1,174 passed, 132 skipped (125 more skips than Phase 6: the Docker-backed DB tests could not start). With Docker back: see "Phase 7b update" below |
 | `make test-web` | 265 passed |
 | `next build` | passes |
 | `.vercelignore` dry run | passes |
 | `code_hash()` | fe5dff08a865 (unchanged) |
 | Client-name grep / secret scan / `infra/.env.prod` git-ignored | 0 / 0 / yes |
+
+## Phase 7b update (2026-12-30, after Docker Desktop was restarted and disk freed)
+- **Containers:** the post-fix images ran on a clean copy (`tg-p7b`; DEPLOY.md §0), and the verifier ran the check again (`tg-p7bv`). VER-P7-02 is closed.
+- **k6:** P7-3 to P7-9 completed: the two `hybrid` repeats and one run each of the other five strategies, all with 0 errors (perf.md "Phase 7 re-run").
+  - Next-item p95 was 12.9–66.1 ms in the one-run-each table, and 12.9–81.8 ms over all runs (`hybrid` repeat P7-3, grid).
+- **Docs:**
+  - DEPLOY.md now says flyctl and the Vercel CLI are installed but have not been run against an account or project.
+  - The next-item p95 claims in perf.md, README.md and EVALUATION.md are now scoped to "one run each" and give the P7-3 repeat.
+- **Still running, not ours:** two Postgres containers that this verification did not start, `tg-deploy-pg` (published on `0.0.0.0:55990`, all interfaces) and `competent_payne` (both `pgvector/pgvector:pg16`), were left alone. Whoever started them should bind them to `127.0.0.1` and remove them with `down -v` when done. The five `tastegraph-e2e-*` cache volumes from earlier phases also remain.
+
+| Check (Phase 7b, Docker answering) | Result |
+|---|---|
+| `make lint`, `make typecheck` | clean (exit 0) |
+| `make test-py` | 1,299 passed, 7 skipped, 118.4 s, coverage 98.14%. The 7 skips are opt-in: `TG_TEST_DATABASE_URL` (5), `TG_TEST_S3_ENDPOINT` (1), `TG_TEST_MODELS=1` (1) |
+| `make test-web` | 265 passed (34 files) |
+| `next build` (`apps/web`, `pnpm build`) | exit 0 |
+| `.vercelignore` dry run (`scripts/ci/vercel_files.py`) | 194 files, 2.02 MB, exit 0 |
+| `code_hash()` | fe5dff08a865 (unchanged; no change under `packages/ml` or the eval simulation) |
+| Client-name grep (tracked files) / `infra/.env.prod` git-ignored | 0 / yes |
