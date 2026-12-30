@@ -26,7 +26,7 @@ No ADR-0006 budget was missed at the specified load, so no further server change
 - Apple M3 Pro, 12 cores, 36 GiB (`sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize`), macOS 26.0.1. The machine is shared with other projects; their containers kept running throughout.
 - Docker 29.2.1, VM with 12 CPUs and 7.65 GiB (`docker info`).
 - Stack: a clean copy of the working tree (`git ls-files -co --exclude-standard | rsync --files-from`), compose project `tg-p3perf`, production builds (`next build` standalone server, API image with 1 uvicorn worker, BLAS pinned to 1 thread). Ports: Postgres 55620, MinIO 59620/59621, API 58620, web 53620.
-- Catalog: `make seed`, full catalog: 4,447 items, hi-res variants for all 4,447, projection `pv2-6bf62ff330e9`. Default embedding `hybrid` (SigLIP 2 + DINOv2, 1,536-d); default strategy `bayes_bt` (the compose default in this tree).
+- Catalog: `make seed`, full catalog: 4,447 items, hi-res variants for all 4,447, projection `pv2-6bf62ff330e9`. Default embedding `hybrid` (SigLIP 2 + DINOv2, 1,536-d); default strategy `bayes_bt` (the compose default when this was measured, Phase 3; Phase 5 serves `hybrid` on the revised 3,465-item catalog, not re-measured here).
 - k6 runs on the same host as the stack and reaches it over loopback inside the Docker VM: there is no network round trip, and client and server share the CPU. The ms figures below are server plus loopback, not user-perceived latency on a deployment host (that host factor is TBD (Phase 7)).
 - Tools: k6 v1.2.3, Lighthouse 12.8.2 (npm, scratch directory, not a project dependency), Chrome 159.0.8154.113 headless, Node 22.20.0. API container: Python 3.12.16, numpy 2.5.5.
 
@@ -117,11 +117,12 @@ All k6 users reach the API from the same Docker bridge address, so the per-clien
 ```bash
 docker compose -f infra/docker-compose.yml -f scripts/perf/docker-compose.perf.yml up -d --build api web
 R=<run dir>; mkdir -p $R; uptime | tee $R/uptime-start.txt
-curl -s localhost:58620/metrics > $R/metrics-before.txt
+T="Authorization: Bearer ${PERF_METRICS_TOKEN:-perf-local-metrics}"   # SEC-P4-03: /metrics is 404 without it
+curl -sf -H "$T" localhost:58620/metrics > $R/metrics-before.txt
 scripts/perf/sample.sh tg-p3perf $R/samples.csv 5 &   # stopped by its PID after the run
 k6 run -e API=http://localhost:58620 -e VUS=50 -e RAMP=1m -e STEADY=5m [-e STRATEGY=hybrid] \
   -e SUMMARY=$R/k6-summary.json scripts/perf/journey.js
-curl -s localhost:58620/metrics > $R/metrics-after.txt; uptime | tee $R/uptime-end.txt
+curl -sf -H "$T" localhost:58620/metrics > $R/metrics-after.txt; uptime | tee $R/uptime-end.txt
 python3 -I scripts/perf/summarize.py $R --json $R/summary.json
 ```
 

@@ -21,7 +21,18 @@ export interface FakeOptions {
   gridTarget?: number;
   /** Served by `GET /v1/eval/report`; null (default) answers 404, the "not yet run" state. */
   evalReport?: S["EvalReport"] | null;
+  /**
+   * Mirrors `TASTEGRAPH_STRICT_SERVED_CHECK` (default true, review SEC-P4-02): a swipe must answer
+   * a served swipe card with no live swipe yet, a feed event an item of a served recommendation
+   * page or feed selection with no live feed event of the same verdict; else 422 `not-served`.
+   * Unit tests that seed reactions on arbitrary ids turn it off (`src/test/msw/server.ts`).
+   */
+  strictServedCheck?: boolean;
 }
+
+/** Real API caps (review SEC-P4-01, openapi `GET .../next`): every k <= 48, a grid k <= 12. */
+export const MAX_K = 48;
+export const MAX_GRID_K = 12;
 
 export interface FakeReply<T> {
   status: number;
@@ -48,6 +59,8 @@ interface FakeSession {
   lastSelection: S["Selection"] | null;
   latencies: S["LatencySample"][];
   pending: { key: string; selection: S["Selection"] } | null;
+  /** The memoised recommendation page (real API: kept until the next event, edit or switch). */
+  recsMemo: { key: string; body: S["Recommendations"] } | null;
   idempotency: Map<string, { body: string; status: number; response: unknown }>;
 }
 
@@ -62,6 +75,14 @@ const NOUNS: Record<(typeof CATEGORIES)[number], string> = {
   storage: "sideboard",
   decor: "vase",
 };
+
+/** 422 `validation` for a k the real API's query bounds reject, else null. */
+function badK(mode: S["InteractionMode"], k: number | undefined): FakeReply<never> | null {
+  if (k === undefined) return null;
+  const max = mode === "grid" ? MAX_GRID_K : MAX_K;
+  if (!Number.isInteger(k) || k < 1 || k > max) return problem(422, "validation", "Request validation failed", { detail: `k must be 1..${max} for ${mode}` });
+  return null;
+}
 
 function problem(status: number, slug: string, title: string, extra: Partial<S["Problem"]> = {}): FakeReply<never> {
   return {
@@ -94,6 +115,7 @@ export class FakeBackend {
   readonly swipeTarget: number;
   readonly pairTarget: number;
   readonly gridTarget: number;
+  readonly strictServedCheck: boolean;
   evalReport: S["EvalReport"] | null;
   private readonly sessions = new Map<string, FakeSession>();
   private failures: { match: RegExp; status: number; times: number; slug?: string }[] = [];
@@ -108,6 +130,7 @@ export class FakeBackend {
     this.pairTarget = options.pairTarget ?? 12;
     this.gridTarget = options.gridTarget ?? 1;
     this.evalReport = options.evalReport ?? null;
+    this.strictServedCheck = options.strictServedCheck ?? true;
     this.items = Array.from({ length: count }, (_, i) => {
       const category = CATEGORIES[i % CATEGORIES.length]!;
       const id = `TG${String(i + 1).padStart(6, "0")}`;
@@ -190,6 +213,41 @@ export class FakeBackend {
   private evidence(s: FakeSession): StoredEvent[] {
     const evidenceKinds: S["LogEventKind"][] = ["swipe", "pair", "grid", "feed"];
     return s.events.filter((e) => !e.undone && evidenceKinds.includes(e.kind));
+  }
+
+  /** Items with a live (not undone) event of `kind` (and `verdict`, when given). */
+  private liveIds(s: FakeSession, kind: "swipe" | "feed", verdict?: string): Set<string> {
+    const ids = new Set<string>();
+    for (const e of this.evidence(s)) {
+      if (e.kind === kind && (verdict === undefined || e.payload.verdict === verdict)) ids.add(e.payload.item_id as string);
+    }
+    return ids;
+  }
+
+  /** Items served in `mode` ("feed" also covers recommendation pages, which are logged as feed). */
+  private servedIds(s: FakeSession, mode: S["InteractionMode"]): Set<string> {
+    const ids = new Set<string>();
+    for (const e of s.events) {
+      if (e.kind === "served" && e.payload.mode === mode) for (const id of e.payload.item_ids as string[]) ids.add(id);
+    }
+    return ids;
+  }
+
+  /** Review SEC-P4-02 parity: the real API's swipe / feed served check (422 `not-served`). */
+  private checkServed(s: FakeSession, event: S["PostEventRequest"]["event"]): FakeReply<never> | null {
+    if (!this.strictServedCheck || (event.kind !== "swipe" && event.kind !== "feed")) return null;
+    if (!this.servedIds(s, event.kind).has(event.item_id)) {
+      return problem(422, "not-served", "Event does not answer a served selection", {
+        detail: `item ${event.item_id} was not served to this session in ${event.kind} mode`,
+      });
+    }
+    const live = event.kind === "swipe" ? this.liveIds(s, "swipe") : this.liveIds(s, "feed", event.verdict);
+    if (live.has(event.item_id)) {
+      return problem(422, "not-served", "Event does not answer a served selection", {
+        detail: `item ${event.item_id} is already answered (undo it first)`,
+      });
+    }
+    return null;
   }
 
   private reactedIds(s: FakeSession): Set<string> {
@@ -334,6 +392,8 @@ export class FakeBackend {
     const key = `${mode}:${k}`;
     if (s.pending?.key === key) return s.pending.selection;
     const reacted = this.reactedIds(s);
+    // A skipped card counts as answered too (the real API never serves a live swipe again).
+    if (mode === "swipe") for (const id of this.liveIds(s, "swipe")) reacted.add(id);
     const count = mode === "pair" ? 2 * k : k;
     const chosen = this.items.filter((it) => !reacted.has(it.id)).slice(0, count);
     const served = this.append(s, "served", {
@@ -382,6 +442,7 @@ export class FakeBackend {
       lastSelection: null,
       latencies: [],
       pending: null,
+      recsMemo: null,
       idempotency: new Map(),
     };
     this.sessions.set(s.id, s);
@@ -398,6 +459,8 @@ export class FakeBackend {
     const s = this.auth(id, authorization);
     if ("status" in s) return s;
     const defaults: Record<S["InteractionMode"], number> = { swipe: 3, pair: 1, grid: 9, feed: 12 };
+    const bad = badK(mode, k);
+    if (bad) return bad;
     return { status: 200, body: this.select(s, mode, k ?? defaults[mode]) };
   }
 
@@ -422,8 +485,15 @@ export class FakeBackend {
         headers: { "Idempotency-Replayed": "true" },
       };
     }
+    if (query.next_mode) {
+      const bad = badK(query.next_mode, query.next_k);
+      if (bad) return bad;
+    }
+    const notServed = this.checkServed(s, body.event);
+    if (notServed) return notServed;
     const ev = this.append(s, body.event.kind, body.event as unknown as Record<string, unknown>);
     s.pending = null;
+    s.recsMemo = null;
     this.record(s, "update", 0.1);
     const next = query.next_mode ? this.select(s, query.next_mode, query.next_k ?? 3) : null;
     const response: S["EventAccepted"] = {
@@ -492,6 +562,7 @@ export class FakeBackend {
       seqs.push(this.append(s, edit.kind, edit as unknown as Record<string, unknown>).seq);
     }
     s.pending = null;
+    s.recsMemo = null;
     const response: S["ProfilePatchResponse"] = {
       profile: this.profileView(s),
       event_ids: seqs,
@@ -505,6 +576,10 @@ export class FakeBackend {
   getRecommendations(id: string, authorization: string | null, n = 24, diversity = 0.3): FakeReply<S["Recommendations"]> {
     const s = this.auth(id, authorization);
     if ("status" in s) return s;
+    // Like the real API: the page is memoised until the next event, edit or switch, so a repeated
+    // GET returns the same items and appends no `served` row.
+    const memoKey = `${n}:${diversity}`;
+    if (s.recsMemo?.key === memoKey) return { status: 200, body: s.recsMemo.body };
     const reacted = this.reactedIds(s);
     const liked = this.likedIds(s);
     const facets = this.facets(s);
@@ -519,30 +594,33 @@ export class FakeBackend {
     }
     const ranked = this.items
       .filter((i) => !reacted.has(i.id) && !mutedCats.has(i.category))
-      .map((item, idx) => ({ item, score: (likedCats.get(item.category)?.length ?? 0) - idx / 1000 }))
+      .map((item, idx) => ({
+        item,
+        // A boost multiplies its facet's pull (the fake's stand-in for the strategies' facet weight).
+        score: (likedCats.get(item.category)?.length ?? 0) * (facets.find((f) => f.id === `f-${item.category}`)?.boost ?? 1) - idx / 1000,
+      }))
       .sort((a, b) => b.score - a.score)
       .slice(0, n);
     this.append(s, "served", { call: "recommend", mode: "feed", item_ids: ranked.map((r) => r.item.id), k: n, diversity });
     this.record(s, "recommend", 0.2);
-    return {
-      status: 200,
-      body: {
-        strategy: s.strategy,
-        state_version: s.stateVersion,
-        n,
-        diversity,
-        latency_ms: 0.2,
-        items: ranked.map((r, i) => ({
-          rank: i + 1,
-          item: r.item,
-          score: r.score,
-          slot: i % 6 === 5 ? "explore" : "exploit",
-          facet_id: facets.find((f) => f.id === `f-${r.item.category}`)?.id ?? null,
-          reasoning: "Fake backend: same category as pieces you liked.",
-          because_item_ids: (likedCats.get(r.item.category) ?? []).slice(0, 3),
-        })),
-      },
+    const page: S["Recommendations"] = {
+      strategy: s.strategy,
+      state_version: s.stateVersion,
+      n,
+      diversity,
+      latency_ms: 0.2,
+      items: ranked.map((r, i) => ({
+        rank: i + 1,
+        item: r.item,
+        score: r.score,
+        slot: i % 6 === 5 ? "explore" : "exploit",
+        facet_id: facets.find((f) => f.id === `f-${r.item.category}`)?.id ?? null,
+        reasoning: "Fake backend: same category as pieces you liked.",
+        because_item_ids: (likedCats.get(r.item.category) ?? []).slice(0, 3),
+      })),
     };
+    s.recsMemo = { key: memoKey, body: page };
+    return { status: 200, body: page };
   }
 
   getExplanation(id: string, authorization: string | null, itemId: string): FakeReply<S["Explanation"]> {
@@ -613,6 +691,7 @@ export class FakeBackend {
     const previous = s.strategy;
     s.strategy = body.strategy;
     s.pending = null;
+    s.recsMemo = null;
     return { status: 200, body: { session: this.sessionView(s), previous_strategy: previous, replayed_events: previous === body.strategy ? 0 : s.events.length } };
   }
 

@@ -22,7 +22,9 @@ export interface LineSeries {
 
 const W = 720;
 const H = 320;
-const M = { top: 16, right: 132, bottom: 40, left: 52 };
+// The y-axis title sits above the tick labels, horizontally (UX4-06: a rotated title overlapped the
+// widest tick, "0.250").
+const M = { top: 30, right: 132, bottom: 40, left: 52 };
 
 function niceMax(v: number): number {
   if (v <= 0) return 1;
@@ -161,7 +163,7 @@ export function LineChart({
             <text x={(M.left + W - M.right) / 2} y={H - 4} textAnchor="middle" fontSize={12} fill="#a5b2ae">
               {xLabel}
             </text>
-            <text transform={`translate(12 ${(M.top + H - M.bottom) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12} fill="#a5b2ae">
+            <text x={4} y={14} textAnchor="start" fontSize={12} fill="#a5b2ae" data-testid="line-chart-y-label">
               {yLabel}
             </text>
             {series.map((s) => {

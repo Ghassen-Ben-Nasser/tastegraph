@@ -391,7 +391,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Prometheus metrics (latency histograms per endpoint and per strategy). */
+        /**
+         * Prometheus metrics (latency histograms per endpoint and per strategy).
+         * @description Phase 5 (review SEC-P4-03): needs `Authorization: Bearer <TASTEGRAPH_METRICS_TOKEN>`.
+         *     Without a configured token, or with a wrong one, the route answers 404 (as if absent).
+         */
         get: operations["metrics"];
         put?: never;
         post?: never;
@@ -1475,7 +1479,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Dependency unavailable (database, catalog not loaded). */
+        /** @description Unavailable: database or catalog not loaded, the session state cannot be rebuilt, or the server is busy (then with `Retry-After`; Phase 5, review SEC-P4-01). */
         Unavailable: {
             headers: {
                 [name: string]: unknown;
@@ -1577,6 +1581,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getNextItems: {
@@ -1585,7 +1590,7 @@ export interface operations {
                 mode: components["schemas"]["InteractionMode"];
                 /**
                  * @description Defaults: swipe 3, pair 1, grid 9, feed 12. For `pair`, `k` counts pairs and must be
-                 *     at most 3 (422 otherwise).
+                 *     at most 3; for `grid` at most 12 (Phase 5, review SEC-P4-01); 422 otherwise.
                  */
                 k?: number;
             };
@@ -1613,6 +1618,7 @@ export interface operations {
             409: components["responses"]["VersionConflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     postEvent: {
@@ -1669,6 +1675,7 @@ export interface operations {
             409: components["responses"]["VersionConflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getProfile: {
@@ -1696,6 +1703,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     editProfile: {
@@ -1738,6 +1746,7 @@ export interface operations {
             409: components["responses"]["VersionConflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getRecommendations: {
@@ -1771,6 +1780,7 @@ export interface operations {
             409: components["responses"]["VersionConflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getExplanation: {
@@ -1799,6 +1809,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getLabState: {
@@ -1826,6 +1837,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
         };
     };
     compareStrategies: {

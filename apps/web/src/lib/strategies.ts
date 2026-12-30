@@ -83,7 +83,7 @@ export const STRATEGIES: readonly StrategyMeta[] = [
     name: "Hybrid",
     short: "Hybrid",
     explainer:
-      "Groups your likes into C's facets and gives each facet its share of recommendation slots, then orders each facet's pieces by B's posterior blended half and half with the facet's own; the pairs come from B. In the evaluation B ranks better than Hybrid on both headline user groups, so B is the default and Hybrid is offered here to compare.",
+      "Groups your likes into C's facets and gives each facet its share of recommendation slots, then orders each facet's pieces by B's posterior blended half and half with the facet's own; the pairs come from B. Hybrid is the default by the rule fixed before the Phase 5 evaluation: when recommendations first appear it ranks within the agreed margin of B on two-taste users and finds their separate looks more often. At other points in a session B ranks slightly better, so B stays here to compare.",
     baseline: false,
     light: "#0e8f78",
     dark: "#2fb39a",
@@ -93,6 +93,22 @@ export const STRATEGIES: readonly StrategyMeta[] = [
 ];
 
 const BY_ID = new Map(STRATEGIES.map((s) => [s.id, s]));
+
+/**
+ * Models that keep one overall taste direction (A, B): likes from different looks are averaged
+ * into one facet (review UX4-04, decision: say so on the profile rather than invent facets).
+ */
+const SINGLE_TASTE = new Set<string>(["rocchio_mmr", "bayes_bt"]);
+
+export function keepsOneTaste(id: string): boolean {
+  return SINGLE_TASTE.has(id);
+}
+
+/** The profile note for a single-taste model, or null for one that keeps separate looks. */
+export function singleTasteNote(id: string): string | null {
+  if (!keepsOneTaste(id)) return null;
+  return `${strategyMeta(id).name} keeps one overall taste, so likes from different looks are averaged into one. Multi-facet and Hybrid can keep separate looks when your likes form distinct groups; you can switch in the Lab.`;
+}
 
 export function strategyMeta(id: string): StrategyMeta {
   return (

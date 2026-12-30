@@ -47,6 +47,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--quiet", action="store_true")
     run.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="run a non-preliminary config although the git working tree has uncommitted "
+        "changes (the report then says so); refused by default (review P4-ML-09)",
+    )
+    run.add_argument(
         "--strict-gates", action="store_true", help="exit 1 when any quality gate fails"
     )
     ana = sub.add_parser("analyze", help="checkpoint-level analysis (docs/eval/analysis.json)")
@@ -57,6 +63,15 @@ def _parser() -> argparse.ArgumentParser:
     syn.add_argument("-n", type=int, default=300)
     syn.add_argument("--seed", type=int, default=0)
     return p
+
+
+def refuse_dirty(*, preliminary: bool, dirty: bool | None, allow: bool) -> bool:
+    """True when a result run must not start: non-preliminary, uncommitted changes, no opt-in.
+
+    Review P4-ML-09: the Phase 3 tuning report that set the exploration default came from a
+    dirty tree, so its numbers could not be reproduced from any commit.
+    """
+    return not preliminary and bool(dirty) and not allow
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -83,9 +98,20 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from tastegraph_eval.config import load_config  # noqa: PLC0415
     from tastegraph_eval.report import write_report  # noqa: PLC0415
-    from tastegraph_eval.runner import evaluate  # noqa: PLC0415
+    from tastegraph_eval.runner import evaluate, git_dirty  # noqa: PLC0415
 
     cfg = load_config(args.config)
+    if refuse_dirty(
+        preliminary=cfg.preliminary or args.limit is not None,
+        dirty=git_dirty(),
+        allow=args.allow_dirty,
+    ):
+        print(
+            "refusing to run a non-preliminary config on a dirty working tree: commit first "
+            "(the report must name the code it ran) or pass --allow-dirty (review P4-ML-09)",
+            file=sys.stderr,
+        )
+        return 2
     if args.bundle:
         cfg = replace(cfg, bundle=replace(cfg.bundle, source="path", path=args.bundle))
     command = "tastegraph-eval " + " ".join(

@@ -5,7 +5,14 @@
 # the API's CORS/media URLs and the web's API URL follow API_PORT / WEB_PORT by default.
 # Every published port binds to 127.0.0.1 (BIND_ADDR): the dev credentials below must never be
 # reachable from the LAN. Set BIND_ADDR=0.0.0.0 only on a trusted network, with real secrets.
-# Images are pinned by tag and digest (review SEC-01 / SEC-10).
+# Pulled images (postgres, minio) are pinned by tag and digest (review SEC-01 / SEC-10); the
+# api / web build images are pinned by digest in their Dockerfiles (review SEC-P4-05).
+# Hardening (review SEC-P4-07): every service runs with no-new-privileges and memory / PID
+# limits; api and web also drop every capability and run on a read-only root filesystem with a
+# tmpfs /tmp. Least privilege in the database (review SEC-P4-04): the api serves as the
+# non-superuser role tastegraph_app (DML only, created by db/init/002_roles.sh); migrations run
+# as the owner role through TASTEGRAPH_MIGRATION_DATABASE_URL. A volume created before that init
+# script existed has no app role: run `make db-roles` once (docs/RUNBOOK.md).
 name: tastegraph
 
 services:
@@ -15,6 +22,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-tastegraph}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tastegraph}
       POSTGRES_DB: ${POSTGRES_DB:-tastegraph}
+      # Read by db/init/002_roles.sh (first start only; `make db-roles` for an existing volume).
+      TASTEGRAPH_APP_DB_USER: ${TASTEGRAPH_APP_DB_USER:-tastegraph_app}
+      TASTEGRAPH_APP_DB_PASSWORD: ${TASTEGRAPH_APP_DB_PASSWORD:-tastegraph-app}
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -26,6 +36,11 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 2g, pids: 512}
 
   minio:
     image: minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
@@ -44,6 +59,10 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1g, pids: 256}
 
   api:
     build:
@@ -51,16 +70,25 @@ services:
       dockerfile: infra/docker/api/Dockerfile
     environment:
       # Names match services/api (tastegraph_api/settings.py; table in services/api/README.md).
-      TASTEGRAPH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tastegraph}:${POSTGRES_PASSWORD:-tastegraph}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      # SEC-P4-04: the app serves as the DML-only role; the entrypoint migrates as the owner.
+      TASTEGRAPH_DATABASE_URL: postgresql+asyncpg://${TASTEGRAPH_APP_DB_USER:-tastegraph_app}:${TASTEGRAPH_APP_DB_PASSWORD:-tastegraph-app}@postgres:5432/${POSTGRES_DB:-tastegraph}
+      TASTEGRAPH_MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tastegraph}:${POSTGRES_PASSWORD:-tastegraph}@postgres:5432/${POSTGRES_DB:-tastegraph}
       # The entrypoint runs `alembic upgrade head` before uvicorn (the app never migrates).
       TASTEGRAPH_MIGRATE_ON_START: "1"
       # A name that is not registered falls back to rocchio_mmr (logged), never a crash.
-      TASTEGRAPH_DEFAULT_STRATEGY: ${TASTEGRAPH_DEFAULT_STRATEGY:-bayes_bt}
+      TASTEGRAPH_DEFAULT_STRATEGY: ${TASTEGRAPH_DEFAULT_STRATEGY:-hybrid}
       # ADR-0002: Phase 2 serves the SigLIP 2 + DINOv2 hybrid space by default (`make seed` loads it).
       TASTEGRAPH_DEFAULT_EMBEDDING: ${TASTEGRAPH_DEFAULT_EMBEDDING:-hybrid}
       # SEC-04: per-session log cap (422 problem past it); idle-session purge horizon used by
       # `docker compose exec api tastegraph-api-purge`.
       TASTEGRAPH_MAX_SESSION_EVENTS: ${TASTEGRAPH_MAX_SESSION_EVENTS:-2000}
+      # Phase 5 (review SEC-P4-01): interaction cap and the strategy thread pool.
+      TASTEGRAPH_MAX_SESSION_EVIDENCE: ${TASTEGRAPH_MAX_SESSION_EVIDENCE:-500}
+      TASTEGRAPH_STRATEGY_WORKERS: ${TASTEGRAPH_STRATEGY_WORKERS:-4}
+      # COR-01 / COR-02: seconds between checks for a flipped catalog version or changed items.
+      TASTEGRAPH_CATALOG_REFRESH_S: ${TASTEGRAPH_CATALOG_REFRESH_S:-30}
+      # SEC-P4-03: GET /metrics needs `Authorization: Bearer <token>`; empty = 404.
+      TASTEGRAPH_METRICS_TOKEN: ${TASTEGRAPH_METRICS_TOKEN:-}
       TASTEGRAPH_RETENTION_IDLE_DAYS: ${TASTEGRAPH_RETENTION_IDLE_DAYS:-30}
       # GET /v1/eval/report serves this file verbatim (404 problem until `make eval` wrote it).
       # docs/eval is mounted at /app/docs/eval, so e.g. /app/docs/eval/smoke/report.json shows
@@ -100,6 +128,16 @@ services:
       retries: 10
       start_period: 20s
     restart: unless-stopped
+    # SEC-P4-07: contain a runaway request (SEC-P4-01) on a shared host. Memory: one worker peaked
+    # at 491.9 MiB with the full catalog (docs/perf.md), and a catalog hot reload briefly holds two
+    # copies, hence 2g rather than 1g; raise API_MEM_LIMIT with TASTEGRAPH_WORKERS.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "${API_CPU_LIMIT:-2}", memory: "${API_MEM_LIMIT:-2g}", pids: 256}
 
   web:
     build:
@@ -132,6 +170,14 @@ services:
       retries: 10
       start_period: 15s
     restart: unless-stopped
+    # SEC-P4-07. Next.js writes its cache under .next/cache: a tmpfs, so the root stays read-only.
+    read_only: true
+    tmpfs: [/tmp, "/app/apps/web/.next/cache:uid=1000,gid=1000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "${WEB_CPU_LIMIT:-1}", memory: "${WEB_MEM_LIMIT:-512m}", pids: 256}
 
 volumes:
   pgdata:

@@ -39,6 +39,11 @@ export interface FacetCardProps {
   index: number;
   /** The profile's only facet (QA3): its share of likes and its boost read differently. */
   only?: boolean;
+  /**
+   * The active model keeps one overall taste (A, B): a second look never forms, so the lone
+   * facet's copy must not promise one (review N3).
+   */
+  singleTaste?: boolean;
   disabled?: boolean;
   onMute: (muted: boolean) => void;
   onBoost: (target: BoostLevel) => void;
@@ -50,7 +55,7 @@ export interface FacetCardProps {
  * confidence in words with a three-step meter and its supporting count, a share-of-likes bar, and
  * the edits (mute, boost, remove a piece). Muting dims the facet's pieces, never its controls.
  */
-export function FacetCard({ facet, index, only = false, disabled = false, onMute, onBoost, onRemoveItem }: FacetCardProps) {
+export function FacetCard({ facet, index, only = false, singleTaste = false, disabled = false, onMute, onBoost, onRemoveItem }: FacetCardProps) {
   const step = confidenceStep(facet.confidence, facet.supporting_interactions);
   const boost = nearestBoost(facet.boost);
   const titleId = `facet-${facet.id}-title`;
@@ -59,27 +64,43 @@ export function FacetCard({ facet, index, only = false, disabled = false, onMute
   return (
     <article
       aria-labelledby={titleId}
-      className="flex flex-col gap-4 rounded-control bg-shelf p-5"
+      className="flex flex-col gap-4 rounded-control bg-shelf p-3 sm:p-5"
       data-testid="facet-card"
       data-facet-id={facet.id}
       data-muted={facet.muted || undefined}
     >
       <ul
-        className={cn("grid grid-cols-4 gap-2 transition-opacity duration-(--duration-quick)", facet.muted && "opacity-50")}
+        className="grid grid-cols-4 gap-1 sm:gap-2"
         aria-label={`Pieces that represent ${label}`}
       >
         {facet.representative_items.slice(0, 4).map((item) => (
-          <li key={item.id} className="group relative">
-            <Plinth item={item} sizes="96px" maxObjectPx={96} />
+          <li key={item.id} className="group relative flex flex-col">
+            {/* Muting dims the piece, never its remove control (axe color-contrast on the touch label). */}
+            <Plinth
+              item={item}
+              sizes="(max-width: 640px) 80px, 96px"
+              maxObjectPx={96}
+              className={cn("transition-opacity duration-(--duration-quick)", facet.muted && "opacity-50")}
+            />
+            {/*
+              UX4-07: with a mouse the × sits on the thumbnail's corner and shows on hover or focus.
+              On touch (no hover) it never covers the photo: it is a full-width 44 px row under the
+              thumbnail with a visible word, so the piece stays inspectable and removal is deliberate.
+            */}
             <button
               type="button"
               disabled={disabled}
               aria-label={`Remove from profile: ${item.title}`}
               onClick={() => onRemoveItem(item)}
-              className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-plinth text-ink-2 ring-1 ring-control-edge hover:text-ink focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(pointer:coarse)]:size-8"
+              className={cn(
+                "absolute top-1 right-1 inline-flex size-6 items-center justify-center gap-1 rounded-full bg-plinth text-ink-2 ring-1 ring-control-edge hover:text-ink focus-visible:opacity-100",
+                "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100",
+                "[@media(pointer:coarse)]:static [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-full [@media(pointer:coarse)]:rounded-control [@media(pointer:coarse)]:bg-transparent [@media(pointer:coarse)]:text-caption [@media(pointer:coarse)]:ring-0 [@media(pointer:coarse)]:opacity-100",
+              )}
               data-testid="remove-item"
             >
-              <X aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+              <X aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.5} />
+              <span className="hidden [@media(pointer:coarse)]:inline">Remove</span>
             </button>
           </li>
         ))}
@@ -102,7 +123,9 @@ export function FacetCard({ facet, index, only = false, disabled = false, onMute
           // QA3: `weight` is this facet's share of the facets' mass, which is 1 for a lone facet
           // whatever share of the likes it holds, so "holds most of your likes" overstated it.
           <p className="mt-1 text-caption text-ink-3" data-testid="facet-share">
-            Your only look so far; likes far from it count as wildcards until a second look forms.
+            {singleTaste
+              ? "Your overall taste: this model folds every like into this one look."
+              : "Your only look so far; likes far from it count as wildcards until a second look forms."}
           </p>
         ) : (
           <div className="mt-1 flex items-center gap-2 text-caption text-ink-3" data-testid="facet-share">

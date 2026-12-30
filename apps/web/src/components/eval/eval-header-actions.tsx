@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
 import { latestSession } from "@/lib/session-store";
+import { TAP_AREA } from "@/lib/utils";
 
 const noop = () => () => {};
-const link = "rounded-control text-label font-medium underline-offset-4 hover:underline";
+const link = `rounded-control text-label font-medium underline-offset-4 hover:underline ${TAP_AREA}`;
 
 /**
  * Evaluation page header: a way back to the person's session (and its Lab) when this browser has

@@ -5,7 +5,7 @@
  */
 import { createTastegraphClient, type components } from "@tastegraph/api-client";
 
-import { API_URL } from "./config";
+import { API_URL, SERVED_DIVERSITY } from "./config";
 import { notifySessionChanged, notifyStrategySwitched } from "./session-events";
 
 export type Schemas = components["schemas"];
@@ -256,7 +256,7 @@ export function createSessionApi(sessionId: string, token: string, baseUrl: stri
       ),
 
     /** Read-only: every strategy's recommendations for the same event log (Lab side by side). */
-    compareStrategies: (n = 12, diversity = 0.3, strategies?: StrategyName[]) =>
+    compareStrategies: (n = 12, diversity = SERVED_DIVERSITY, strategies?: StrategyName[]) =>
       unwrap(
         client.POST("/v1/sessions/{session_id}/lab", {
           params: { path },

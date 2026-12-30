@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { createPublicApi, type CatalogMap, type ItemSummary, type SessionApi } from "@/lib/api";
 import { recallItems } from "@/lib/item-cache";
+import { keepsOneTaste, singleTasteNote } from "@/lib/strategies";
 import { forgetSession, touchSession } from "@/lib/session-store";
 
 import { LiveRegion } from "../live-region";
@@ -189,6 +190,11 @@ export function ProfileBody({
           <h2 id={facetsHeadingId} className="text-h3 font-semibold text-ink">
             {facets.length === 1 ? "One look so far" : `${facets.length} looks so far`}
           </h2>
+          {facets.length === 1 && singleTasteNote(profile.strategy) && (
+            <p className="max-w-[60ch] text-caption text-ink-2" data-testid="single-taste-note">
+              {singleTasteNote(profile.strategy)}
+            </p>
+          )}
           {facets.length === 0 ? (
             <EmptyState
               title="Not enough picks to see a pattern yet."
@@ -208,11 +214,12 @@ export function ProfileBody({
               {facets.map((facet, i) => (
                 // `relative`: the card's sr-only text is absolutely positioned; without a positioned
                 // ancestor inside the carousel it escapes the scroller and widens the page (UX2-01).
-                <li key={facet.id} className="relative w-[85%] shrink-0 snap-start sm:w-[22rem] lg:w-auto">
+                <li key={facet.id} className="relative w-[93%] shrink-0 snap-start sm:w-[22rem] lg:w-auto">
                   <FacetCard
                     facet={facet}
                     index={i}
                     only={facets.length === 1}
+                    singleTaste={keepsOneTaste(profile.strategy)}
                     onMute={(muted) =>
                       void model.patch(
                         [{ kind: muted ? "mute_facet" : "unmute_facet", facet_id: facet.id }],

@@ -68,13 +68,54 @@ export interface Seeded {
 }
 
 /**
+ * The API's per-client token bucket (`rate_limit_per_s` 20, `rate_limit_burst` 60, the
+ * defaults in `services/api/src/tastegraph_api/settings.py`), mirrored from the requests these
+ * helpers send. Every worker shares one client IP, which is why the real stack runs one worker.
+ * The mirror is a lower bound on what the API charged (state reads also pay for replaying the
+ * log, SEC-P4-01), so it can only make {@link settleRateBucket} wait too little, never forever.
+ */
+export const RATE_PER_S = 20;
+export const RATE_BURST = 60;
+const bucket = { tokens: RATE_BURST, at: Date.now() };
+
+function refill(now = Date.now()): void {
+  bucket.tokens = Math.min(RATE_BURST, bucket.tokens + ((now - bucket.at) / 1000) * RATE_PER_S);
+  bucket.at = now;
+}
+
+function spendToken(): void {
+  refill();
+  bucket.tokens -= 1;
+}
+
+/** Milliseconds until the mirrored bucket is full again (0 when it is). */
+export function rateBucketRefillMs(now = Date.now()): number {
+  refill(now);
+  return Math.ceil(((RATE_BURST - bucket.tokens) / RATE_PER_S) * 1000);
+}
+
+/**
+ * Wait until the bucket the seeding drained has refilled, so the page's own first requests are
+ * not refused with 429 (Phase 5 verification P5V-02: the recommendations page and the Lab
+ * drawer failed on the second `--repeat-each` run right after a ~70-request seeding burst).
+ * A no-op against the mock API, which has no rate limit.
+ */
+export async function settleRateBucket(): Promise<void> {
+  if (mock) return;
+  const ms = rateBucketRefillMs();
+  if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+}
+
+/**
  * Seeding fires requests far faster than a person can, so on the real stack it can drain the
  * per-client rate bucket (429). Wait out `Retry-After` and resend the identical request (same
  * Idempotency-Key), as the API documents; anything else is returned to the caller.
  */
 export async function withRateLimit(send: () => Promise<APIResponse>): Promise<APIResponse> {
   for (let attempt = 0; ; attempt++) {
+    spendToken();
     const res = await send();
+    if (res.status() === 429) bucket.tokens = Math.min(bucket.tokens, 0);
     if (res.status() !== 429 || attempt >= 30) return res;
     const wait = Number(res.headers()["retry-after"] ?? "1");
     await new Promise((r) => setTimeout(r, 1000 * (Number.isFinite(wait) && wait > 0 ? Math.min(wait, 5) : 1)));
@@ -172,6 +213,7 @@ export async function seedSession(request: APIRequestContext, { pairs = true, gr
 
 /** Put the seeded session where the app keeps resume tokens, before any page script runs. */
 export async function adopt(page: Page, s: Seeded) {
+  await settleRateBucket();
   await page.addInitScript(
     ([key, id, token]) => {
       // Only seed once per tab: a reload must keep whatever the app wrote since.
@@ -310,7 +352,13 @@ interface CatalogMapBody {
 /**
  * A session with two clearly separate tastes: likes from two categories, dislikes from a third,
  * so a multi-facet strategy finds two facets. Category pairs are tried in order (the catalog may
- * change); the first pair that the given check accepts is returned.
+ * change; the last pair matches the mock API's categories, which skips the real-catalog pairs
+ * whose categories it lacks); the first pair that the given check accepts is returned.
+ *
+ * Every reaction answers an item the API served (review SEC-P4-02: a swipe or feed event on an
+ * item that was never served is 422 `not-served`). The reactions are feed verdicts on served
+ * recommendation pages: a page holds up to 100 items, so a few pages reach `n` per category,
+ * and the other items on a page need no answer.
  */
 export async function seedTwoTastes(
   request: APIRequestContext,
@@ -319,32 +367,50 @@ export async function seedTwoTastes(
     ["lamp", "rug", "table"],
     ["sofa", "wall_art", "table"],
     ["mirror", "planter", "chair"],
+    // More real-catalog pairs (Phase 5 verification): a session with two liked categories gets
+    // two facets only about half the time, so three pairs alone left a full-catalog run with no
+    // accepted session in 1 of 12 tests of a `--repeat-each=3` run.
+    ["bed", "wall_art", "chair"],
+    ["rug", "light_fixture", "sofa"],
+    ["planter", "sofa", "table"],
+    ["chair", "lighting", "table"],
   ],
   n = 12,
+  maxPages = 8,
 ): Promise<Seeded> {
   const res = await withRateLimit(() => request.get(`${API}/v1/catalog/map`));
   expect(res.ok()).toBe(true);
   const map = (await res.json()) as CatalogMapBody;
-  const byCategory = new Map<string, string[]>();
+  const categoryOf = new Map<string, string>();
+  const sizes = new Map<string, number>();
   map.item_ids.forEach((id, i) => {
     const c = map.categories[map.category_index[i] ?? -1] ?? "";
-    byCategory.set(c, [...(byCategory.get(c) ?? []), id]);
+    categoryOf.set(id, c);
+    sizes.set(c, (sizes.get(c) ?? 0) + 1);
   });
   for (const [likeA, likeB, dislike] of pairs) {
-    const a = byCategory.get(likeA) ?? [];
-    const b = byCategory.get(likeB) ?? [];
-    const d = byCategory.get(dislike) ?? [];
-    if (a.length < n || b.length < n || d.length < n) continue;
+    if ([likeA, likeB, dislike].some((c) => (sizes.get(c) ?? 0) < n)) continue;
     const s = await createSession(request);
-    for (let i = 0; i < n; i++) {
-      for (const [id, verdict] of [
-        [a[i]!, "like"],
-        [b[i]!, "like"],
-        [d[i]!, "dislike"],
-      ] as const) {
-        await apiPost(request, s, "/events", { event: { kind: "swipe", item_id: id, verdict, dwell_ms: 800 }, client_ts: ts() });
+    const want = new Map<string, { verdict: "like" | "dislike"; left: number }>([
+      [likeA, { verdict: "like", left: n }],
+      [likeB, { verdict: "like", left: n }],
+      [dislike, { verdict: "dislike", left: n }],
+    ]);
+    const answered = new Set<string>();
+    for (let page = 0; page < maxPages && [...want.values()].some((w) => w.left > 0); page++) {
+      const recs = await apiGet<{ items: { item: { id: string } }[] }>(request, s, "/recommendations?n=100");
+      let posted = 0;
+      for (const { item } of recs.items) {
+        const w = want.get(categoryOf.get(item.id) ?? "");
+        if (!w || w.left === 0 || answered.has(item.id)) continue;
+        await apiPost(request, s, "/events", { event: { kind: "feed", item_id: item.id, verdict: w.verdict, dwell_ms: 800 }, client_ts: ts() });
+        answered.add(item.id);
+        w.left -= 1;
+        posted += 1;
       }
+      if (posted === 0) break;
     }
+    if (want.get(likeA)!.left > 0 || want.get(likeB)!.left > 0) continue;
     if (await accept(s)) return s;
   }
   throw new Error("no category pair produced a session the check accepts");

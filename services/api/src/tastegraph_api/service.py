@@ -59,7 +59,8 @@ import math
 import random
 import secrets
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
@@ -70,19 +71,26 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from tastegraph_api import schemas as s
 from tastegraph_api.catalog_store import CatalogStore, LoadedCatalog
+from tastegraph_api.compute import ComputePool, SessionLocks
 from tastegraph_api.logs import bind
 from tastegraph_api.metrics import Metrics
 from tastegraph_api.problems import ProblemError
+from tastegraph_api.ratelimit import request_charge_var
 from tastegraph_api.security import hash_token, new_resume_token, request_hash, tokens_match
+from tastegraph_api.serving import reactions_of, serve_page, serve_select
 from tastegraph_ml import (
     CatalogMismatchError,
+    CatalogView,
     InteractionMode,
     InvalidUndoError,
     LoggedEvent,
     SerializationError,
+    ServedCall,
+    ServedEvent,
     Strategy,
     StrategyState,
     TastegraphMLError,
+    UndoEvent,
     UnknownItemError,
     UnknownStrategyError,
     available,
@@ -92,34 +100,33 @@ from tastegraph_ml import (
     event_to_dict,
     load_state,
     replay,
-    serve_recommendations,
-    serve_selection,
 )
-from tastegraph_ml.ledger import InteractionLedger
 from tastegraph_ml.score_parts import score_parts as ml_score_parts
 from tastegraph_ml.types import (
     BoostFacetEvent,
     FeedEvent,
-    FeedVerdict,
     GridEvent,
     MuteFacetEvent,
     PairEvent,
-    PairOutcome,
     SwipeEvent,
-    SwipeVerdict,
     UnmuteFacetEvent,
     event_item_ids,
 )
 
 __all__ = [
     "DEFAULT_K",
+    "DIVERSITY_STEP",
     "FALLBACK_STRATEGIES",
     "LABEL_DISCLAIMER",
     "MAX_ATTEMPTS",
     "MAX_GET_ATTEMPTS",
+    "MAX_GRID_K",
     "MAX_PAIRS",
     "RESERVED_KEY_PREFIXES",
+    "WORK_EVENTS_PER_TOKEN",
     "SessionService",
+    "quantize_diversity",
+    "replay_log",
 ]
 
 log = logging.getLogger("tastegraph.sessions")
@@ -141,6 +148,17 @@ LABELLED_STRATEGIES = frozenset({"bayes_bt", "multifacet", "hybrid"})
 
 DEFAULT_K: dict[str, int] = {"swipe": 3, "pair": 1, "grid": 9, "feed": 12}
 MAX_PAIRS = 3
+MAX_GRID_K = 12
+"""Grid cells per selection (review SEC-P4-01: ``k=48`` grids made a session cheap to fill)."""
+DEFAULT_MAX_SESSION_EVIDENCE = 500
+"""Evidence rows (swipe / pair / grid / feed, undone ones included) one session may log."""
+WORK_EVENTS_PER_TOKEN = 200
+"""Rate-limit cost: a state-reading request costs one extra token per this many logged events
+(review SEC-P4-01; the strategy work of ``/profile`` and ``/recommendations`` grows with the
+log)."""
+DIVERSITY_STEP = 0.01
+"""``diversity`` is rounded to this step everywhere it keys a page: the recommendation memo and
+the Lab comparison (review COR-03, SEC-P2-01)."""
 LABEL_DISCLAIMER = "Labels are our best guess at words for what you picked."
 RECS_PAGE_FLOOR = 24
 """Smallest recommendation page computed and memoised (the OpenAPI default ``n``)."""
@@ -151,6 +169,7 @@ EVIDENCE_KINDS = ("swipe", "pair", "grid", "feed")
 EDIT_KINDS = ("remove_item", "mute_facet", "unmute_facet", "boost_facet", "set_exploration")
 STAGES: tuple[tuple[int, str], ...] = ((1, "swipe"), (2, "pair"), (3, "grid"))
 
+_TOKEN_HASH = text("SELECT resume_token_hash FROM sessions WHERE id = :sid")
 _SESSION = text(
     "SELECT id, resume_token_hash, strategy, embedding_model, embedding_model_version, seed, "
     "created_at, updated_at FROM sessions WHERE id = :sid"
@@ -198,6 +217,41 @@ _ANSWERED_PAIR = text(
     "AND e.payload->>'left_id' = :left AND e.payload->>'right_id' = :right "
     "AND NOT EXISTS (SELECT 1 FROM events u WHERE u.session_id = e.session_id "
     "AND u.kind = 'undo' AND (u.payload->>'target_seq')::int = e.seq) LIMIT 1"
+)
+_SERVED_ITEM = text(
+    "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'served' AND e.mode = :mode "
+    "AND e.payload->'item_ids' @> CAST(:ids AS jsonb) LIMIT 1"
+)
+_ANSWERED_SWIPE = text(
+    "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'swipe' "
+    "AND e.payload->>'item_id' = :item "
+    "AND NOT EXISTS (SELECT 1 FROM events u WHERE u.session_id = e.session_id "
+    "AND u.kind = 'undo' AND (u.payload->>'target_seq')::int = e.seq) LIMIT 1"
+)
+_ANSWERED_FEED = text(
+    "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'feed' "
+    "AND e.payload->>'item_id' = :item AND e.payload->>'verdict' = :verdict "
+    "AND NOT EXISTS (SELECT 1 FROM events u WHERE u.session_id = e.session_id "
+    "AND u.kind = 'undo' AND (u.payload->>'target_seq')::int = e.seq) LIMIT 1"
+)
+_EVIDENCE_COUNT = text(
+    "SELECT count(*) FROM events WHERE session_id = :sid "
+    "AND kind IN ('swipe', 'pair', 'grid', 'feed')"
+)
+_VERSION_ACTIVE = text(
+    "SELECT EXISTS (SELECT 1 FROM projections WHERE is_active AND model = :model "
+    "AND model_version = :mv)"
+)
+_MIGRATE_SESSION = text(
+    "UPDATE sessions SET embedding_model_version = :new "
+    "WHERE id = :sid AND embedding_model = :model AND embedding_model_version = :old"
+)
+# Repair (no version bump): the rebuilt snapshot is the same logical state, so clients' state
+# versions stay valid; memoised pages are dropped because they may name items of the old catalog.
+_REPAIR_STATE = text(
+    "UPDATE strategy_states SET state = CAST(:state AS jsonb), schema_version = :schema_version, "
+    "pending_selection = NULL, updated_at = now() "
+    "WHERE session_id = :sid AND strategy = :strategy AND version = :version"
 )
 _SERVED_GRID = text(
     "SELECT 1 FROM events e WHERE e.session_id = :sid AND e.kind = 'served' AND e.mode = 'grid' "
@@ -283,6 +337,79 @@ class _Ctx:
     def name(self) -> str:
         return self.session.strategy
 
+    @property
+    def migrating(self) -> bool:
+        """The session is pinned to a catalog version that is no longer loaded (COR-01): it is
+        served from the same model's loaded version and its row is migrated on first use."""
+        return self.session.embedding_model_version != self.catalog.model_version
+
+
+def quantize_diversity(value: float) -> float:
+    """``value`` rounded to :data:`DIVERSITY_STEP` and clamped to ``[0, 1]``."""
+    steps = round(1 / DIVERSITY_STEP)
+    return min(1.0, max(0.0, math.floor(value * steps + 0.5) / steps))
+
+
+def _placeholder(strategy: str) -> ServedEvent:
+    """A no-evidence stand-in that keeps a dropped event's ``seq`` in the replayed log."""
+    return ServedEvent(
+        call=ServedCall.SELECT_NEXT, mode=InteractionMode.SWIPE, strategy=strategy, item_ids=(), k=0
+    )
+
+
+def _drop_unknown(
+    events: list[LoggedEvent], view: CatalogView, strategy: str
+) -> tuple[list[LoggedEvent], int]:
+    """``events`` with every event naming an item outside ``view`` replaced by a placeholder.
+
+    ``served`` rows keep their known ids (pairs only when both sides are known); an ``undo``
+    whose target was replaced is replaced too (it would be an invalid undo). Returns the log
+    and the number of evidence / edit events dropped.
+    """
+    out: list[LoggedEvent] = []
+    dropped: set[int] = set()
+    for row in events:
+        event = row.event
+        ids = event_item_ids(event)
+        if isinstance(event, ServedEvent):
+            if any(i not in view for i in ids):
+                if event.mode is InteractionMode.PAIR:
+                    pairs = zip(ids[::2], ids[1::2], strict=True)
+                    known = tuple(i for p in pairs if p[0] in view and p[1] in view for i in p)
+                else:
+                    known = tuple(i for i in ids if i in view)
+                event = replace(event, item_ids=known)
+        elif (isinstance(event, UndoEvent) and event.target_seq in dropped) or any(
+            i not in view for i in ids
+        ):
+            event = _placeholder(strategy)
+            dropped.add(row.seq)
+        out.append(LoggedEvent(row.seq, event))
+    return out, len(dropped)
+
+
+def replay_log(
+    strategy: Strategy[Any], view: CatalogView, seed: int, events: list[LoggedEvent]
+) -> StrategyState:
+    """:func:`tastegraph_ml.replay`, tolerant of items that left the catalog (COR-01 / COR-02).
+
+    A log that only names items of ``view`` replays exactly. If an event names an item the view
+    no longer has (an item dropped by a re-embedding into a new version), that event, and an
+    undo of it, is replaced by a no-evidence placeholder with the same ``seq``, so the rest of
+    the evidence still folds in (logged as a warning).
+    """
+    try:
+        state: StrategyState = replay(strategy, view, seed, events)
+        return state
+    except UnknownItemError:
+        cleaned, dropped = _drop_unknown(events, view, strategy.name)
+        log.warning(
+            "log names items outside the loaded catalog; replayed without them",
+            extra={"dropped_events": dropped, "events": len(events)},
+        )
+        rebuilt: StrategyState = replay(strategy, view, seed, cleaned)
+        return rebuilt
+
 
 def _json(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"))
@@ -359,60 +486,34 @@ def score_parts(scored: Any) -> dict[str, float] | None:
     return out or None
 
 
-def _reaction(event: Any, item_id: str) -> str | None:  # noqa: PLR0911 (one per outcome)
-    """The ``ItemReaction.reaction`` an evidence event expresses about ``item_id``."""
-    match event:
-        case SwipeEvent(verdict=verdict):
-            if verdict is SwipeVerdict.LIKE:
-                return "liked"
-            return "disliked" if verdict is SwipeVerdict.DISLIKE else None
-        case FeedEvent(verdict=verdict):
-            if verdict is FeedVerdict.SAVE:
-                return "saved"
-            return "liked" if verdict is FeedVerdict.LIKE else "disliked"
-        case PairEvent(left_id=left, outcome=outcome):
-            if outcome is PairOutcome.BOTH:
-                return "liked"
-            if outcome is PairOutcome.NEITHER:
-                return "disliked"
-            won = (outcome is PairOutcome.LEFT) == (item_id == left)
-            return "pair_won" if won else "pair_lost"
-        case GridEvent(picked_ids=picked):
-            return "grid_picked" if item_id in picked else "grid_passed"
-    return None
-
-
-def reactions_of(state: StrategyState) -> dict[str, tuple[str, int]] | None:
-    """``item_id -> (reaction, seq)`` from the state's observation list (latest event wins).
-
-    Uses the strategy-independent :class:`~tastegraph_ml.ledger.InteractionLedger` every
-    built-in state embeds (``state.ledger``): undone events are already gone from its history,
-    removed items are left out, skips carry no reaction. Ordered by the latest seq. Returns None
-    for a state without a ledger.
-    """
-    ledger = getattr(state, "ledger", None)
-    if not isinstance(ledger, InteractionLedger):
-        return None
-    removed = set(ledger.removed)
-    latest: dict[str, tuple[str, int]] = {}
-    for seq, event in ledger.history:
-        for item_id in event_item_ids(event):
-            if item_id in removed:
-                continue
-            reaction = _reaction(event, item_id)
-            if reaction is None:
-                latest.pop(item_id, None)
-            else:
-                latest.pop(item_id, None)
-                latest[item_id] = (reaction, seq)
-    return latest
+def _check_token(token: str, stored: bytes | None) -> None:
+    """401 unless ``token`` matches ``stored``. An unknown id (``stored`` None) answers like a
+    wrong token (401, same hash-compare work), so the API is no oracle for which session ids
+    exist. Malformed ids are still 404 (routes)."""
+    if not tokens_match(token, stored if stored is not None else _DUMMY_HASH) or stored is None:
+        raise _unauthorized()
 
 
 def _check_k(mode: str, k: int | None, param: str) -> int:
     k = DEFAULT_K[mode] if k is None else k
     if mode == "pair" and k > MAX_PAIRS:
         raise _validation(["query", param], f"{param} counts pairs in pair mode: at most 3")
+    if mode == "grid" and k > MAX_GRID_K:
+        raise _validation(["query", param], f"{param} counts grid cells: at most {MAX_GRID_K}")
     return k
+
+
+def _servable(ctx: _Ctx, items: list[dict[str, Any]]) -> bool:
+    """Every item of a memoised selection / page may still be shown (COR-02: an item can be
+    deactivated by a catalog reload after the page was memoised)."""
+    return all(ctx.catalog.servable(i["item_id"]) for i in items)
+
+
+def _charge(events: int) -> None:
+    """Report the work of a state-reading request to the rate limiter (SEC-P4-01)."""
+    charge = request_charge_var.get()
+    if charge is not None:
+        charge.add(events / WORK_EVENTS_PER_TOKEN)
 
 
 class SessionService:
@@ -428,8 +529,16 @@ class SessionService:
         default_embedding: str,
         stage_targets: dict[str, int],
         max_session_events: int = DEFAULT_MAX_SESSION_EVENTS,
+        max_session_evidence: int = DEFAULT_MAX_SESSION_EVIDENCE,
+        strict_served_check: bool = True,
+        pool: ComputePool | None = None,
+        locks: SessionLocks | None = None,
     ) -> None:
         self.max_session_events = max_session_events
+        self.max_session_evidence = max_session_evidence
+        self.strict_served_check = strict_served_check
+        self.pool = pool or ComputePool(workers=4, queue=16)
+        self.locks = locks or SessionLocks()
         self.engine = engine
         self.catalogs = catalogs
         self.metrics = metrics
@@ -515,14 +624,32 @@ class SessionService:
             "The session state changed concurrently; refetch and retry.",
         )
 
+    @asynccontextmanager
+    async def hold(self, session_id: uuid.UUID, token: str | None) -> AsyncIterator[None]:
+        """Authenticate, then hold the session's lock (review NEW-01).
+
+        The token is checked on its own short connection *before* the per-session lock is
+        taken, so requests that carry only the session id (it is in every web URL) and a wrong
+        or missing token answer 401 without queueing on the owner's lock or using up its
+        ``max_waiters`` slots. ``_ctx`` checks the token again inside the transaction.
+        """
+        await self._authenticate(session_id, token)
+        async with self.locks.hold(str(session_id)):
+            yield
+
+    async def _authenticate(self, session_id: uuid.UUID, token: str | None) -> None:
+        if not token:
+            raise _unauthorized("Missing bearer token")
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(_TOKEN_HASH, {"sid": session_id})).first()
+        _check_token(token, row.resume_token_hash if row is not None else None)
+
     async def _ctx(self, conn: AsyncConnection, session_id: uuid.UUID, token: str | None) -> _Ctx:
         if not token:
             raise _unauthorized("Missing bearer token")
         row = (await conn.execute(_SESSION, {"sid": session_id})).first()
-        # An unknown id answers like a wrong token (401, same hash-compare work), so the API is
-        # no oracle for which session ids exist. Malformed ids are still 404 (routes).
-        stored = row.resume_token_hash if row is not None else _DUMMY_HASH
-        if not tokens_match(token, stored) or row is None:
+        _check_token(token, row.resume_token_hash if row is not None else None)
+        if row is None:  # pragma: no cover - _check_token already raised
             raise _unauthorized()
         sess = _SessionRow(
             id=row.id,
@@ -535,47 +662,127 @@ class SessionService:
         )
         bind(session_id=str(sess.id), strategy=sess.strategy)
         await self.catalogs.ensure_loaded(self.engine)
+        # Review COR-01: a session pinned to a version that is no longer loaded (the pipeline
+        # flipped the active version) is served from the loaded version of the same model; its
+        # state is rebuilt from the log (``_decode``) and its row migrated.
         cat = self.catalogs.by_version(sess.embedding_model, sess.embedding_model_version)
+        if cat is None:
+            cat = await self._fallback_catalog(conn, sess)
         if cat is None:
             raise ProblemError(
                 503,
                 "unavailable",
                 "Service temporarily unavailable",
-                "The catalog version this session was created with is not loaded.",
+                "The catalog this session was created with is not loaded.",
             )
         return _Ctx(session=sess, catalog=cat, strategy=self.strategy(sess.strategy))
+
+    async def _fallback_catalog(
+        self, conn: AsyncConnection, sess: _SessionRow
+    ) -> LoadedCatalog | None:
+        """The loaded catalog of the session's model, unless the session's own version is the
+        active one in the database: then this process is the stale one (another replica already
+        migrated the session), so it reloads and answers 503 instead of migrating back."""
+        cat = self.catalogs.by_model(sess.embedding_model)
+        if cat is None:
+            return None
+        params = {"model": sess.embedding_model, "mv": sess.embedding_model_version}
+        if (await conn.execute(_VERSION_ACTIVE, params)).scalar_one():
+            self.catalogs.refresh_soon(self.engine)
+            raise ProblemError(
+                503,
+                "unavailable",
+                "Service temporarily unavailable",
+                "The catalog version of this session is still loading.",
+                headers={"Retry-After": "1"},
+            )
+        return cat
 
     async def _state_row(self, conn: AsyncConnection, ctx: _Ctx) -> _StateRow:
         row = (await conn.execute(_STATE, {"sid": ctx.session.id, "strategy": ctx.name})).first()
         if row is None:  # pragma: no cover - created with the session; Phase 2 strategy switch
             raise ProblemError(404, "not-found", "Strategy state not found")
+        pending = dict(row.pending_selection or {})
+        if ctx.migrating:  # memoised pages name items of the old catalog version
+            pending = {}
         return _StateRow(
             version=int(row.version),
             schema_version=int(row.schema_version),
             state=row.state,
-            pending=dict(row.pending_selection or {}),
+            pending=pending,
         )
 
-    async def _decode(self, conn: AsyncConnection, ctx: _Ctx, row: _StateRow) -> StrategyState:
+    def _load_or_none(self, ctx: _Ctx, raw: dict[str, Any]) -> StrategyState | None:
         try:
-            return load_state(row.state, ctx.catalog.view)
+            return load_state(raw, ctx.catalog.view)
         except (SerializationError, CatalogMismatchError, UnknownItemError) as exc:
-            # ADR-0005 decision 1: an unloadable snapshot is rebuilt from the log.
             log.warning("state snapshot unusable; replaying the log", extra={"error": str(exc)})
-            rows = (await conn.execute(_LOG, {"sid": ctx.session.id})).all()
-            events = [LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows]
-            try:
-                rebuilt: StrategyState = replay(
-                    ctx.strategy, ctx.catalog.view, ctx.session.seed, events
+            return None
+
+    async def _decode(
+        self, conn: AsyncConnection, ctx: _Ctx, row: _StateRow, *, repair: bool = False
+    ) -> StrategyState:
+        """The stored state, else (ADR-0005 decision 1) a rebuild from the log.
+
+        Decoding and replay run on the compute pool. After a rebuild a migrating session's row
+        is moved to the loaded catalog version (COR-01); with ``repair`` (read-only requests,
+        which save nothing else) the rebuilt snapshot is written back too, so the next request
+        does not replay again. Raises 503 only if the log cannot be replayed at all.
+        """
+        state = await self.pool.run(self._load_or_none, ctx, row.state)
+        if state is not None:
+            _charge(state.event_count)
+            if ctx.migrating:  # pragma: no cover - a version flip always changes the fingerprint
+                await self._migrate(conn, ctx)
+            return state
+        rows = (await conn.execute(_LOG, {"sid": ctx.session.id})).all()
+        events = [LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows]
+        try:
+            with self.metrics.time_strategy(ctx.name, "replay"):
+                rebuilt = await self.pool.run(
+                    replay_log, ctx.strategy, ctx.catalog.view, ctx.session.seed, events
                 )
-                return rebuilt
-            except TastegraphMLError as replay_exc:
-                raise ProblemError(
-                    503,
-                    "unavailable",
-                    "Service temporarily unavailable",
-                    "The session state cannot be rebuilt against the loaded catalog.",
-                ) from replay_exc
+        except TastegraphMLError as replay_exc:
+            raise ProblemError(
+                503,
+                "unavailable",
+                "Service temporarily unavailable",
+                "The session state cannot be rebuilt against the loaded catalog.",
+            ) from replay_exc
+        _charge(rebuilt.event_count)
+        if ctx.migrating:
+            await self._migrate(conn, ctx)
+        if repair:
+            await conn.execute(
+                _REPAIR_STATE,
+                {
+                    "state": _json(rebuilt.to_dict()),
+                    "schema_version": rebuilt.schema_version,
+                    "sid": ctx.session.id,
+                    "strategy": ctx.name,
+                    "version": row.version,
+                },
+            )
+        return rebuilt
+
+    async def _migrate(self, conn: AsyncConnection, ctx: _Ctx) -> None:
+        """Move the session row to the loaded catalog version (idempotent; COR-01)."""
+        await conn.execute(
+            _MIGRATE_SESSION,
+            {
+                "new": ctx.catalog.model_version,
+                "sid": ctx.session.id,
+                "model": ctx.session.embedding_model,
+                "old": ctx.session.embedding_model_version,
+            },
+        )
+        log.info(
+            "session migrated to the loaded catalog version",
+            extra={
+                "from_version": ctx.session.embedding_model_version,
+                "to_version": ctx.catalog.model_version,
+            },
+        )
 
     async def _append(
         self,
@@ -655,9 +862,36 @@ class SessionService:
         return int(new_version)
 
     async def _check_served(self, conn: AsyncConnection, ctx: _Ctx, event: Any) -> None:
-        """A pair / grid event must answer a selection this session was served (422 else)."""
+        """An evidence event must answer something this session was served (422 else).
+
+        * ``pair`` / ``grid``: a served pair (same order) / grid (same ids) without a live answer.
+        * ``swipe`` (review SEC-P4-02): the item was in a served swipe selection and has no live
+          (not undone) swipe yet; undo, then swipe again, still works.
+        * ``feed``: the item was on a served recommendation page or feed selection, and has no
+          live feed event with the same verdict (changing like -> save is allowed, repeating
+          a verdict is not).
+
+        The swipe / feed checks can be turned off with ``TASTEGRAPH_STRICT_SERVED_CHECK=false``
+        (synthetic load scripts that post arbitrary ids).
+        """
         sid = ctx.session.id
-        if isinstance(event, PairEvent):
+        if isinstance(event, SwipeEvent | FeedEvent):
+            if not self.strict_served_check:
+                return
+            item = event.item_id
+            mode = "swipe" if isinstance(event, SwipeEvent) else "feed"
+            params = {"sid": sid, "mode": mode, "ids": _json([item])}
+            if (await conn.execute(_SERVED_ITEM, params)).first() is None:
+                raise _not_served(f"item {item} was not served to this session in {mode} mode")
+            if isinstance(event, SwipeEvent):
+                live = await conn.execute(_ANSWERED_SWIPE, {"sid": sid, "item": item})
+            else:
+                live = await conn.execute(
+                    _ANSWERED_FEED, {"sid": sid, "item": item, "verdict": event.verdict.value}
+                )
+            if live.first() is not None:
+                raise _not_served(f"item {item} is already answered (undo it first)")
+        elif isinstance(event, PairEvent):
             left, right = event.left_id, event.right_id
             rows = (
                 await conn.execute(_SERVED_PAIRS, {"sid": sid, "ids": _json([left, right])})
@@ -681,6 +915,44 @@ class SessionService:
                 raise _not_served("shown_ids do not match a grid served to this session")
             if (await conn.execute(_ANSWERED_GRID, params)).first() is not None:
                 raise _not_served("this grid is already answered (undo it first)")
+
+    async def _apply_evidence(
+        self, conn: AsyncConnection, ctx: _Ctx, row: _StateRow, event: Any
+    ) -> tuple[StrategyState, float]:
+        """Validate one evidence event (known items, served, cap) and ``update`` (on the pool)."""
+        unknown = [i for i in event_item_ids(event) if i not in ctx.catalog.view]
+        if unknown:
+            raise ProblemError(
+                422,
+                "unknown-item",
+                "Unknown catalog item",
+                f"Not in the session's catalog: {', '.join(sorted(set(unknown)))}",
+            )
+        await self._check_served(conn, ctx, event)
+        await self._check_evidence_cap(conn, ctx)
+        state = await self._decode(conn, ctx, row)
+
+        def apply() -> tuple[StrategyState, float]:
+            with self.metrics.time_strategy(ctx.name, "update") as timer:
+                try:
+                    updated: StrategyState = ctx.strategy.update(state, event)
+                except TastegraphMLError as exc:
+                    raise _validation(["body", "event"], str(exc)) from exc
+            return updated, timer.ms
+
+        return await self.pool.run(apply)
+
+    async def _check_evidence_cap(self, conn: AsyncConnection, ctx: _Ctx) -> None:
+        """422 ``session-event-limit`` once the session logged ``max_session_evidence``
+        interactions (undone ones included; review SEC-P4-01: strategy work grows with them)."""
+        evidence = (await conn.execute(_EVIDENCE_COUNT, {"sid": ctx.session.id})).scalar_one()
+        if int(evidence) >= self.max_session_evidence:
+            raise ProblemError(
+                422,
+                "session-event-limit",
+                "Session event limit reached",
+                f"This session has reached its limit of {self.max_session_evidence} interactions.",
+            )
 
     # ------------------------------------------------------------------- progress and views
 
@@ -764,8 +1036,13 @@ class SessionService:
         state_version: int,
     ) -> tuple[StrategyState, dict[str, Any], int]:
         """Select + append the ``served`` row; returns (new state, pending dict, event id)."""
-        with self.metrics.time_strategy(ctx.name, "select_next") as timer:
-            served = serve_selection(ctx.strategy, state, InteractionMode(mode), k)
+
+        def compute() -> tuple[Any, float]:
+            with self.metrics.time_strategy(ctx.name, "select_next") as timer:
+                served = serve_select(ctx.strategy, state, InteractionMode(mode), k, ctx.catalog)
+            return served, timer.ms
+
+        served, ms = await self.pool.run(compute)
         seq = served.state.event_count
         params = {"call": "select_next", "mode": mode, "k": k}
         event_id = await self._append(
@@ -775,7 +1052,7 @@ class SessionService:
             payload=event_to_dict(served.event),
             mode=mode,
             state_version=state_version,
-            latency_ms=timer.ms,
+            latency_ms=ms,
             key=_served_key(seq),
             hash_=request_hash(params),
         )
@@ -785,7 +1062,7 @@ class SessionService:
             "k": k,
             "strategy": served.result.strategy,
             "served_seq": seq,
-            "latency_ms": round(timer.ms, 3),
+            "latency_ms": round(ms, 3),
             "items": [
                 {
                     "item_id": it.item_id,
@@ -810,8 +1087,13 @@ class SessionService:
         seed = req.seed if req.seed is not None else secrets.randbits(53)
         token = new_resume_token()
         strategy = self.strategy(name)
-        with self.metrics.time_strategy(name, "init_state"):
-            state = strategy.init_state(cat.view, seed)
+
+        def init() -> StrategyState:
+            with self.metrics.time_strategy(name, "init_state"):
+                initial: StrategyState = strategy.init_state(cat.view, seed)
+            return initial
+
+        state = await self.pool.run(init)
 
         async def tx(conn: AsyncConnection) -> s.SessionCreated:
             row = (
@@ -858,10 +1140,16 @@ class SessionService:
         return created
 
     async def get_session(self, session_id: uuid.UUID, token: str | None) -> s.Session:
-        """``GET /v1/sessions/{id}``: resume / inspect."""
-        async with self.engine.connect() as conn:
+        """``GET /v1/sessions/{id}``: resume / inspect.
+
+        The state is decoded (rebuilt from the log and repaired if needed), so a session whose
+        state cannot be rebuilt answers 503 here too, like every other session endpoint
+        (review COR-02), and the client can offer to start a new session.
+        """
+        async with self.hold(session_id, token), self.engine.begin() as conn:
             ctx = await self._ctx(conn, session_id, token)
             row = await self._state_row(conn, ctx)
+            await self._decode(conn, ctx, row, repair=True)
             counts = await self._counts(conn, ctx.session.id)
         return self._session_out(ctx, row.version, row.schema_version, counts)
 
@@ -879,7 +1167,12 @@ class SessionService:
             ctx = await self._ctx(conn, session_id, token)
             row = await self._state_row(conn, ctx)
             pend = row.pending.get("selection")
-            if pend and pend["mode"] == mode.value and pend["k"] == k:
+            if (
+                pend
+                and pend["mode"] == mode.value
+                and pend["k"] == k
+                and _servable(ctx, pend["items"])
+            ):
                 counts = await self._counts(conn, ctx.session.id)
                 return self._selection_out(ctx, pend, row.version, self._progress(counts))
             state = await self._decode(conn, ctx, row)
@@ -903,7 +1196,8 @@ class SessionService:
             counts = await self._counts(conn, ctx.session.id)
             return self._selection_out(ctx, pend, version, self._progress(counts))
 
-        return await self._run(tx, MAX_GET_ATTEMPTS)
+        async with self.hold(session_id, token):
+            return await self._run(tx, MAX_GET_ATTEMPTS)
 
     async def post_event(
         self,
@@ -948,21 +1242,7 @@ class SessionService:
                     f"version is {row.version}.",
                     current_state_version=row.version,
                 )
-            unknown = [i for i in event_item_ids(event) if i not in ctx.catalog.view]
-            if unknown:
-                raise ProblemError(
-                    422,
-                    "unknown-item",
-                    "Unknown catalog item",
-                    f"Not in the session's catalog: {', '.join(sorted(set(unknown)))}",
-                )
-            await self._check_served(conn, ctx, event)
-            state = await self._decode(conn, ctx, row)
-            with self.metrics.time_strategy(ctx.name, "update") as timer:
-                try:
-                    new_state = ctx.strategy.update(state, event)
-                except TastegraphMLError as exc:
-                    raise _validation(["body", "event"], str(exc)) from exc
+            new_state, update_ms = await self._apply_evidence(conn, ctx, row, event)
             version = row.version + 1
             event_id = await self._append(
                 conn,
@@ -971,7 +1251,7 @@ class SessionService:
                 payload=event_to_dict(event),
                 mode=raw_event["kind"],
                 state_version=version,
-                latency_ms=timer.ms,
+                latency_ms=update_ms,
                 key=idempotency_key,
                 hash_=hash_,
                 client_ts=body.client_ts,
@@ -1015,13 +1295,14 @@ class SessionService:
                 strategy=s.StrategyName(ctx.name),
                 state_version=saved,
                 replayed=False,
-                latency_ms=round(timer.ms, 3),
+                latency_ms=round(update_ms, 3),
                 next=nxt,
             )
             return accepted, False
 
         try:
-            return await self._run(tx)
+            async with self.hold(session_id, token):
+                return await self._run(tx)
         except IntegrityError as exc:
             if "uq_events_session_id_idempotency_key" not in str(exc):
                 raise
@@ -1095,25 +1376,40 @@ class SessionService:
         (6), the recommendations grid (12) and the Lab (8) show prefixes of one draw instead of
         three independent Thompson draws. A ``served`` event carries no evidence (it only
         re-keys the strategy's RNG), so serving the larger page changes nothing else.
+
+        ``diversity`` is quantized to :data:`DIVERSITY_STEP` (the Lab uses the same key, so its
+        active entry is this memoised page, review COR-03). The page goes through
+        :func:`tastegraph_api.serving.serve_page` (no inactive items, family cap).
         """
+        diversity = quantize_diversity(diversity)
 
         async def tx(conn: AsyncConnection) -> s.Recommendations:
             ctx = await self._ctx(conn, session_id, token)
             row = await self._state_row(conn, ctx)
             memo = row.pending.get("recommendations")
-            if memo and memo["n"] >= n and memo["diversity"] == diversity:
+            if (
+                memo
+                and memo["n"] >= n
+                and memo["diversity"] == diversity
+                and _servable(ctx, memo["items"])
+            ):
                 return self._recs_out(ctx, memo, row.version, n)
             state = await self._decode(conn, ctx, row)
             page_n = max(n, RECS_PAGE_FLOOR)
-            with self.metrics.time_strategy(ctx.name, "recommend") as timer:
-                served = serve_recommendations(ctx.strategy, state, page_n, diversity)
+
+            def compute() -> tuple[Any, float]:
+                with self.metrics.time_strategy(ctx.name, "recommend") as timer:
+                    page = serve_page(ctx.strategy, state, page_n, diversity, ctx.catalog)
+                return page, timer.ms
+
+            served, ms = await self.pool.run(compute)
             seq = served.state.event_count
             memo = {
                 "n": page_n,
                 "diversity": diversity,
                 "strategy": ctx.name,
                 "served_seq": seq,
-                "latency_ms": round(timer.ms, 3),
+                "latency_ms": round(ms, 3),
                 "items": [
                     {
                         "item_id": r.item_id,
@@ -1140,7 +1436,7 @@ class SessionService:
                 payload=event_to_dict(served.event),
                 mode="feed",
                 state_version=row.version + 1,
-                latency_ms=timer.ms,
+                latency_ms=ms,
                 key=_served_key(seq),
                 hash_=request_hash({"call": "recommend", "n": page_n, "diversity": diversity}),
             )
@@ -1155,7 +1451,8 @@ class SessionService:
             )
             return self._recs_out(ctx, memo, version, n)
 
-        return await self._run(tx, MAX_GET_ATTEMPTS)
+        async with self.hold(session_id, token):
+            return await self._run(tx, MAX_GET_ATTEMPTS)
 
     def _recs_out(self, ctx: _Ctx, memo: dict[str, Any], version: int, n: int) -> s.Recommendations:
         """The first ``n`` items of the memoised page."""
@@ -1181,11 +1478,12 @@ class SessionService:
 
     async def profile(self, session_id: uuid.UUID, token: str | None) -> s.TasteProfile:
         """``GET /v1/sessions/{id}/profile`` (read-only: ``profile`` uses no RNG)."""
-        async with self.engine.connect() as conn:
-            ctx = await self._ctx(conn, session_id, token)
-            row = await self._state_row(conn, ctx)
-            state = await self._decode(conn, ctx, row)
-        return self._profile_out(ctx, state, row.version)
+        async with self.hold(session_id, token):
+            async with self.engine.begin() as conn:
+                ctx = await self._ctx(conn, session_id, token)
+                row = await self._state_row(conn, ctx)
+                state = await self._decode(conn, ctx, row, repair=True)
+            return await self.pool.run(self._profile_out, ctx, state, row.version)
 
     def _profile_out(self, ctx: _Ctx, state: StrategyState, version: int) -> s.TasteProfile:
         with self.metrics.time_strategy(ctx.name, "profile"):
@@ -1293,35 +1591,45 @@ class SessionService:
                     f"version is {row.version}.",
                     current_state_version=row.version,
                 )
-            state = await self._decode(conn, ctx, row)
+            start = await self._decode(conn, ctx, row)
             version = row.version + 1
+
+            def apply_all() -> list[tuple[StrategyState, float]]:
+                out: list[tuple[StrategyState, float]] = []
+                current = start
+                for index, event in enumerate(events):
+                    self._check_edit(ctx, current, event, index)
+                    with self.metrics.time_strategy(ctx.name, "update") as timer:
+                        try:
+                            current = ctx.strategy.update(current, event)
+                        except InvalidUndoError as exc:
+                            raise ProblemError(
+                                422, "invalid-undo", "Invalid undo", f"edits[{index}]: {exc}"
+                            ) from exc
+                        except TastegraphMLError as exc:
+                            raise _validation(["body", "edits", index], str(exc)) from exc
+                    out.append((current, timer.ms))
+                return out
+
+            applied = await self.pool.run(apply_all)
             event_ids: list[int] = []
             seqs: list[int] = []
-            for index, (event, key) in enumerate(zip(events, keys, strict=True)):
-                self._check_edit(ctx, state, event, index)
-                with self.metrics.time_strategy(ctx.name, "update") as timer:
-                    try:
-                        state = ctx.strategy.update(state, event)
-                    except InvalidUndoError as exc:
-                        raise ProblemError(
-                            422, "invalid-undo", "Invalid undo", f"edits[{index}]: {exc}"
-                        ) from exc
-                    except TastegraphMLError as exc:
-                        raise _validation(["body", "edits", index], str(exc)) from exc
+            for (after, ms), event, key in zip(applied, events, keys, strict=True):
                 event_ids.append(
                     await self._append(
                         conn,
                         ctx,
-                        seq=state.event_count,
+                        seq=after.event_count,
                         payload=event_to_dict(event),
                         mode=None,
                         state_version=version,
-                        latency_ms=timer.ms,
+                        latency_ms=ms,
                         key=key,
                         hash_=hash_,
                     )
                 )
-                seqs.append(state.event_count)
+                seqs.append(after.event_count)
+            state = applied[-1][0]
             saved = await self._save(
                 conn,
                 ctx,
@@ -1332,14 +1640,15 @@ class SessionService:
                 previous=row.pending,
             )
             return s.ProfilePatchResponse(
-                profile=self._profile_out(ctx, state, saved),
+                profile=await self.pool.run(self._profile_out, ctx, state, saved),
                 event_ids=event_ids,
                 seqs=seqs,
                 replayed=False,
             )
 
         try:
-            return await self._run(tx)
+            async with self.hold(session_id, token):
+                return await self._run(tx)
         except IntegrityError as exc:
             if "uq_events_session_id_idempotency_key" not in str(exc):
                 raise
@@ -1373,7 +1682,7 @@ class SessionService:
         row = await self._state_row(conn, ctx)
         state = await self._decode(conn, ctx, row)
         return s.ProfilePatchResponse(
-            profile=self._profile_out(ctx, state, row.version),
+            profile=await self.pool.run(self._profile_out, ctx, state, row.version),
             event_ids=[int(r.id) for r in by_seq],
             seqs=[int(r.seq) for r in by_seq],
             replayed=True,
@@ -1421,6 +1730,8 @@ class SessionService:
             locked = (await conn.execute(_LOCK_SESSION, {"sid": ctx.session.id})).scalar_one()
             if str(locked) != previous:  # a concurrent switch won: start over
                 raise _RaceError
+            if ctx.migrating:
+                await self._migrate(conn, ctx)
             strategy = self.strategy(name)
             target_ctx = _Ctx(
                 session=_SessionRow(
@@ -1471,7 +1782,8 @@ class SessionService:
                 replayed_events=replayed,
             )
 
-        return await self._run(tx)
+        async with self.hold(session_id, token):
+            return await self._run(tx)
 
     async def _rebuild(
         self, conn: AsyncConnection, ctx: _Ctx, stored: Any
@@ -1486,15 +1798,15 @@ class SessionService:
                     )
                 ).all()
                 tail = [LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows]
-                caught: StrategyState = await asyncio.to_thread(catch_up, ctx.strategy, state, tail)
+                caught: StrategyState = await self.pool.run(catch_up, ctx.strategy, state, tail)
                 return caught, len(tail)
             except (TastegraphMLError, UnknownStrategyError) as exc:
                 log.warning("stored state unusable; replaying the log", extra={"error": str(exc)})
         rows = (await conn.execute(_LOG, {"sid": ctx.session.id})).all()
         events = [LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows]
         try:
-            rebuilt: StrategyState = await asyncio.to_thread(
-                replay, ctx.strategy, ctx.catalog.view, ctx.session.seed, events
+            rebuilt: StrategyState = await self.pool.run(
+                replay_log, ctx.strategy, ctx.catalog.view, ctx.session.seed, events
             )
         except TastegraphMLError as exc:
             raise ProblemError(

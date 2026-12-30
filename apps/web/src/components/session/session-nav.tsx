@@ -5,12 +5,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { characterShortcutBlocked } from "@/lib/shortcut-prefs";
-import { cn } from "@/lib/utils";
+import { TAP_AREA, cn } from "@/lib/utils";
 
 import { LabDrawer, isTypingTarget, setLabDrawerOpen, useLabDrawerOpen } from "../lab/lab-drawer";
 
-const link =
-  "rounded-control text-label font-medium underline-offset-4 hover:underline aria-[current=page]:text-ink aria-[current=page]:underline lab:aria-[current=page]:text-lab-ink";
+const link = cn(
+  "rounded-control text-label font-medium underline-offset-4 hover:underline aria-[current=page]:text-ink aria-[current=page]:underline lab:aria-[current=page]:text-lab-ink",
+  TAP_AREA,
+);
 
 /**
  * Header actions on session pages: Recommendations (once there is something to base them on),

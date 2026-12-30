@@ -91,7 +91,8 @@ describe("Journey: compare, then pick, then recommendations", () => {
     ]);
     const s = summarise(await api.getProfile(), id);
     expect(s).toMatchObject({ reactions: 3, liked: 2, facetLabels: ["curved wood seating"] });
-    expect(s.likedItems.map((i) => i.id)).toEqual([backend.items[0]!.id, backend.items[6]!.id]);
+    // UX4-03: newest first, so each interstitial leads with what its stage added.
+    expect(s.likedItems.map((i) => i.id)).toEqual([backend.items[6]!.id, backend.items[0]!.id]);
   });
 
   it("UX2-11: splits ' · ' labels, drops repeats and keeps three words", () => {

@@ -55,7 +55,7 @@ def test_ingest_applies_adr_rules(abo_paths: Paths) -> None:
     fam = [r for r in items if r["item_id"].startswith("BFAM")]
     assert len(fam) == 2
     r = next(r for r in items if r["item_id"] == "BCHA0000")
-    assert r["title"] == "Model1 Lounge Chair"
+    assert r["title"] == "Modelb Lounge Chair"
     assert (r["category"], r["super_category"], r["color"], r["material"], r["style"]) == (
         "chair",
         "seating",

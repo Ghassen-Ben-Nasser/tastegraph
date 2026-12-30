@@ -30,6 +30,8 @@ from pydantic import (
     model_validator,
 )
 
+from tastegraph_ml.defaults import DEFAULT_DIVERSITY
+
 __all__ = [
     "CatalogMap",
     "ClusterSummary",
@@ -366,10 +368,11 @@ class GridEvent(BaseModel):
     model_config = _FORBID
 
     kind: Literal["grid"]
+    # At most 12 cells, as served (review SEC-P4-01: grid k <= 12).
     shown_ids: UniqueItemIds = Field(
-        min_length=1, max_length=48, json_schema_extra={"uniqueItems": True}
+        min_length=1, max_length=12, json_schema_extra={"uniqueItems": True}
     )
-    picked_ids: UniqueItemIds = Field(max_length=48, json_schema_extra={"uniqueItems": True})
+    picked_ids: UniqueItemIds = Field(max_length=12, json_schema_extra={"uniqueItems": True})
     dwell_ms: DwellMs | None = None
 
     @model_validator(mode="after")
@@ -698,7 +701,7 @@ class LabCompareRequest(BaseModel):
     )
     n: int = Field(default=12, ge=1, le=48)
     diversity: float = Field(
-        default=0.3,
+        default=DEFAULT_DIVERSITY,
         ge=0,
         le=1,
         description="Rounded to 0.01 before ranking and caching; the response echoes it.",

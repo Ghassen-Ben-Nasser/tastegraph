@@ -110,6 +110,7 @@ python3 -I scripts/survey/stone_material_leak.py data/raw/abo/listings/metadata
 | **Served catalog, Phase 2** (`uv run tastegraph-pipeline seed`, 2026-12-29) | 6,440 decodable → **4,872**: −45 non-product shots, −581 near-duplicates (353 cosine ≥ 0.98, 228 pHash + cosine), −942 colour/size variants |
 | **Served catalog, Phase 2 after review** (`make seed`, 2026-12-30; ingest curation UX2-07 / UX2-24) | ingest excludes 374 non-furniture listings (cushion covers 169, bedding 77, string lights 68, security lights 25, bulbs 19, night lights 16) and re-categorizes 347 → 6,389 ingested → **4,819** (projection `pv2-23bd83d6c991`): −38 non-product shots, −1,532 near-duplicates (347 cosine, 228 pHash + cosine, 957 colour/size variants) |
 | **Served catalog, Phase 2 second fixer pass** (`uv run tastegraph-pipeline bundle`, 2026-12-30; UX2-07 / UX2-17) | ingest excludes 419 listings (adds sleeping pillows 36, device stands / holders 9) → 6,381 ingested; 1,014 room-scene / tinted mains swapped for a studio alternate → **4,664** (projection `pv2-9554f8297ba5`): −38 non-product shots, −164 room scenes, −1,515 near-duplicates (406 cosine, 205 pHash + cosine, 904 colour/size variants); photo kinds studio_white 4,030 / studio_tinted 634 |
+| **Served catalog, Phase 5 catalog revision** (`uv run tastegraph-pipeline bundle`, 2026-12-30; QA3-X01 / QA3-X02 / UX4-01) | ingest excludes 419 listings by the Phase 2 rules plus 841 off-brief listings (throw pillows 249, frames 162, storage containers 114, laundry / closet 84, bath / shower 68, camping 56, other 108), moves 27 framed artworks from frame to wall art, caps branded design families at 4 → 5,965 ingested → **3,465** (projection `pv2-af83dde02a35`): −16 non-product shots, −156 room scenes, −114 brand marks (107 badge strips, 7 logos), −871 near-duplicates (cosine), −53 pHash + cosine, −1,274 variants (design family ≥ 0.85, model line ≥ 0.88), −16 family cap; photo kinds studio_white 2,942 / studio_tinted 523 |
 | Phase 1 demo slice (`seed --limit 1000`, category-balanced) | 1,000 → 965 (−11 non-product, −24 near-duplicates), pipeline before the Phase 1 review fixes; the clean-clone4 gate run after them (2026-12-29): 1,000 → 976 (−6, −18) |
 
 Pipeline measurements (rows 6 to 8):
@@ -195,6 +196,43 @@ changes: the fix is all in the pipeline.
   alternate; 164 room scenes removed. The served catalog is **4,664** items: studio_white
   4,030, studio_tinted 634, lifestyle 0. Details are in
   [docs/data/pipeline_report.md](../data/pipeline_report.md).
+
+### Amendment (Phase 5, 2026-12-30): furniture / design-decor allowlist, brand marks, variant collapse (QA3-X01, QA3-X02, UX4-01)
+
+Phase 3 QA and the Phase 4 review still found off-brief items in every stage. They included a
+wall clock with 70 near-identical siblings that opened every onboarding deck and filled 22 of
+24 recommendation slots, plus a jewellery box, a shower caddy, a blank canvas, a branded photo
+frame and a plastic drawer cart. 1,018 of the 4,447 served items shared a display title. One
+revision fixes all of these. The scope decision is in docs/DECISIONS_LOG.md ("Phase 5 catalog
+revision"). `abo_rules.py` is unchanged, so the Phase 0 survey still reproduces.
+
+- **Allowlist (ingest, `curation.py`).** The served catalog is furniture, lighting, rugs and
+  design decor: mirrors, wall art, vases, planters, clocks, candle holders, decorative baskets
+  and objects.
+  - Whole fine categories out: picture / photo frames, jewellery storage, artificial plants,
+    and throw pillows (textiles, consistent with the curtains and bedding this ADR rejects).
+  - Thirteen title rules remove utility goods. They match the whole lower-cased title, and the
+    guarded ones only fire when the title head names no furniture noun.
+  - A "frame" listing whose ABO name describes a picture moves to `wall_art`.
+- **Brand marks (dedupe).** SigLIP 2 zero-shot margins over the product prompts: a badge strip of
+  warranty / certification seals (≥ 3.75), or a logo / watermark / promo overlay (≥ 2.0,
+  outside wall art).
+- **Variant collapse (dedupe).** The variant rule joins one design family (brand + title stem) at
+  cosine ≥ 0.85, or one model line (brand + model name + fine category) at cosine ≥ 0.88.
+- **Family cap.** At most 3 kept items per branded design family and per model line. At most 4
+  ingested listings per branded design family, applied before the category caps so the freed
+  slots go to other pieces.
+- **Onboarding medoids.** Medoids skip any item that shares a family or model line with another
+  kept item, or whose nearest kept neighbour has cosine ≥ 0.95.
+- **Measured** (stage manifests, run of 2026-12-30): **3,465 served items** (was 4,447). That is
+  still inside this ADR's 3k–10k target, with every super-category present: seating 912 /
+  tables 629 / decor 606 / lighting 604 / storage 356 / rugs 232 / beds 126 (one-off count over
+  the kept items). At most 3 items share a design family or a display title (was 70). 260 items
+  share a display title with another (was 1,018). 711 of 3,465 kept items are excluded from the
+  medoid pool, leaving 2,321 eligible for k = 48. Details, contact sheets and per-rule counts
+  are in [docs/data/pipeline_report.md](../data/pipeline_report.md).
+- **Consequence.** Every evaluation number measured on `pv2-6bf62ff330e9` is out of date for the
+  new catalog. The next evaluation run uses `pv2-af83dde02a35`.
 
 ## References
 

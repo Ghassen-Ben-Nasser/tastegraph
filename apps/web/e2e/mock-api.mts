@@ -13,7 +13,9 @@ const port = Number(process.env.MOCK_API_PORT ?? 8100);
 const origin = `http://localhost:${port}`;
 const backend = new FakeBackend({
   mediaBase: origin,
-  items: Number(process.env.MOCK_ITEMS ?? 120),
+  // 40 per category: `seedTwoTastes` reacts to 12 of three categories and the profile-recs boost
+  // test needs more than 12 unreacted pieces of the boosted one left to grow its share into.
+  items: Number(process.env.MOCK_ITEMS ?? 240),
   swipeTarget: Number(process.env.MOCK_SWIPE_TARGET ?? 10),
   pairTarget: Number(process.env.MOCK_PAIR_TARGET ?? 12),
   gridTarget: Number(process.env.MOCK_GRID_TARGET ?? 1),

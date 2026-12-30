@@ -32,6 +32,21 @@ async function setup(timeout = 1000) {
 }
 
 describe("Lab", () => {
+  it("P5V-02: a 429 on the drawer's first reads is waited out and the body still shows", async () => {
+    const { api, id } = sessionFor(backend);
+    backend.failNext(/^GET .*\/lab$/, 429, 1);
+    backend.failNext(/^GET .*\/recommendations/, 429, 1);
+    const waits: number[] = [];
+    const wait = (ms: number) => {
+      waits.push(ms);
+      return Promise.resolve();
+    };
+    renderWithProviders(<LabBody api={api} sessionId={id} busyWait={wait} />);
+    expect(await screen.findByTestId("strategy-switcher")).toBeInTheDocument();
+    expect(waits).toEqual([1000, 1000]);
+    await waitFor(() => expect(screen.getAllByTestId("comparison")).toHaveLength(6));
+  });
+
   it("focuses the title and explains the active strategy in plain language", async () => {
     await setup();
     expect(screen.getByRole("heading", { name: "Lab" })).toHaveFocus();
@@ -60,7 +75,8 @@ describe("Lab", () => {
     await user.click(screen.getByRole("radio", { name: "B: Bayesian pairwise" }));
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent(
-      "Switch to B: Bayesian pairwise? Your reactions are kept and replayed into the new model. Facet edits (boost, mute) belong to the current model's facets, so they do not carry over.",
+      // COR-06: A and B share their facet, so edits carry over (the old copy said they did not).
+      "Switch to B: Bayesian pairwise? Your reactions are kept and replayed into the new model. Facet edits (boost, mute) carry over: B: Bayesian pairwise uses the same facets as A: Rocchio + MMR.",
     );
     expect(within(dialog).getByRole("button", { name: "Switch" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));

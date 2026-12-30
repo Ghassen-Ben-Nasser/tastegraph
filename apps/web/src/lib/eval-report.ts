@@ -90,6 +90,10 @@ export interface Comparison {
   diff: Estimate;
   /** Taste-group (cluster) bootstrap interval (review MLR-08). */
   clusterCi: { low: number; high: number } | null;
+  /** Users in the pairing (`n`). */
+  n: number | null;
+  /** Two-sided Wilcoxon signed-rank p over the paired users. */
+  wilcoxonP: number | null;
 }
 
 export interface ParsedReport {
@@ -120,6 +124,22 @@ export interface ParsedReport {
   /** Written findings shipped in the report (`findings: string[]`), if any. */
   findings: string[];
   charts: string[];
+  /**
+   * The diversity (MMR weight) the recommendation lists were scored at: `config.measure.diversity`
+   * (review COR-04). Null when the report does not record it; the harness before that setting
+   * ranked every measured list at 0.
+   */
+  measureDiversity: number | null;
+  /**
+   * The budget the headline metrics (`cells[].metrics`), gates and per-type comparisons are read
+   * at: `headline_budget` (review P4-ML-01), else the last checkpoint. Null without budgets.
+   */
+  headlineBudget: number | null;
+  /**
+   * The most grid tiles a simulated user picks (`config.responses.max_grid_picks`), or null when
+   * the report does not record it (review N-05: the product lets a user pick all nine).
+   */
+  maxGridPicks: number | null;
 }
 
 type R = Record<string, unknown>;
@@ -231,6 +251,8 @@ function comparison(v: unknown): Comparison | null {
     budget: num(v.budget),
     diff,
     clusterCi: low !== null && high !== null ? { low, high } : null,
+    n: num(v.n),
+    wilcoxonP: num(v.wilcoxon_p),
   };
 }
 
@@ -240,24 +262,27 @@ function comparison(v: unknown): Comparison | null {
  */
 export function pairedDiff(
   report: Pick<ParsedReport, "comparisons">,
-  q: { run: string | null; family: string; metric: string; budget: number | undefined; a: string; b: string },
-): { diff: Estimate; clusterCi: { low: number; high: number } | null } | null {
+  q: { run: string | null; family: string; metric: string; budget: number | undefined; a: string; b: string; userType?: string },
+): { diff: Estimate; clusterCi: { low: number; high: number } | null; n: number | null; wilcoxonP: number | null } | null {
+  const userType = q.userType ?? "all";
   const match = (c: Comparison, s: string, t: string) =>
     c.strategy === s &&
     c.baseline === t &&
     c.family === q.family &&
-    c.userType === "all" &&
+    c.userType === userType &&
     c.metric === q.metric &&
     (q.run === null || c.run === q.run) &&
     (q.budget === undefined || c.budget === null || c.budget === q.budget);
   const direct = report.comparisons.find((c) => match(c, q.a, q.b));
-  if (direct) return { diff: direct.diff, clusterCi: direct.clusterCi };
+  if (direct) return { diff: direct.diff, clusterCi: direct.clusterCi, n: direct.n, wilcoxonP: direct.wilcoxonP };
   const flipped = report.comparisons.find((c) => match(c, q.b, q.a));
   if (!flipped) return null;
   const neg = (x: number | null) => (x === null ? null : -x);
   return {
     diff: { mean: -flipped.diff.mean, ciLow: neg(flipped.diff.ciHigh), ciHigh: neg(flipped.diff.ciLow) },
     clusterCi: flipped.clusterCi ? { low: -flipped.clusterCi.high, high: -flipped.clusterCi.low } : null,
+    n: flipped.n,
+    wilcoxonP: flipped.wilcoxonP,
   };
 }
 
@@ -307,6 +332,9 @@ export function parseReport(report: EvalReport): ParsedReport {
     });
   const bundle = isRecord(r.bundle) ? r.bundle : {};
   const timings = isRecord(r.timings) ? r.timings : {};
+  const measure = isRecord(config.measure) ? config.measure : {};
+  const responses = isRecord(config.responses) ? config.responses : {};
+  const lastBudget = budgets[budgets.length - 1] ?? null;
   const notes = Array.isArray(r.notes) ? r.notes.map(str).filter((x): x is string => x !== null) : typeof r.notes === "string" ? [r.notes] : [];
   return {
     generatedAt: report.generated_at,
@@ -341,6 +369,10 @@ export function parseReport(report: EvalReport): ParsedReport {
     notes,
     findings: Array.isArray(r.findings) ? r.findings.map(str).filter((x): x is string => x !== null) : [],
     charts: Array.isArray(r.charts) ? r.charts.map(str).filter((x): x is string => x !== null) : [],
+    // `config.measure_diversity` (harness Config); `config.measure.diversity` is accepted too.
+    measureDiversity: num(config.measure_diversity) ?? num(measure.diversity) ?? num(r.measure_diversity),
+    headlineBudget: num(r.headline_budget) ?? num(config.headline_budget) ?? lastBudget,
+    maxGridPicks: num(responses.max_grid_picks),
   };
 }
 
@@ -383,8 +415,88 @@ export function ruleWords(g: Pick<Gate, "rule" | "threshold">): string {
   return g.rule;
 }
 
+/**
+ * A metric key, split: `category_oracle:ndcg@24` is the `category_oracle` reference of
+ * `ndcg@24`; `ndcg@24|div=0` is `ndcg@24` scored at secondary diversity 0 (review COR-04).
+ */
+export function parseMetricKey(key: string): { ref: string | null; base: string; div: number | null } {
+  const [head, divPart] = key.split("|div=");
+  const colon = head!.indexOf(":");
+  const ref = colon > 0 ? head!.slice(0, colon) : null;
+  const base = colon > 0 ? head!.slice(colon + 1) : head!;
+  const div = divPart !== undefined && divPart !== "" && Number.isFinite(Number(divPart)) ? Number(divPart) : null;
+  return { ref, base, div };
+}
+
+/** A metric the page offers as a choice: not a category reference, not a secondary diversity. */
+export function isPrimaryMetric(key: string): boolean {
+  const k = parseMetricKey(key);
+  return k.ref === null && k.div === null && !key.includes("|");
+}
+
+const REF_WORDS: Record<string, string> = { category_oracle: "Category oracle", liked_category: "Liked-category ranker" };
+
+function baseMetricName(id: string): string {
+  const known = METRIC_NAMES[id];
+  if (known) return known;
+  const cat = /^catadj_precision@(\d+)$/.exec(id);
+  if (cat) return `Within-category lift P@${cat[1]}`;
+  const m = /^(.*?)(ndcg|precision|ild|mean_utility)@(\d+)$/.exec(id);
+  if (m) {
+    const base = { ndcg: "NDCG", precision: "P", ild: "ILD", mean_utility: "Mean utility" }[m[2] as "ndcg"];
+    const prefix = m[1]!.replace(/[_-]+/g, " ").trim();
+    const name = `${base}@${m[3]}`;
+    return prefix ? `${prefix.replace(/^./, (c) => c.toUpperCase())} ${name}` : name;
+  }
+  return id.replace(/[_-]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
+ * A metric's display name. Keys this page does not know yet (the harness may add metrics) are
+ * worded from their parts instead of shown raw: `within_category_ndcg@24` -> `Within category
+ * NDCG@24`, `category_oracle:ndcg@24` -> `Category oracle NDCG@24`, `ndcg@24|div=0` ->
+ * `NDCG@24 (diversity 0)`.
+ */
 export function metricName(id: string): string {
-  return METRIC_NAMES[id] ?? id;
+  const k = parseMetricKey(id);
+  const ref = k.ref ? `${REF_WORDS[k.ref] ?? baseMetricName(k.ref)} ` : "";
+  return `${ref}${baseMetricName(k.base)}${k.div !== null ? ` (diversity ${k.div})` : ""}`;
+}
+
+const METRIC_HELP: Record<string, string> = {
+  ndcg: "Ranking quality of the list: liked pieces near the top score more (1 is a perfect order).",
+  precision: "Share of the first K recommendations the simulated user would like.",
+  ild: "Diversity: average visual distance between the recommended pieces (higher is more varied).",
+  catadj_precision:
+    "Precision beyond category: P@K minus what picking the same categories at random would score (0 means category alone explains it).",
+  mean_utility: "Average hidden-taste score of the recommended pieces.",
+  pairwise_accuracy: "How often the ranking orders two held-out pieces the way the user would.",
+  pairwise_accuracy_ranked_only: "Pairwise accuracy over pairs where both pieces were ranked.",
+  pairwise_tie_fraction: "Share of held-out pairs the ranking cannot order (both unranked).",
+};
+
+/** One line on what a metric measures (UX4-06), or null for a metric this page does not know. */
+export function metricHelp(id: string): string | null {
+  if (METRIC_HELP[id]) return METRIC_HELP[id]!;
+  const m = /(catadj_precision|ndcg|precision|ild|mean_utility)@\d+$/.exec(id);
+  const base = m ? METRIC_HELP[m[1]!] : undefined;
+  if (!base) return null;
+  return /^within_category/.test(id) ? `${base} Scored within each piece's category.` : base;
+}
+
+/**
+ * `metric` of `cell` at `budget`: the final-budget estimate when `budget` is the last one (or not
+ * given), otherwise the curve point at that budget. Null when the report has neither.
+ */
+export function estimateAt(cell: Cell, metric: string, budget: number | undefined, finalBudget: number | undefined): Estimate | null {
+  if (budget === undefined || budget === finalBudget) return cell.metrics[metric] ?? null;
+  const p = cell.curves[metric]?.find((x) => x.budget === budget);
+  return p ? { mean: p.mean, ciLow: p.ciLow, ciHigh: p.ciHigh } : null;
+}
+
+/** Budgets at which the report has paired comparisons (ascending); a budget selector needs two. */
+export function comparisonBudgets(report: Pick<ParsedReport, "comparisons">): number[] {
+  return [...new Set(report.comparisons.map((c) => c.budget).filter((b): b is number => b !== null))].sort((a, b) => a - b);
 }
 
 /**
@@ -392,7 +504,7 @@ export function metricName(id: string): string {
  * P@10), else Precision@10, else any curve.
  */
 export function defaultMetric(cells: readonly Cell[]): string | null {
-  const keys = new Set(cells.flatMap((c) => Object.keys(c.curves)));
+  const keys = new Set(cells.flatMap((c) => Object.keys(c.curves)).filter(isPrimaryMetric));
   for (const k of ["ndcg@24", "precision@10"]) if (keys.has(k)) return k;
   return [...keys][0] ?? null;
 }

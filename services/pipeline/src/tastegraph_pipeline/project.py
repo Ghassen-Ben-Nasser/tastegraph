@@ -9,7 +9,10 @@
   alternating (Voronoi-iteration) updates until assignments stop changing. Implemented in
   numpy because scikit-learn-extra has no Python 3.12 wheels. ``CatalogView.cluster_labels``
   and ``medoid_indices`` (the onboarding coverage set). Only ``studio_white`` items (dedupe
-  photo tag, review UX-09) may become medoids; every item is still assigned to a cluster.
+  photo tag, review UX-09) that are not near-duplicated (dedupe ``medoid_exclusions.json``:
+  another kept item of the same design family or model line, or a nearest kept neighbour at
+  cosine >= 0.95; Phase 5, UX4-01) may become medoids; every item is still assigned to a
+  cluster.
 * **Cluster summaries** for the UI (catalog map tooltips, facet names): per cluster its size,
   medoid, UMAP centroid, the top category / material / colour / style values with counts and
   shares, and a short human-readable ``label`` built from the dominant values.
@@ -32,12 +35,12 @@ import numpy as np
 
 from tastegraph_pipeline.cache import StageDir, code_digest, stage_dir, stage_key
 from tastegraph_pipeline.config import Paths
-from tastegraph_pipeline.dedupe import load_kept, load_photo
+from tastegraph_pipeline.dedupe import load_kept, load_medoid_exclusions, load_photo
 from tastegraph_pipeline.embed import load_embeddings, served_spaces
 from tastegraph_pipeline.ingest import load_items
 
 STAGE = "project"
-CODE_VERSION_BASE = "project/v2"
+CODE_VERSION_BASE = "project/v3"
 CODE_VERSION = CODE_VERSION_BASE + "+" + code_digest(sys.modules[__name__])
 DEFAULT_PCA_DIM = 64
 DEFAULT_K = 48
@@ -46,6 +49,21 @@ DEFAULT_K = 48
 MEDOID_PHOTO_KINDS = ("studio_white",)
 """Photo kinds that may become onboarding medoids (UX-09)."""
 UMAP_PARAMS = {"n_neighbors": 15, "min_dist": 0.1, "metric": "cosine", "compatibility_layout": True}
+
+
+def medoid_eligibility(
+    kept: list[str], photo: dict[str, dict[str, Any]], excluded: dict[str, str]
+) -> np.ndarray:
+    """Boolean mask over ``kept``: a studio-white shot that the dedupe stage did not flag as
+    near-duplicated (UX-09, UX4-01)."""
+    return np.array(
+        [
+            photo.get(i, {}).get("photo_kind", "studio_white") in MEDOID_PHOTO_KINDS
+            and i not in excluded
+            for i in kept
+        ],
+        dtype=bool,
+    )
 
 
 def fit_pca(x: np.ndarray, d: int) -> dict[str, np.ndarray]:
@@ -240,9 +258,8 @@ def run(
     projection_version = f"pv2-{key[:12]}"
     kept = load_kept(dedupe_sd)
     photo = load_photo(dedupe_sd)
-    eligible = np.array(
-        [photo.get(i, {}).get("photo_kind", "studio_white") in MEDOID_PHOTO_KINDS for i in kept]
-    )
+    excluded = load_medoid_exclusions(dedupe_sd)
+    eligible = medoid_eligibility(kept, photo, excluded)
     kept_set = set(kept)
     attrs = {r["item_id"]: r for r in load_items(ingest_sd) if r["item_id"] in kept_set}
     out: list[dict[str, Any]] = []
@@ -286,6 +303,7 @@ def run(
                 "kmedoids_iterations": iters,
                 "kmedoids_mean_cosine_distance": round(cost / len(kept), 4),
                 "kmedoids_eligible_items": int(eligible.sum()),
+                "kmedoids_excluded_near_duplicates": len(excluded),
                 "cluster_size": {
                     "min": int(sizes.min()),
                     "median": float(np.median(sizes)),

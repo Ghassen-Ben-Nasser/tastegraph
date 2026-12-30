@@ -47,7 +47,7 @@ export interface PickGridProps {
 }
 
 /**
- * Stage 3: a 3x3 grid; pick up to three favourites, or none (DESIGN.md 9.5). Tiles are toggle
+ * Stage 3: a 3x3 grid; pick any you love, or none (DESIGN.md 9.5). Tiles are toggle
  * buttons in a roving tabindex: arrows move, Space toggles, 1-9 toggle in reading order, Enter
  * continues, 0 is "None of these". Tiles never reorder.
  */
@@ -153,7 +153,7 @@ export function PickGrid({ api, onStageComplete, onProgress, goneAction, exhaust
         ref={surfaceRef}
         tabIndex={-1}
         role="group"
-        aria-label="Pick up to three you love"
+        aria-label="Pick any you love"
         aria-describedby={gridHelpId}
         onKeyDown={onKeyDown}
         className="flex w-full flex-col items-center outline-none"
@@ -163,7 +163,7 @@ export function PickGrid({ api, onStageComplete, onProgress, goneAction, exhaust
           Keys 1 to 9 pick a piece in reading order. Arrow keys move between pieces; Space picks the focused one.
           Enter continues with your picks. 0: none of these.
         </p>
-        <h1 className="text-center text-h2 font-medium text-ink">Pick up to three you love. Or none.</h1>
+        <h1 className="text-center text-h2 font-medium text-ink">Pick any you love. Or none.</h1>
         <p className="mt-1 h-[1.125rem] text-center text-caption text-ink-3" data-testid="grid-round">
           {roundLabel(progress)}
         </p>
@@ -220,7 +220,7 @@ export function PickGrid({ api, onStageComplete, onProgress, goneAction, exhaust
           )}
         >
           <p className="col-span-2 text-caption text-ink-3 sm:mr-auto sm:text-label sm:text-ink-2" data-testid="grid-count">
-            {count === 0 ? `Pick up to ${MAX_PICKS}` : `${count} picked${count >= MAX_PICKS ? ", the most for one round" : ""}`}
+            {count === 0 ? "Pick any you love" : `${count} picked${count >= MAX_PICKS ? ", every piece in this round" : ""}`}
           </p>
           <Button variant="outline" className="h-14 sm:h-11" aria-disabled={disabled || undefined} onClick={() => !disabled && model.submit(true)}>
             None of these

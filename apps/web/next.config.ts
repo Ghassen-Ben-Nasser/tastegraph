@@ -15,8 +15,16 @@ function originOf(url: string | undefined): string | null {
  * Content-Security-Policy built from the build-time env (SEC-P2-04). Scripts, styles and fonts
  * come from this origin only; images and API calls may also go to the API origin and the media
  * origin (NEXT_PUBLIC_MEDIA_URL; set it when images are served from another host, e.g. an S3
- * bucket). 'unsafe-inline' keeps Next's inline bootstrap working until the nonce policy (Phase 4).
- * Development adds 'unsafe-eval' (React dev tooling) and ws: (HMR).
+ * bucket). Development adds 'unsafe-eval' (React dev tooling) and ws: (HMR).
+ *
+ * script-src keeps 'unsafe-inline' for Next's inline bootstrap and flight-data scripts. A nonce
+ * policy (review SEC-P4-06) needs every page rendered per request, because Next can only stamp a
+ * nonce into HTML it renders for that request; every route here is a prerendered static shell
+ * (`cacheComponents`), so a nonce would turn all of them dynamic and lose static caching. Decision
+ * (Phase 5): keep the static pages and 'unsafe-inline' while the app renders no user- or
+ * catalog-supplied HTML (no XSS sink: React escapes every string, no dangerouslySetInnerHTML);
+ * revisit with Next's hash-based SRI once it is stable. The resume token in localStorage is the
+ * asset this protects.
  */
 export function buildCsp(env: Record<string, string | undefined> = process.env): string {
   const api = originOf(env.NEXT_PUBLIC_API_URL) ?? "http://localhost:8000";
@@ -37,9 +45,26 @@ export function buildCsp(env: Record<string, string | undefined> = process.env):
   ].join("; ");
 }
 
-/** Security headers on every route (review SEC-08, SEC-P2-04). */
+/**
+ * Browser features the app never uses, switched off for every frame (review SEC-P4-06). The swipe
+ * deck needs pointer events only; nothing asks for sensors, media capture or payments.
+ */
+export const PERMISSIONS_POLICY = [
+  "camera=()",
+  "microphone=()",
+  "geolocation=()",
+  "payment=()",
+  "usb=()",
+  "accelerometer=()",
+  "gyroscope=()",
+  "magnetometer=()",
+  "browsing-topics=()",
+].join(", ");
+
+/** Security headers on every route (review SEC-08, SEC-P2-04, SEC-P4-06). */
 export const SECURITY_HEADERS = [
   { key: "Content-Security-Policy", value: buildCsp() },
+  { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

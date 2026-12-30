@@ -149,7 +149,7 @@ export function RecommendationCard({ rec, api, tabIndex = 0, onFocus, onFeedback
         >
           {rec.item.title}
         </p>
-        <div className="flex min-h-8 items-center justify-between gap-2">
+        <div className="flex min-h-8 items-center justify-between gap-2 [@media(pointer:coarse)]:min-h-11">
           <p className="text-caption text-ink-3">{categoryLabel(rec.item.category)}</p>
           <WhyPopover rec={rec} api={api} open={whyOpen} onOpenChange={setWhyOpen} />
         </div>

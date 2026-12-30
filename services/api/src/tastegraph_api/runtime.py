@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -10,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tastegraph_api.catalog_store import CatalogStore
+from tastegraph_api.compute import ComputePool, SessionLocks
 from tastegraph_api.db.engine import create_engine
 from tastegraph_api.insights import Insights
 from tastegraph_api.metrics import Metrics
@@ -48,10 +50,12 @@ class Runtime:
             self.settings.embedding_space_map,
             self.settings.media_base_url,
             retry_s=self.settings.catalog_retry_s,
+            refresh_s=self.settings.catalog_refresh_s,
             on_loaded=lambda cat: self.metrics.catalog_items.labels(embedding=cat.name.value).set(
                 cat.view.size
             ),
         )
+        self.pool = ComputePool(self.settings.strategy_workers, self.settings.strategy_queue)
         self.service = SessionService(
             self.engine,
             self.catalogs,
@@ -60,7 +64,12 @@ class Runtime:
             default_embedding=self.settings.default_embedding,
             stage_targets=self.settings.stage_target_map,
             max_session_events=self.settings.max_session_events,
+            max_session_evidence=self.settings.max_session_evidence,
+            strict_served_check=self.settings.strict_served_check,
+            pool=self.pool,
+            locks=SessionLocks(self.settings.session_max_waiters),
         )
+        self._readiness: tuple[float, Readiness] | None = None
         self.insights = Insights(
             self.service,
             cache_size=self.settings.lab_cache_size,
@@ -102,12 +111,25 @@ class Runtime:
             )
 
     async def shutdown(self) -> None:
-        """Stop the Lab pool and dispose the connection pool."""
+        """Stop the Lab and strategy pools and dispose the connection pool."""
+        await self.catalogs.wait_for_reload()
         self.insights.close()
+        self.pool.close()
         await self.engine.dispose()
 
     async def readiness(self) -> Readiness:
-        """DB reachable, migrations at head, catalog loaded."""
+        """DB reachable, migrations at head, catalog loaded (cached ``readiness_cache_s``)."""
+        now = time.monotonic()
+        if (
+            self._readiness is not None
+            and now - self._readiness[0] < self.settings.readiness_cache_s
+        ):
+            return self._readiness[1]
+        result = await self._check_readiness()
+        self._readiness = (time.monotonic(), result)
+        return result
+
+    async def _check_readiness(self) -> Readiness:
         database = migrations = "fail"
         try:
             async with self.engine.connect() as conn:

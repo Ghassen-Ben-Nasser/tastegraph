@@ -1,9 +1,18 @@
 name: ci
 
+# Every gate of the brief (section 2.7): lint, types, unit + property tests with the coverage
+# gate, the DB-backed pipeline / API tests against a pgvector service, web unit tests + build,
+# the eval smoke test, Playwright against the mock API (with the Linux visual baselines) and
+# against the docker compose stack (synthetic seed), a dependency audit. Review COR-05 /
+# P4-ML-08 / SEC-P4-05. Every action is pinned to a full commit SHA (the tag is in the comment);
+# images are pinned by digest. Each `run:` is a make target or a command from docs/RUNBOOK.md, so
+# every job can be reproduced locally.
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -12,12 +21,17 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  FORCE_COLOR: "1"
+  UV_PYTHON: "3.12"
+
 jobs:
   python-lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
           enable-cache: true
@@ -28,9 +42,10 @@ jobs:
 
   python-typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
           enable-cache: true
@@ -40,23 +55,74 @@ jobs:
 
   python-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+        env:
+          POSTGRES_USER: tastegraph
+          POSTGRES_PASSWORD: tastegraph
+          POSTGRES_DB: tastegraph
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tastegraph -d tastegraph"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # Pipeline integration tests create (and drop) their own databases on this server.
+      TG_TEST_DATABASE_URL: postgresql://tastegraph:tastegraph@localhost:5432/tastegraph
+      # API tests migrate and seed an empty database of their own (created below).
+      TG_API_TEST_DATABASE_URL: postgresql+asyncpg://tastegraph:tastegraph@localhost:5432/tastegraph_api
+      TG_TEST_S3_ENDPOINT: http://localhost:9000
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
           enable-cache: true
       - run: uv sync --frozen
+      # A `services:` container cannot take MinIO's `server` command, so it is started here.
+      - name: MinIO for the S3 media-store test
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=tastegraph -e MINIO_ROOT_PASSWORD=tastegraph-dev-secret \
+            minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e \
+            server /data
+          uv run python scripts/ci/wait_ready.py http://localhost:9000/minio/health/live --timeout 60
+      - name: API test database
+        run: >-
+          uv run python -c "import psycopg;
+          c = psycopg.connect('postgresql://tastegraph:tastegraph@localhost:5432/tastegraph', autocommit=True);
+          c.execute('CREATE DATABASE tastegraph_api')"
       - name: pytest (all workspace members) with the 85% coverage gate
-        run: uv run pytest --cov=tastegraph_ml --cov=tastegraph_eval --cov-report=term
-      # TODO Phase 2: `make eval-smoke`.
+        run: uv run pytest --cov=tastegraph_ml --cov=tastegraph_eval --cov-report=term --junitxml=pytest.xml
+      - name: No DB / S3 integration test may skip
+        run: uv run python scripts/ci/check_skips.py pytest.xml
+      # The DB-role test (SEC-P4-04) runs infra/db/init/002_roles.sh, which needs psql.
+      - run: command -v psql || { sudo apt-get update && sudo apt-get install -y postgresql-client; }
+      - run: make test-ci-scripts CI_SCRIPTS_PYTEST_ARGS="--junitxml=ci-scripts.xml"
+      - run: uv run python scripts/ci/check_skips.py ci-scripts.xml
+
+  eval-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      # Twice; fails on errors > 0, on any difference between the runs, and on a stale
+      # docs/eval/smoke (regenerate with `make eval-smoke-docs`).
+      - run: make eval-smoke-check EVAL_SMOKE_CHECK_DIR="$RUNNER_TEMP/smoke"
 
   web-lint-typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -66,20 +132,104 @@ jobs:
 
   web-test-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/web test
       - run: pnpm -C apps/web build
-      # TODO Phase 1: Playwright E2E against the docker compose stack.
+
+  # Playwright against the schema-typed mock API, in the pinned Playwright image, so that the
+  # Linux visual baselines (apps/web/e2e/__screenshots__/linux) are compared with the Chromium
+  # and fonts that rendered them (`make e2e-linux` runs the same script in the same image).
+  e2e-mock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
+    env:
+      E2E_MOCK: "1"
+      HOME: /root
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: bash scripts/ci/e2e-container.sh
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-mock
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
+  # Playwright against the docker compose stack (postgres + pgvector, minio, api, web), seeded
+  # with a synthetic catalog through the real pipeline stages (scripts/ci/seed_synthetic.py): no
+  # ABO download, no model weights. Visual snapshots are e2e-mock's job (--ignore-snapshots).
+  e2e-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      E2E_STACK_WORK: ${{ github.workspace }}/data/derived/ci_seed
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: uv sync --frozen
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C apps/web exec playwright install --with-deps chromium
+      - run: make e2e-stack-up E2E_STACK_WORK="$E2E_STACK_WORK"
+      - run: make e2e-stack-seed E2E_STACK_WORK="$E2E_STACK_WORK"
+      - run: make e2e-stack-test E2E_STACK_WORK="$E2E_STACK_WORK"
+      - if: failure()
+        run: >-
+          COMPOSE_PROJECT_NAME=tastegraph-e2e CI_MEDIA_DIR="$E2E_STACK_WORK/media"
+          docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml logs --tail 300
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-stack
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+      - if: always()
+        run: make e2e-stack-down E2E_STACK_WORK="$E2E_STACK_WORK"
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      # pnpm audit --prod --audit-level=high; pip-audit on `uv export --frozen --no-dev`.
+      - run: make audit AUDIT_REQS="$RUNNER_TEMP/requirements.txt"
 
   compose-config:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker compose -f infra/docker-compose.yml config --quiet
+      - run: >-
+          CI_MEDIA_DIR=/tmp/media
+          docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml config --quiet
+      - run: docker compose -f infra/docker-compose.yml -f scripts/perf/docker-compose.perf.yml config --quiet

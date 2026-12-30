@@ -15,6 +15,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from tastegraph_ml.defaults import DEFAULT_DIVERSITY
+
 __all__ = [
     "BundleConfig",
     "Config",
@@ -118,6 +120,10 @@ class UsersConfig:
     # ``g1_impute_k`` nearest items that have it, in the held-out CLIP space (sensitivity run).
     g1_impute: str = "none"
     g1_impute_k: int = 10
+    # Review P3-INT-06: a fresh evaluation-user salt gives users never seen in an earlier run.
+    # 0 = the original streams (no salt); any other value is appended to the evaluation users'
+    # seed spawn key only, so tuning users are unchanged.
+    evaluation_salt: int = 0
 
     def types_for(self, family: str) -> tuple[str, ...]:
         """The user types generated for ``family``."""
@@ -193,6 +199,35 @@ class Config:
     # Strategies every other strategy is compared with (paired). random and popularity are
     # always included; more names add head-to-head comparisons (one per unordered pair).
     compare_against: tuple[str, ...] = ("random", "popularity")
+    # Review COR-04 / P4-ML-06: recommendation metrics at every checkpoint use the diversity
+    # the product serves (``tastegraph_ml.defaults.DEFAULT_DIVERSITY``); each value in
+    # ``secondary_diversity`` adds ``<metric>|div=<d>`` curves (e.g. ``ndcg@24|div=0``).
+    # Facet recovery and pairwise accuracy keep ``recommend(state, 500, 0)`` (ADR-0007).
+    measure_diversity: float = DEFAULT_DIVERSITY
+    secondary_diversity: tuple[float, ...] = (0.0,)
+    # Review P4-ML-01: the budget the headline metrics, gates, ablations and per-type
+    # comparisons are read at (None = the last budget). Pooled comparisons are reported at every
+    # budget in ``comparison_budgets`` (empty = every budget), so the full learning curve of
+    # each paired difference is in the report.
+    headline_budget: int | None = None
+    comparison_budgets: tuple[int, ...] = ()
+    # Review P4-ML-02: category references (category oracle, liked-category ranker) and the
+    # within-category precision lift at every checkpoint.
+    category_reference: bool = True
+    # ADR-0007 like-rate calibration: {family: [low, high]} band for the realized swipe
+    # like-rate of every (run, family, user type) in the report (``like_rate_checks``).
+    like_rate_bands: dict[str, tuple[float, float]] = field(default_factory=dict)
+
+    @property
+    def headline(self) -> int:
+        """The headline budget (``headline_budget`` or the last checkpoint)."""
+        return self.headline_budget or self.schedule.budgets[-1]
+
+    @property
+    def comparison_grid(self) -> tuple[int, ...]:
+        """Budgets of the pooled paired comparisons (always includes the headline)."""
+        grid = set(self.comparison_budgets or self.schedule.budgets) | {self.headline}
+        return tuple(sorted(grid))
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-compatible form (tuples become lists)."""
@@ -243,6 +278,30 @@ def _validate(cfg: Config) -> None:
             if t == "text_persona" and fam == "g1_attributes":
                 raise ConfigError("text_persona users exist only in dense families")
     _validate_runs_gates(cfg)
+    _validate_measurement(cfg)
+
+
+def _validate_measurement(cfg: Config) -> None:
+    budgets = cfg.schedule.budgets
+    if cfg.headline_budget is not None and cfg.headline_budget not in budgets:
+        raise ConfigError(f"headline_budget {cfg.headline_budget} is not in schedule.budgets")
+    if any(b not in budgets for b in cfg.comparison_budgets):
+        raise ConfigError("comparison_budgets must be a subset of schedule.budgets")
+    for d in (cfg.measure_diversity, *cfg.secondary_diversity):
+        if isinstance(d, bool) or not isinstance(d, int | float) or not 0.0 <= d <= 1.0:
+            raise ConfigError("measure_diversity / secondary_diversity must be in [0, 1]")
+    if len(set(cfg.secondary_diversity)) != len(cfg.secondary_diversity) or (
+        cfg.measure_diversity in cfg.secondary_diversity
+    ):
+        raise ConfigError("secondary_diversity must be distinct and differ from measure_diversity")
+    for fam, band in cfg.like_rate_bands.items():
+        if fam not in FAMILIES:
+            raise ConfigError(f"like_rate_bands: unknown family {fam!r}")
+        if len(band) != 2 or not 0.0 <= band[0] <= band[1] <= 1.0:
+            raise ConfigError(f"like_rate_bands.{fam} must be [low, high] in [0, 1]")
+    for g in cfg.gates:
+        if g.budget is not None and g.budget not in cfg.comparison_grid:
+            raise ConfigError(f"gate {g.name!r}: budget {g.budget} has no comparisons")
 
 
 def _validate_runs_gates(cfg: Config) -> None:
@@ -278,6 +337,9 @@ def _validate_sources(cfg: Config) -> None:
     k = cfg.users.g1_impute_k
     if isinstance(k, bool) or not isinstance(k, int) or k < 1:
         raise ConfigError("users.g1_impute_k must be an int >= 1")
+    salt = cfg.users.evaluation_salt
+    if isinstance(salt, bool) or not isinstance(salt, int) or salt < 0:
+        raise ConfigError("users.evaluation_salt must be an int >= 0")
     if cfg.bundle.source not in ("synthetic", "path", "auto"):
         raise ConfigError("bundle.source must be synthetic, path or auto")
 
@@ -297,7 +359,16 @@ def parse_config(data: Mapping[str, Any], name: str = "inline") -> Config:
         for k, v in data.items()
         if k not in ("bundle", "schedule", "responses", "users", "runs", "gates")
     }
-    top = _tuples(top, "rec_k", "thresholds", "compare_against")
+    top = _tuples(
+        top, "rec_k", "thresholds", "compare_against", "secondary_diversity", "comparison_budgets"
+    )
+    if "like_rate_bands" in top:
+        try:
+            top["like_rate_bands"] = {
+                str(k): tuple(float(x) for x in v) for k, v in dict(top["like_rate_bands"]).items()
+            }
+        except (TypeError, ValueError):
+            raise ConfigError("like_rate_bands must map families to [low, high]") from None
     fields = dict(
         name=str(top.pop("name", name)),
         label=str(top.pop("label", name)),

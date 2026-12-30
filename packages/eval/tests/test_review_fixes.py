@@ -32,6 +32,7 @@ from tastegraph_eval.stats import (
 )
 from tastegraph_eval.users import UserFactory, taste_group
 from tastegraph_ml import registry
+from tastegraph_ml.ledger import DEFAULT_EXPLORATION
 
 REPO = Path(__file__).resolve().parents[3]
 CONFIGS = REPO / "packages" / "eval" / "configs"
@@ -222,23 +223,29 @@ def test_taste_groups(bundle: EvalBundle, users_cfg: UsersConfig) -> None:
 
 def test_full_config_has_no_ablations_and_tuning_config_is_tuning_only() -> None:
     full = load_config(CONFIGS / "full.toml")
-    assert [r.name for r in full.runs] == ["main"]
+    # `main`, plus only the pre-registered rule-E secondary run (ADR-0007 Phase 5, P4-ML-03):
+    # never an ablation (no `reference`) on evaluation users (MLR-02).
+    assert full.runs[0].name == "main"
+    assert {r.name for r in full.runs[1:]} <= {"own_exploration", "rocchio_own_exploration"}
+    assert all(r.reference is None for r in full.runs)
     assert full.users.split == "evaluation"
     tuning = load_config(CONFIGS / "tuning.toml")
     assert tuning.users.split == "tuning"
     assert len(tuning.runs) > 1
     assert all(r.reference or r.headline for r in tuning.runs)
     assert not tuning.gates  # gates belong to the evaluation protocol only
-    # Review P3-INT-02: the study ran at exploration 0.5 (the then ledger default); every
-    # non-explore run pins it, so a re-run cannot silently compare explore_0.3 with 0.3.
+    # Review P3-INT-02, Phase 5 pre-registration: every run pins its exploration, the
+    # non-explore runs at the served default 0.3 (DEFAULT_EXPLORATION), so a re-run cannot
+    # silently compare a candidate with itself and every run keys its RNG the same way.
     for r in tuning.runs:
+        assert r.exploration is not None, r.name
         if r.name.startswith("explore_"):
-            assert r.exploration is not None
-            assert r.exploration != 0.5
+            assert r.exploration != DEFAULT_EXPLORATION
         else:
-            assert r.exploration == 0.5, r.name
-    # The pre-registered gate list is unchanged from the frozen config.
-    assert len(full.gates) == 9
+            assert r.exploration == DEFAULT_EXPLORATION, r.name
+    # The 9 Phase 2 gates are kept; Phase 5 adds 3 liked-category gates (ADR-0007 amendment).
+    assert len(full.gates) == 12
+    assert sum(g.baseline == "liked_category" for g in full.gates) == 3
 
 
 def test_run_params_and_reference_are_validated() -> None:

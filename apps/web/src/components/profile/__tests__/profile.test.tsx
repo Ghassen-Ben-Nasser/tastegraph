@@ -46,7 +46,7 @@ describe("Taste profile", () => {
     expect(screen.getByRole("heading", { name: "Your taste, so far" })).toHaveFocus();
     expect(screen.getByText(/Built from 6 reactions/)).toBeInTheDocument();
     const chairs = card("curved wood seating");
-    expect(within(chairs).getByTestId("facet-confidence")).toHaveTextContent(/based on 3 picks/);
+    expect(within(chairs).getByTestId("facet-confidence")).toHaveTextContent(/based on 3 interactions/);
     expect(within(chairs).getAllByTestId("remove-item")).toHaveLength(3);
     expect(screen.getByTestId("hedge")).toBeInTheDocument();
   });
@@ -162,5 +162,41 @@ describe("profile helpers", () => {
     expect(next.reactions).toHaveLength(1);
     expect(next.exploration).toBe(0.6);
     expect(profile.facets[0]!.muted).toBe(false);
+  });
+});
+
+describe("UX4-04: a single-taste model says it averages separate looks", () => {
+  it("shows the note for B's single facet and not for a multi-facet model", async () => {
+    const { strategyMeta, singleTasteNote } = await import("@/lib/strategies");
+    expect(singleTasteNote("bayes_bt")).toMatch(new RegExp(`^${strategyMeta("bayes_bt").name} keeps one overall taste`));
+    expect(singleTasteNote("rocchio_mmr")).not.toBeNull();
+    expect(singleTasteNote("multifacet")).toBeNull();
+    expect(singleTasteNote("hybrid")).toBeNull();
+  });
+
+  it("renders the note on the profile of a one-facet B session", async () => {
+    const { api, id } = sessionFor(backend);
+    const it = backend.items;
+    await seedSwipes(api, [
+      [it[0]!.id, "like"],
+      [it[6]!.id, "like"],
+    ]);
+    await api.setStrategy("bayes_bt");
+    renderWithProviders(<ProfileBody api={api} sessionId={id} mapLoader={mapLoader} retryDelaysMs={[]} />);
+    await waitFor(() => expect(screen.getAllByTestId("facet-card")).toHaveLength(1));
+    expect(screen.getByTestId("single-taste-note")).toHaveTextContent("keeps one overall taste");
+  });
+
+  it("does not render it for a multi-facet session", async () => {
+    const { api, id } = sessionFor(backend);
+    const it = backend.items;
+    await seedSwipes(api, [
+      [it[0]!.id, "like"],
+      [it[6]!.id, "like"],
+    ]);
+    await api.setStrategy("multifacet");
+    renderWithProviders(<ProfileBody api={api} sessionId={id} mapLoader={mapLoader} retryDelaysMs={[]} />);
+    await waitFor(() => expect(screen.getAllByTestId("facet-card")).toHaveLength(1));
+    expect(screen.queryByTestId("single-taste-note")).toBeNull();
   });
 });

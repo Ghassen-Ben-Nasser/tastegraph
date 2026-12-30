@@ -27,7 +27,7 @@ async function setup(props: Partial<Parameters<typeof PickGrid>[0]> = {}) {
 describe("PickGrid", () => {
   it("shows nine toggle tiles, marks the wildcard, and focuses the first tile", async () => {
     await setup();
-    expect(screen.getByRole("heading", { name: "Pick up to three you love. Or none." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pick any you love. Or none." })).toBeInTheDocument();
     expect(tiles()[0]).toHaveFocus();
     expect(tiles().every((t) => t.getAttribute("aria-pressed") === "false")).toBe(true);
     // The fake backend serves the last slot as "explore".
@@ -37,18 +37,21 @@ describe("PickGrid", () => {
     expect(screen.getByTestId("grid-round")).toHaveTextContent("Round 1 of about 2");
   });
 
-  it("keys 1 to 9 toggle in reading order and cap at three picks", async () => {
+  it("keys 1 to 9 toggle in reading order; UX4-08: any number can be picked, no cap at three", async () => {
     const { user } = await setup();
     await user.keyboard("1");
     expect(tiles()[0]).toHaveAttribute("aria-pressed", "true");
     await user.keyboard("1");
     expect(tiles()[0]).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("grid-count")).toHaveTextContent("Pick any you love");
     await user.keyboard("259");
-    expect(tiles().filter((t) => t.getAttribute("aria-pressed") === "true")).toHaveLength(3);
-    expect(screen.getByTestId("grid-count")).toHaveTextContent("3 picked, the most for one round");
+    expect(screen.getByTestId("grid-count")).toHaveTextContent("3 picked");
     await user.keyboard("4");
-    expect(tiles()[3]).toHaveAttribute("aria-pressed", "false");
-    expect(document.body.textContent).toContain("Up to 3 picks. Unpick one to change.");
+    expect(tiles()[3]).toHaveAttribute("aria-pressed", "true");
+    expect(document.body.textContent).not.toContain("Unpick one to change.");
+    await user.keyboard("13678");
+    expect(tiles().filter((t) => t.getAttribute("aria-pressed") === "true")).toHaveLength(9);
+    expect(screen.getByRole("button", { name: /Continue with 9 picks/ })).toBeEnabled();
   });
 
   it("Enter posts the round with shown and picked ids and loads the next round", async () => {

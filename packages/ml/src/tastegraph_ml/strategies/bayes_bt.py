@@ -196,7 +196,14 @@ def _check_int(name: str, value: object, lo: int) -> None:
 
 @dataclass(frozen=True, slots=True)
 class BayesParams:
-    """Hyperparameters of :class:`BayesBTStrategy` (all **Proposed**, tuned in Phase 2).
+    """Hyperparameters of :class:`BayesBTStrategy`.
+
+    Checked on the tuning split (ADR-0004 amendments 2026-12-30) and left at their defaults:
+    the evidence weights (``weights_x2``), ``grid_pairwise`` (``grid_unary``) and the PCA
+    dimension. The shared exploration default (0.3, ``tastegraph_ml.ledger``) was chosen there.
+    ``prior_var_w`` (review P4-ML-04: never tuned, B is over-confident) and the temperatures are
+    still **Proposed**; ``prior_var_w`` is in the Phase 5 tuning grid (ADR-0007 amendment
+    2026-12-30, Phase 5).
 
     Attributes:
         prior_var_w: ``sigma_w^2``, prior variance of each taste weight (= of an average
@@ -841,6 +848,22 @@ class BayesBTStrategy:
             ),
         )
         phase = "coverage" if in_coverage(ev, state.params.coverage_mass) else "active learning"
+        spread = liked_cluster_count(cat, positives)
+        notes = [
+            f"single facet: Bayesian logistic / Bradley-Terry posterior in PCA space "
+            f"(d={post.dim}) of {cat.embedding_model}",
+            f"selection phase: {phase}",
+            "confidence = 1 - posterior variance / prior variance along the taste direction",
+            "labels are our best guess at words for what you picked; they never rank items",
+        ]
+        if spread >= 2:  # one cluster is already a single look
+            # Review UX4-04 (decision: show B's single taste honestly, ADR-0004 amendment
+            # 2026-12-30, Phase 5): mixed likes are averaged into one direction.
+            notes.append(
+                f"one overall taste: your likes span {spread} catalog clusters, and this model "
+                "keeps a single taste direction, so they are averaged into one; the "
+                "multi-facet model keeps separate looks"
+            )
         return TasteProfile(
             strategy=_NAME,
             facets=(facet,),
@@ -849,13 +872,7 @@ class BayesBTStrategy:
             removed_item_ids=led.removed,
             interaction_count=led.interaction_count,
             exploration=led.exploration,
-            notes=(
-                f"single facet: Bayesian logistic / Bradley-Terry posterior in PCA space "
-                f"(d={post.dim}) of {cat.embedding_model}",
-                f"selection phase: {phase}",
-                "confidence = 1 - posterior variance / prior variance along the taste direction",
-                "labels are our best guess at words for what you picked; they never rank items",
-            ),
+            notes=tuple(notes),
         )
 
     def diagnostics(self, state: BayesState) -> dict[str, JSONValue]:
@@ -942,6 +959,13 @@ def rank_single(
     return out
 
 
+def liked_cluster_count(catalog: CatalogView, positives: I64) -> int:
+    """Distinct k-medoids clusters (``CatalogView.cluster_labels``) among the positive rows."""
+    if positives.size == 0:
+        return 0
+    return int(np.unique(catalog.cluster_labels[positives]).size)
+
+
 def posterior_diagnostics(state: BayesState, p: BayesParams) -> dict[str, JSONValue]:
     """Posterior summary shared by ``bayes_bt`` and ``hybrid`` (no RNG)."""
     post = state.posterior
@@ -977,6 +1001,8 @@ def posterior_diagnostics(state: BayesState, p: BayesParams) -> dict[str, JSONVa
         "facet_confidence": round(post.facet_confidence(), 6),
         "last_answered_pair_eig_bits": last_eig,
         "supporting_events": ev.support,
+        # Review UX4-04: how many catalog clusters the single taste direction averages over.
+        "liked_clusters": liked_cluster_count(state.catalog, ev.positive_rows),
         "interaction_count": led.interaction_count,
         "removed": len(led.removed),
         "unseen_pool": state.catalog.size - len(led.excluded),

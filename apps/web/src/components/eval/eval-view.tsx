@@ -5,16 +5,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createPublicApi, type PublicApi } from "@/lib/api";
 import { useBodyFlag } from "@/lib/body-flag";
+import { SERVED_DIVERSITY } from "@/lib/config";
 import {
+  comparisonBudgets,
   defaultFamily,
   defaultMetric,
+  estimateAt,
+  isPrimaryMetric,
   familyWords,
   formatMetric,
   formatMs,
   formatP,
   LATENCY_CALLS,
+  metricHelp,
   metricName,
   pairedDiff,
+  parseMetricKey,
   parseReport,
   PRODUCT_GRIDS,
   ruleWords,
@@ -51,7 +57,7 @@ function Segmented({
   onChange,
 }: {
   label: string;
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; title?: string }[];
   value: string;
   onChange: (id: string) => void;
 }) {
@@ -65,6 +71,7 @@ function Segmented({
             type="button"
             role="radio"
             aria-checked={o.id === value}
+            title={o.title}
             onClick={() => onChange(o.id)}
             className={cn(
               "min-h-8 rounded-full px-3 text-lab font-medium text-lab-ink-2 hover:bg-lab-raised hover:text-lab-ink [@media(pointer:coarse)]:min-h-12",
@@ -166,11 +173,25 @@ export function ReportBody({ report }: { report: ParsedReport }) {
   );
   const [userType, setUserType] = useState("all");
   const ut = userTypes.includes(userType) ? userType : (userTypes[0] ?? "all");
-  const metrics = [...new Set(cells.flatMap((c) => Object.keys(c.curves)))];
+  const metrics = [...new Set(cells.flatMap((c) => Object.keys(c.curves)))].filter(isPrimaryMetric);
   const [metric, setMetric] = useState(defaultMetric(cells) ?? "");
+  // Secondary-diversity variants of the chosen metric (`ndcg@24|div=0`, review COR-04).
+  const variants = [...new Set(cells.flatMap((c) => [...Object.keys(c.curves), ...Object.keys(c.metrics)]))]
+    .map((k) => ({ key: k, ...parseMetricKey(k) }))
+    .filter((k) => k.ref === null && k.base === metric && k.div !== null)
+    .sort((a, b) => a.div! - b.div!);
+  const [variantPick, setVariantPick] = useState<string>("served");
+  const mkey = variants.some((v) => v.key === variantPick) ? variantPick : metric;
 
   const selected = cells.filter((c) => c.family === family && c.userType === ut).sort(byStrategy);
-  const finalBudget = report.budgets[report.budgets.length - 1];
+  // The budget `cells[].metrics` are read at (the report's headline budget, else the last one).
+  const finalBudget = report.headlineBudget ?? undefined;
+  // Paired comparisons at more than one budget (review P4-ML-01): the reader picks the budget the
+  // findings and the paired differences are read at; the default stays the final one.
+  const cmpBudgets = comparisonBudgets(report);
+  const [budgetPick, setBudgetPick] = useState<number | undefined>(undefined);
+  const budget = budgetPick !== undefined && cmpBudgets.includes(budgetPick) ? budgetPick : finalBudget;
+  const help = metricHelp(metric);
 
   const provenance = [
     `generated ${new Date(report.generatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC`,
@@ -183,10 +204,7 @@ export function ReportBody({ report }: { report: ParsedReport }) {
   return (
     <div className="flex flex-col gap-6" data-testid="eval-report">
       <div className="flex flex-col gap-2">
-        <p className="max-w-[80ch] text-lab text-lab-ink-2" data-testid="eval-provenance">
-          Simulated designers with hidden tastes; {provenance.join(", ")}. Reproduce with{" "}
-          <code className="font-mono text-lab-mono text-lab-ink">{report.command}</code>.
-        </p>
+        <EvalSummary report={report} cells={cells} />
         {(report.preliminary || report.synthetic) && (
           <p role="note" className="flex max-w-[80ch] items-start gap-2 rounded-control bg-lab-raised p-3 text-lab text-lab-warn">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
@@ -213,35 +231,72 @@ export function ReportBody({ report }: { report: ParsedReport }) {
           <Segmented label="Type" options={userTypes.map((u) => ({ id: u, label: userTypeWords(u) }))} value={ut} onChange={setUserType} />
         )}
         {metrics.length > 1 && (
-          <Segmented label="Metric" options={metrics.map((m) => ({ id: m, label: metricName(m) }))} value={metric} onChange={setMetric} />
+          <Segmented
+            label="Metric"
+            options={metrics.map((m) => ({ id: m, label: metricName(m), title: metricHelp(m) ?? undefined }))}
+            value={metric}
+            onChange={setMetric}
+          />
+        )}
+        {variants.length > 0 && (
+          <Segmented
+            label="Lists scored at"
+            options={[
+              { id: "served", label: report.measureDiversity !== null ? `diversity ${report.measureDiversity} (main)` : "main" },
+              ...variants.map((v) => ({ id: v.key, label: `diversity ${v.div}` })),
+            ]}
+            value={variants.some((v) => v.key === variantPick) ? variantPick : "served"}
+            onChange={setVariantPick}
+          />
+        )}
+        {cmpBudgets.length > 1 && (
+          <Segmented
+            label="Read at"
+            options={cmpBudgets.map((b) => ({ id: String(b), label: `${b} interactions` }))}
+            value={String(budget)}
+            onChange={(id) => setBudgetPick(Number(id))}
+          />
         )}
       </div>
+      {help && (
+        <p className="-mt-3 text-lab text-lab-ink-2" data-testid="eval-metric-help">
+          {metricName(metric)}: {help}
+        </p>
+      )}
 
-      <Section title={`${metricName(metric)} by number of interactions`} id="eval-curves">
+      <Section title={`${metricName(mkey)} by number of interactions`} id="eval-curves">
         <p className="text-lab text-lab-ink-2">{info(family).title}. Shaded bands are 95% bootstrap intervals over users.</p>
-        <CurveChart cells={selected} metric={metric} report={report} />
+        <CurveChart cells={selected} metric={mkey} report={report} />
       </Section>
 
       {/* The hero chart comes first; the gates follow as a one-line, expandable summary (UX2-18). */}
       <GatesSummary gates={report.gates} />
 
-      <Findings report={report} cells={cells} metric={metric} />
+      <Findings report={report} cells={cells} metric={mkey} budget={budget} />
+
+      <PairedDifferences report={report} family={family} userType={ut} metric={mkey} budget={budget} />
+
+      <CategoryReferences cells={selected} metric={metric} budget={finalBudget} />
 
       <Section title={`Every metric at ${finalBudget ?? "the final"} interactions`} id="eval-table">
+        <p className="text-lab text-lab-ink-2">
+          {metricName(mkey)} and the other metrics per strategy, mean and 95% interval over users. These are per-strategy
+          intervals; compare strategies with the paired differences above.
+        </p>
         <MetricTable cells={selected} />
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="By ground-truth family" id="eval-families">
           <p className="text-lab text-lab-ink-2">
-            {metricName(metric)} at the final budget, all user types. G1 and G2 tastes live outside the tested embedding
+            {metricName(mkey)} at {finalBudget ?? "the final"} interactions, all user types. G1 and G2 tastes live outside the tested embedding
             spaces, so they are the fair comparison.
           </p>
           {families.map((f) => {
             const rows = cells
               .filter((c) => c.family === f && c.userType === "all")
               .sort(byStrategy)
-              .map((c) => ({ id: `${f}-${c.strategy}`, strategy: c.strategy, value: c.metrics[metric] }))
+              .map((c) => ({ id: `${f}-${c.strategy}`, strategy: c.strategy, value: c.metrics[mkey] }))
               .filter((r): r is { id: string; strategy: string; value: NonNullable<typeof r.value> } => r.value !== undefined);
             return (
               <div key={f} className={cn("flex flex-col gap-2", info(f).upperBound && "rounded-control border border-dashed border-lab-edge p-3")}>
@@ -252,7 +307,7 @@ export function ReportBody({ report }: { report: ParsedReport }) {
                     read it as the headline.
                   </p>
                 )}
-                <DotIntervalChart rows={rows} format={formatMetric} caption={`${metricName(metric)}, ${info(f).short}, mean and 95% interval`} />
+                <DotIntervalChart rows={rows} format={formatMetric} caption={`${metricName(mkey)}, ${info(f).short}, mean and 95% interval`} />
               </div>
             );
           })}
@@ -296,7 +351,7 @@ export function ReportBody({ report }: { report: ParsedReport }) {
         </div>
       </div>
 
-      <EmbeddingAblation report={report} metric={metric} />
+      <EmbeddingAblation report={report} metric={mkey} />
 
       <Section title="Latency per call" id="eval-latency">
         <p className="text-lab text-lab-ink-2">
@@ -312,11 +367,14 @@ export function ReportBody({ report }: { report: ParsedReport }) {
             Each simulated designer has a hidden taste and reacts through a logistic response model, including noise. The
             strategies see only the reactions, never the taste.
           </li>
-          <li>
-            Means come with 95% percentile-bootstrap intervals over users. Overlapping intervals mean the difference is not
-            established. Simulated users share hidden tastes, so gates also show a wider taste-group interval and a
-            Holm-adjusted p-value.
+          <li data-testid="eval-interval-caveat">
+            Means come with 95% percentile-bootstrap intervals over users. Intervals are per strategy. Because all
+            strategies face the same users, differences are judged by the paired intervals in the findings, the paired
+            differences and the gates; overlapping per-strategy intervals do not by themselves mean there is no difference.
+            Simulated users share hidden tastes, so pooled comparisons and gates also show a wider taste-group interval, and
+            gates a Holm-adjusted p-value.
           </li>
+          <li data-testid="eval-diversity-caveat">{diversityText(report.measureDiversity)}</li>
           {report.schedule.grids !== null && report.schedule.grids > PRODUCT_GRIDS && (
             <li data-testid="eval-schedule-caveat">
               Each simulated session runs {report.schedule.swipes ?? "?"} swipes, {report.schedule.pairs ?? "?"} pairs,{" "}
@@ -325,12 +383,25 @@ export function ReportBody({ report }: { report: ParsedReport }) {
               longer than a real user&apos;s, and results at budgets inside it do not match the product flow exactly.
             </li>
           )}
+          {report.maxGridPicks !== null && report.maxGridPicks < PRODUCT_GRID_TILES && (
+            <li data-testid="eval-grid-picks-caveat">
+              A simulated user picks at most {report.maxGridPicks} of the {PRODUCT_GRID_TILES} grid tiles; the product lets a
+              person pick all {PRODUCT_GRID_TILES}. Budgets after the grid step are measured with that cap.
+            </li>
+          )}
+          <li data-testid="eval-serving-caveat">
+            Metrics are measured on each strategy&apos;s own ranking. The served recommendations page adds two rules the
+            simulation does not apply: at most 2 items of one product family per 24 ranks, and, when likes span two or more
+            categories, a share of every 12 ranks for each liked category (at most 6 of one category). How much they change
+            these numbers has not been measured.
+          </li>
           {report.strategies.includes("multifacet") && (
             <li data-testid="eval-facet-count-caveat">
               C&apos;s number of facets only loosely follows the number of hidden tastes: it often ends a session with fewer
-              facets than the simulated user has tastes (under-segmentation). Session counts are in ANALYSIS.md. A penalised
-              split/merge rule was tuned on tuning users and not adopted: no setting raised facet recovery within the 0.01
-              accuracy margin (ANALYSIS.md).
+              facets than the simulated user has tastes (under-segmentation). Session counts are in ANALYSIS.md. In Phase 5
+              six segmentation variants were pre-registered (rule C) and tuned on tuning users; none qualified under the
+              rule, so C&apos;s settings are unchanged (docs/eval/tuning/rules.json, ANALYSIS.md). Hybrid uses C&apos;s
+              facets, so it shares this limit.
             </li>
           )}
           <li>
@@ -342,13 +413,33 @@ export function ReportBody({ report }: { report: ParsedReport }) {
             <li key={n}>{n}</li>
           ))}
         </ul>
-        <p className="text-lab text-lab-ink-2">
-          Reproduce: <code className="font-mono text-lab-mono text-lab-ink">{report.command}</code>
-          {report.errors !== null && <>; {report.errors} session errors in this run.</>}
-        </p>
       </Section>
+
+      {/* Provenance as a small footer (UX4-06): it is for checking the run, not the first read. */}
+      <footer className="flex flex-col gap-1 border-t border-lab-edge/40 pt-4" aria-labelledby="eval-details">
+        <h2 id="eval-details" className="text-lab font-semibold text-lab-ink">
+          Report details
+        </h2>
+        <p className="max-w-[80ch] text-lab text-lab-ink-2" data-testid="eval-provenance">
+          Simulated designers with hidden tastes; {provenance.join(", ")}. Reproduce with{" "}
+          <code className="font-mono text-lab-mono text-lab-ink">{report.command}</code>
+          {report.errors !== null ? <>; {report.errors} session errors in this run.</> : "."}
+        </p>
+      </footer>
     </div>
   );
+}
+
+/**
+ * What the measured lists are (review COR-04): the report's `config.measure.diversity` when it
+ * records one, against the diversity the product serves.
+ */
+export function diversityText(measured: number | null): string {
+  const served = SERVED_DIVERSITY.toFixed(1);
+  if (measured === null)
+    return `Recommendation lists in this report were scored at diversity 0 (no variety re-ranking): the report records no measurement diversity, and the harness ranked at 0 before that setting existed. The product serves diversity ${served}, so diversity (ILD) here is lower, and ranking quality slightly higher, than the lists people see.`;
+  if (Math.abs(measured - SERVED_DIVERSITY) < 1e-9) return `Recommendation lists are scored at diversity ${served}, the value the product serves.`;
+  return `Recommendation lists are scored at diversity ${measured}; the product serves ${served}, so these lists are not exactly the ones people see.`;
 }
 
 function CurveChart({ cells, metric, report }: { cells: Cell[]; metric: string; report: ParsedReport }) {
@@ -374,7 +465,9 @@ function CurveChart({ cells, metric, report }: { cells: Cell[]; metric: string; 
 
 function MetricTable({ cells }: { cells: Cell[] }) {
   const present = TABLE_METRICS.filter((m) => cells.some((c) => c.metrics[m]));
-  const extra = [...new Set(cells.flatMap((c) => Object.keys(c.metrics)))].filter((m) => !present.includes(m as never)).slice(0, 4);
+  const extra = [...new Set(cells.flatMap((c) => Object.keys(c.metrics)))]
+    .filter((m) => isPrimaryMetric(m) && !present.includes(m as never))
+    .slice(0, 4);
   const cols = [...present, ...extra];
   if (cells.length === 0) return <p className="text-lab text-lab-ink-2">No results for this selection.</p>;
   return (
@@ -523,6 +616,9 @@ function intervalWords(low: number, high: number): string {
 /** Served-default rule of the ADR-0007 amendment (2026-12-30): its margin, not a result. */
 const SERVED_RULE_MARGIN = -0.01;
 
+/** Tiles in the product's grid step (UX4-08: any of them can be picked). */
+const PRODUCT_GRID_TILES = 9;
+
 /**
  * What won and what lost (brief 1.1.8). The report's own `findings` when it ships them; otherwise
  * the leader and the trailer at the final budget per headline family, read straight off the cells
@@ -532,14 +628,16 @@ const SERVED_RULE_MARGIN = -0.01;
  * the runner-up over the same users (review P3-INT-03): overlapping marginal intervals say little
  * about paired data. The marginal wording is a fallback for reports without that comparison.
  */
-export function findingsText(report: ParsedReport, cells: Cell[], metric: string): { id: string; text: string }[] {
-  const final = report.budgets[report.budgets.length - 1];
+export function findingsText(report: ParsedReport, cells: Cell[], metric: string, budget?: number): { id: string; text: string }[] {
+  const last = report.headlineBudget ?? undefined;
+  const final = budget ?? last;
   return report.families
     .filter((f) => f.headline)
     .map((f) => {
       const rows = cells
-        .filter((c) => c.family === f.id && c.userType === "all" && c.metrics[metric])
-        .map((c) => ({ strategy: c.strategy, e: c.metrics[metric]! }))
+        .filter((c) => c.family === f.id && c.userType === "all")
+        .map((c) => ({ strategy: c.strategy, e: estimateAt(c, metric, final, last) }))
+        .filter((r): r is { strategy: string; e: Estimate } => r.e !== null)
         .sort((a, b) => b.e.mean - a.e.mean);
       if (rows.length < 2) return null;
       const best = rows[0]!;
@@ -581,29 +679,78 @@ export function findingsText(report: ParsedReport, cells: Cell[], metric: string
 }
 
 /**
- * The pre-registered served-default decision (ADR-0007 amendment 2026-12-30), with the deciding
- * lower bound read from the report: Hybrid is served only if Hybrid − B on G2 NDCG@24 has a 95%
- * lower bound above the margin (and C's facet recovery holds, see ANALYSIS.md).
+ * G2 `multimodal` facet recovery (session end) of one strategy in the headline run: condition (2)
+ * of the served-default rule. Null when the report has no such cell.
  */
-export function servedDefaultText(report: ParsedReport): string | null {
-  const final = report.budgets[report.budgets.length - 1];
-  const paired = pairedDiff(report, {
-    run: report.headlineRun,
-    family: "g2_heldout",
-    metric: "ndcg@24",
-    budget: final,
-    a: "hybrid",
-    b: "bayes_bt",
-  });
-  if (!paired || paired.diff.ciLow === null) return null;
-  const fails = paired.diff.ciLow < SERVED_RULE_MARGIN;
-  return fails
-    ? `Served default: ${strategyMeta("bayes_bt").name}, by the rule pre-registered in ADR-0007. Hybrid would be served only if Hybrid − B on G2 NDCG@24 had a 95% lower bound above ${signed(SERVED_RULE_MARGIN)}; it is ${signed(paired.diff.ciLow)}. Hybrid stays available in the Lab.`
-    : `The accuracy condition of the ADR-0007 served-default rule holds for Hybrid (Hybrid − B on G2 NDCG@24, lower bound ${signed(paired.diff.ciLow)} above ${signed(SERVED_RULE_MARGIN)}); the facet-recovery condition and the decision are in docs/eval/ANALYSIS.md.`;
+function multimodalRecovery(report: ParsedReport, strategy: string): number | null {
+  const c = report.cells.find(
+    (x) =>
+      (report.headlineRun === null || x.run === report.headlineRun) &&
+      x.family === "g2_heldout" &&
+      x.userType === "multimodal" &&
+      x.strategy === strategy &&
+      x.facetRecovered !== null,
+  );
+  return c?.facetRecovered?.mean ?? null;
 }
 
-function Findings({ report, cells, metric }: { report: ParsedReport; cells: Cell[]; metric: string }) {
-  const derived = findingsText(report, cells, metric);
+/**
+ * The pre-registered served-default decision (ADR-0007 amendment 2026-12-30), read from the
+ * report. Hybrid is served only if both conditions hold: (1) Hybrid − B on G2 NDCG@24 has a 95%
+ * lower bound above the margin, and (2) Hybrid's G2 `multimodal` facet recovery is at least B's.
+ * When (1) holds but the report lacks (2), no default is named (Phase 5 verification P5V-03:
+ * the page must not name Hybrid on the strength of condition (1) alone).
+ */
+export function servedDefaultText(report: ParsedReport): string | null {
+  const final = report.headlineBudget ?? undefined;
+  const query = { run: report.headlineRun, family: "g2_heldout", metric: "ndcg@24", a: "hybrid", b: "bayes_bt" };
+  const paired = pairedDiff(report, { ...query, budget: final });
+  if (!paired || paired.diff.ciLow === null) return null;
+  const rule = `Hybrid is served only if Hybrid − B on G2 NDCG@24 has a 95% lower bound above ${signed(SERVED_RULE_MARGIN)} and its facet recovery on G2 multimodal users is at least B's`;
+  // ADR-0007: condition (1) needs the lower bound strictly above the margin, so a bound equal
+  // to the margin fails (P4-ML-05).
+  if (paired.diff.ciLow <= SERVED_RULE_MARGIN) {
+    return `Served default: ${strategyMeta("bayes_bt").name}, by the rule pre-registered in ADR-0007. ${rule}; the lower bound is ${signed(paired.diff.ciLow)}. Hybrid stays available in the Lab.`;
+  }
+  const hybridRec = multimodalRecovery(report, "hybrid");
+  const bayesRec = multimodalRecovery(report, "bayes_bt");
+  if (hybridRec === null || bayesRec === null) {
+    return `Served default: not stated here. ${rule}. The lower bound is ${signed(paired.diff.ciLow)}, so the first condition holds; this report has no facet recovery for both, so the decision is in docs/eval/ANALYSIS.md.`;
+  }
+  const recovery = `facet recovery on G2 multimodal users is ${formatMetric(hybridRec)} for Hybrid and ${formatMetric(bayesRec)} for B`;
+  if (hybridRec < bayesRec) {
+    return `Served default: ${strategyMeta("bayes_bt").name}, by the rule pre-registered in ADR-0007. ${rule}; the lower bound (${signed(paired.diff.ciLow)}) holds, but ${recovery}. Hybrid stays available in the Lab.`;
+  }
+  // Review N-05: say plainly that Hybrid is served, by how little the rule passed, and where
+  // Hybrid trails B at the other budgets (paired interval entirely below 0).
+  const clearance = (paired.diff.ciLow - SERVED_RULE_MARGIN).toFixed(4);
+  const behind = report.budgets.filter((b) => {
+    if (b === final) return false;
+    const at = pairedDiff(report, { ...query, budget: b });
+    return at !== null && at.diff.ciHigh !== null && at.diff.ciHigh < 0 && exactBudget(report, b);
+  });
+  const atHeadline = final !== undefined ? ` at the headline budget (${final} answers)` : "";
+  const ci = paired.diff.ciHigh !== null ? ` ${intervalWords(paired.diff.ciLow, paired.diff.ciHigh)}` : "";
+  const reversals =
+    behind.length > 0
+      ? ` At ${behind.length === 1 ? "budget" : "budgets"} ${listWords(behind.map(String))} Hybrid trails B (paired 95% interval below 0).`
+      : "";
+  return `Served default: ${strategyMeta("hybrid").name}, by the rule pre-registered in ADR-0007. Hybrid − B on G2 NDCG@24${atHeadline} is ${signed(paired.diff.mean)}${ci}; its lower bound clears the ${signed(SERVED_RULE_MARGIN)} margin by ${clearance}, and ${recovery}.${reversals} The decision is in docs/eval/ANALYSIS.md.`;
+}
+
+/** True if the report has a Hybrid-vs-B row at exactly budget `b` (not a budget-less row). */
+function exactBudget(report: ParsedReport, b: number): boolean {
+  return report.comparisons.some(
+    (c) => c.budget === b && c.metric === "ndcg@24" && c.family === "g2_heldout" && [c.strategy, c.baseline].sort().join() === "bayes_bt,hybrid",
+  );
+}
+
+function listWords(xs: string[]): string {
+  return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+function Findings({ report, cells, metric, budget }: { report: ParsedReport; cells: Cell[]; metric: string; budget: number | undefined }) {
+  const derived = findingsText(report, cells, metric, budget);
   const served = servedDefaultText(report);
   return (
     <Section title="Findings" id="eval-findings">
@@ -669,3 +816,205 @@ function EmbeddingAblation({ report, metric }: { report: ParsedReport; metric: s
 }
 
 const SPACE_WORDS: Record<string, string> = { siglip2: "SigLIP 2", dinov2: "DINOv2", hybrid: "Hybrid (SigLIP 2 + DINOv2)" };
+
+/**
+ * The page's first screen in three plain sentences (UX4-06), every number read off the report:
+ * what was tested, who leads the headline view and by how much over Random (paired), and why
+ * Hybrid is not the served default. Sentences whose numbers the report lacks are left out.
+ */
+export function summaryText(report: ParsedReport, cells: Cell[]): string[] {
+  const out: string[] = [];
+  const names = report.strategies.map((x) => strategyMeta(x).name);
+  if (names.length > 0) {
+    const scale = [
+      report.sessions !== null ? `${report.sessions.toLocaleString("en-US")} simulated sessions` : null,
+      report.nItems !== null ? `a ${report.nItems.toLocaleString("en-US")}-piece catalog` : null,
+    ].filter(Boolean);
+    out.push(
+      `What was tested: ${names.length} strategies (${names.join(", ")})${scale.length ? ` over ${scale.join(" on ")}` : ""}; each simulated designer has a hidden taste, and the strategies see only the reactions.`,
+    );
+  }
+  const headline = report.families.filter((f) => f.headline).map((f) => f.id);
+  const family = defaultFamily(headline);
+  const metric = defaultMetric(cells);
+  const final = report.headlineBudget ?? undefined;
+  if (family && metric) {
+    const rows = cells
+      .filter((c) => c.family === family && c.userType === "all" && c.metrics[metric] && !strategyMeta(c.strategy).baseline)
+      .sort((a, b) => b.metrics[metric]!.mean - a.metrics[metric]!.mean);
+    const best = rows[0];
+    if (best) {
+      const e = best.metrics[metric]!;
+      const vsRandom = pairedDiff(report, { run: report.headlineRun, family, metric, budget: final, a: best.strategy, b: "random" });
+      const lift =
+        vsRandom && vsRandom.diff.ciLow !== null && vsRandom.diff.ciHigh !== null
+          ? `, ${signed(vsRandom.diff.mean)} ${intervalWords(vsRandom.diff.ciLow, vsRandom.diff.ciHigh)} over Random paired on the same users`
+          : "";
+      out.push(
+        `Who leads: ${strategyMeta(best.strategy).name} on ${familyWords(family).short} users, ${metricName(metric)} ${formatMetric(e.mean)}${final ? ` after ${final} interactions` : ""}${lift}.`,
+      );
+    }
+  }
+  const served = pairedDiff(report, { run: report.headlineRun, family: "g2_heldout", metric: "ndcg@24", budget: final, a: "hybrid", b: "bayes_bt" });
+  if (served && served.diff.ciLow !== null) {
+    out.push(
+      served.diff.ciLow <= SERVED_RULE_MARGIN
+        ? `Why Hybrid is not the default: the rule fixed before the run serves it only if Hybrid − B on G2 NDCG@24 has a 95% lower bound above ${signed(SERVED_RULE_MARGIN)}, and it is ${signed(served.diff.ciLow)}.`
+        : `Hybrid meets the accuracy condition of the pre-registered served-default rule (lower bound ${signed(served.diff.ciLow)}); the decision is in docs/eval/ANALYSIS.md.`,
+    );
+  }
+  return out;
+}
+
+function EvalSummary({ report, cells }: { report: ParsedReport; cells: Cell[] }) {
+  const lines = summaryText(report, cells);
+  if (lines.length === 0) return null;
+  return (
+    <div className="flex max-w-[80ch] flex-col gap-1 text-body text-lab-ink" data-testid="eval-summary">
+      {lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Paired differences (P4-ML-05): each strategy minus one baseline over the same users, at the
+ * selected family, user type, metric and budget. This is the interval that decides a comparison;
+ * the per-strategy intervals elsewhere on the page are not.
+ */
+function PairedDifferences({
+  report,
+  family,
+  userType,
+  metric,
+  budget,
+}: {
+  report: ParsedReport;
+  family: string;
+  userType: string;
+  metric: string;
+  budget: number | undefined;
+}) {
+  // Rows of this selection in either orientation: a stored `B − A` row also answers `A − B`.
+  const scoped = report.comparisons.filter(
+    (c) =>
+      c.family === family &&
+      c.userType === userType &&
+      c.metric === metric &&
+      (report.headlineRun === null || c.run === report.headlineRun) &&
+      (budget === undefined || c.budget === null || c.budget === budget),
+  );
+  const baselines = [...new Set(scoped.flatMap((c) => [c.baseline, c.strategy]))].sort((a, b) => strategyOrder(a) - strategyOrder(b));
+  const preferred = baselines.includes("bayes_bt") ? "bayes_bt" : baselines.includes("random") ? "random" : baselines[0];
+  const [pick, setPick] = useState<string | null>(null);
+  const baseline = pick !== null && baselines.includes(pick) ? pick : preferred;
+  const rows = baselines
+    .filter((x) => x !== baseline)
+    .map((x) => {
+      const d = baseline ? pairedDiff(report, { run: report.headlineRun, family, metric, budget, a: x, b: baseline, userType }) : null;
+      return d ? { id: `${x}-${baseline}`, strategy: x, value: d.diff, n: d.n } : null;
+    })
+    .filter((r): r is { id: string; strategy: string; value: Estimate; n: number | null } => r !== null);
+  const n = rows.find((r) => r.n !== null)?.n;
+  return (
+    <Section title="Paired differences" id="eval-paired">
+      {baselines.length === 0 || !baseline ? (
+        <p className="text-lab text-lab-ink-2" data-testid="eval-paired-empty">
+          This report has no paired comparison for this selection.
+        </p>
+      ) : (
+        <>
+          <p className="max-w-[80ch] text-lab text-lab-ink-2">
+            Each strategy minus {strategyMeta(baseline).name}, user by user over the same simulated users, then averaged.
+            An interval that stays on one side of 0 establishes the difference, even where the per-strategy intervals above
+            overlap.
+          </p>
+          {baselines.length > 1 && (
+            <Segmented
+              label="Compared with"
+              options={baselines.map((b) => ({ id: b, label: strategyMeta(b).short }))}
+              value={baseline}
+              onChange={setPick}
+            />
+          )}
+          <div data-testid="eval-paired">
+            <DotIntervalChart
+              rows={rows}
+              signed
+              format={formatMetric}
+              valueText={(v) => `${signed(v.mean)}${v.ciLow !== null && v.ciHigh !== null ? ` ${intervalWords(v.ciLow, v.ciHigh)}` : ""}`}
+              caption={`${metricName(metric)}${budget !== undefined ? ` at ${budget} interactions` : ""}, ${familyWords(family).short}, ${userTypeWords(userType).toLowerCase()}: strategy − ${strategyMeta(baseline).name}, mean and 95% paired interval${n ? ` over ${n} users` : ""}; above 0 is better than ${strategyMeta(baseline).name}`}
+            />
+          </div>
+        </>
+      )}
+    </Section>
+  );
+}
+
+const REFERENCES = [
+  { ref: "liked_category", words: "Liked-category ranker", help: "ranks pieces only by the categories this user answered positively about" },
+  { ref: "category_oracle", words: "Category oracle", help: "the best any category-only ranking could do, using the hidden taste" },
+] as const;
+
+/**
+ * How much of a strategy's score category alone explains (review P4-ML-02), when the report has
+ * the harness's category references (`liked_category:<metric>`, `category_oracle:<metric>`).
+ */
+function CategoryReferences({ cells, metric, budget }: { cells: Cell[]; metric: string; budget: number | undefined }) {
+  const refs = REFERENCES.filter((r) => cells.some((c) => c.metrics[`${r.ref}:${metric}`]));
+  if (refs.length === 0) return null;
+  return (
+    <Section title="Beyond category" id="eval-category">
+      <p className="max-w-[80ch] text-lab text-lab-ink-2">
+        {metricName(metric)}
+        {budget !== undefined ? ` at ${budget} interactions` : ""} of each strategy next to category-only rankings on the same
+        sessions: {refs.map((r) => `the ${r.words.toLowerCase()} ${r.help}`).join("; ")}. A strategy above them learned more
+        than which categories a user likes.
+      </p>
+      <div className="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2" tabIndex={0} role="region" aria-label="Strategies against category-only rankings">
+        <table className="w-full min-w-[560px] text-left text-lab tabular-nums" data-testid="eval-category-table">
+          <caption className="sr-only">{metricName(metric)} per strategy and category-only references, mean and 95% interval</caption>
+          <thead className="text-lab-ink-2">
+            <tr>
+              <th scope="col" className="py-2 pr-4 font-medium">
+                Strategy
+              </th>
+              <th scope="col" className="py-2 pr-4 text-right font-medium">
+                Strategy&apos;s list
+              </th>
+              {refs.map((r) => (
+                <th key={r.ref} scope="col" className="py-2 pr-4 text-right font-medium">
+                  {r.words}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {cells.map((c) => (
+              <tr key={c.strategy} className="border-t border-lab-edge/40">
+                <th scope="row" className="py-2 pr-4 font-normal text-lab-ink">
+                  {strategyMeta(c.strategy).name}
+                </th>
+                {[metric, ...refs.map((r) => `${r.ref}:${metric}`)].map((k) => {
+                  const e = c.metrics[k];
+                  return (
+                    <td key={k} className="py-2 pr-4 text-right text-lab-ink">
+                      {e ? formatMetric(e.mean) : "–"}
+                      {e && e.ciLow !== null && e.ciHigh !== null && (
+                        <span className="block text-lab-mono text-lab-ink-2">
+                          [{formatMetric(e.ciLow)}, {formatMetric(e.ciHigh)}]
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}

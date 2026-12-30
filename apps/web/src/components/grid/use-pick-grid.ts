@@ -11,8 +11,12 @@ import { asApiError, DEFAULT_RETRY_DELAYS_MS, terminalStatus, withRetry } from "
 import { failureCopy } from "../deck/use-swipe-deck";
 
 export const GRID_K = 9;
-/** "Pick one to three favourites": a cap keeps picks meaningful (or "None of these"). */
-export const MAX_PICKS = 3;
+/**
+ * "Pick any you love" (brief, DESIGN.md 9.5, ADR-0004): every tile of the 3x3 grid may be picked
+ * (UX4-08; the earlier cap of 3 had no decision record). Grid evidence is normalised per grid
+ * (MLR-05), so many picks do not outweigh a few.
+ */
+export const MAX_PICKS = 9;
 const MAX_DWELL_MS = 3_600_000;
 
 export type GridStatus = "loading" | "ready" | "error" | "exhausted" | "gone" | "full";
@@ -109,7 +113,7 @@ export function usePickGrid({ api, onStageComplete, retryDelaysMs = DEFAULT_RETR
         return;
       }
       setPicked([...picked, id]);
-      announce(`Picked. ${picked.length + 1} of up to ${MAX_PICKS}.`);
+      announce(`Picked. ${picked.length + 1} picked.`);
     },
     [announce, busy, picked],
   );

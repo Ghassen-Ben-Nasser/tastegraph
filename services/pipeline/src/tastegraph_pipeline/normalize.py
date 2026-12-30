@@ -265,3 +265,73 @@ def variant_key(brand: str | None, title: str) -> str:
     from the display title)."""
     low = re.sub(r"[^a-z0-9 ]+", " ", title.lower())
     return f"{(brand or '').lower()}|{' '.join(low.split())}"
+
+
+_STEM_DROP = frozenset(
+    {
+        "a", "an", "and", "by", "count", "for", "in", "inch", "inches", "cm", "mm", "ft",
+        "feet", "foot", "of", "pack", "pc", "pcs", "piece", "pieces", "renewed", "set",
+        "the", "with", "x",
+    }
+)  # fmt: skip
+"""Words a title stem ignores: pack / size words left once the numbers are gone."""
+
+
+def title_stem(title: str) -> str:
+    """Design stem of a display title (Phase 5 variant collapse, QA3-X02 / UX4-01).
+
+    Lower-cased, punctuation removed, every token that contains a digit dropped ("12-inch",
+    "3-Door", "5x8"), the size / pack words of :data:`_STEM_DROP` dropped and a plural ``s``
+    removed, so "12-inch Wall Clock", "11-inch Wall Clock" and "Wall Clock" share the stem
+    ``wall clock`` and "End Tables" matches "End Table"."""
+    low = re.sub(r"[^a-z0-9 ]+", " ", title.lower().replace("'s", ""))
+    out: list[str] = []
+    for tok in low.split():
+        if any(c.isdigit() for c in tok) or tok in _STEM_DROP:
+            continue
+        plural = len(tok) > 3 and tok.endswith("s") and not tok.endswith("ss")
+        out.append(tok[:-1] if plural else tok)
+    return " ".join(out)
+
+
+def design_family(brand: str | None, title: str) -> str:
+    """``brand|stem``: items that are one product line listed again in another size, colour,
+    pack or print (the dedupe variant collapse and family cap). Brandless items get the
+    empty brand; the dedupe stage never caps those by family (unrelated sellers)."""
+    return f"{(brand or '').lower()}|{title_stem(title)}"
+
+
+_WORD = re.compile(r"[A-Za-z][A-Za-z-]+")
+MODEL_NAME_MIN_LEN = 3
+
+
+def model_line_vocabulary(rows: list[dict[str, object]]) -> dict[str, set[str]]:
+    """Lower-cased title word -> the canonical brands whose display titles use it."""
+    brands: dict[str, set[str]] = {}
+    for r in rows:
+        for w in _WORD.findall(str(r.get("title") or "")):
+            brands.setdefault(w.lower(), set()).add(str(r.get("brand") or ""))
+    return brands
+
+
+def model_line(
+    brand: str | None, title: str, category: str, vocabulary: dict[str, set[str]]
+) -> str | None:
+    """``brand|model|category`` when the title starts with a model name, else ``None``.
+
+    A model name ("Decatur", "Andover", "Kaden") is a capitalised first word that only one
+    brand uses anywhere in the candidate titles (``vocabulary``, from
+    :func:`model_line_vocabulary`): generic descriptors ("Modern", "Classic", "Round") are
+    used by several brands. The key groups one collection's pieces of one fine category
+    ("Decatur Modern Faux Leather Kitchen Bar Stool" and "Decatur Modern Kitchen Bar Stool")."""
+    if not brand:
+        return None
+    words = _WORD.findall(title)
+    if not words:
+        return None
+    first = words[0]
+    if len(first) < MODEL_NAME_MIN_LEN or not first[0].isupper():
+        return None
+    if vocabulary.get(first.lower(), set()) != {brand}:
+        return None
+    return f"{brand.lower()}|{first.lower()}|{category}"

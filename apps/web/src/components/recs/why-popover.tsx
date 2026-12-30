@@ -68,11 +68,14 @@ export function WhyPopover({
         onOpenChange(next);
       }}
     >
-      <PopoverTrigger className="rounded-control text-label font-medium text-verdigris underline-offset-4 hover:underline">
+      <PopoverTrigger className="rounded-control text-label font-medium text-verdigris underline-offset-4 hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center [@media(pointer:coarse)]:px-1">
         Why this?
       </PopoverTrigger>
       <PopoverContent
         // Right-hand tiles: stay inside the viewport instead of running off the edge (UX2-13).
+        // Above the trigger, over the photo, so the card's feedback row below stays visible and
+        // usable while the reason is open (QA3-X13); it flips below only without room above.
+        side="top"
         align="end"
         avoidCollisions
         collisionPadding={16}

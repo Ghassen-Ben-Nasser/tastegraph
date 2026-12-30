@@ -118,7 +118,11 @@ def test_default_compare_against_has_no_head_to_head() -> None:
     cfg = _cfg(compare_against=["random", "popularity"], gates=[])
     assert cfg.compare_against == ("random", "popularity")
     rep = evaluate(cfg, command="pytest", workers=1)
-    assert {c["baseline"] for c in rep["comparisons"]} == {"random", "popularity"}
+    # Category references (P4-ML-02, Phase 5) are additive rows, not head-to-head strategies.
+    assert {c["baseline"] for c in rep["comparisons"]} - {"category_oracle", "liked_category"} == {
+        "random",
+        "popularity",
+    }
     assert "Head-to-head" not in render_markdown(rep)
 
 

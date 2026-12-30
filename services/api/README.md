@@ -9,7 +9,7 @@ schema names, properties, `required` sets and enums.
 
 | Endpoint | State |
 |---|---|
-| `POST /v1/sessions` | done. Strategy default `TASTEGRAPH_DEFAULT_STRATEGY` (`bayes_bt`, Phase 3; falls back to `rocchio_mmr`, then `random`, with a warning if not registered). The one-time `resume_token` is returned once and only its SHA-256 is stored |
+| `POST /v1/sessions` | done. Strategy default `TASTEGRAPH_DEFAULT_STRATEGY` (`hybrid`, Phase 5 pre-registered rule, ADR-0007; falls back to `rocchio_mmr`, then `random`, with a warning if not registered). The one-time `resume_token` is returned once and only its SHA-256 is stored |
 | `GET /v1/sessions/{id}` | done (resume with `Authorization: Bearer <token>`). `progress.stages` runs swipe → pair → grid → feed with `STAGE_TARGETS`; `suggested_mode` is the server's choice of the next mode |
 | `GET /v1/sessions/{id}/next` | done for `mode=swipe` (k cards), `mode=pair` (k pairs, items ordered l0, r0, l1, r1, …) and `mode=grid` (up to 9 cells with `slot`). `serve_selection` + `served` event + repeatable pending selection (ADR-0005 decision 5) |
 | `POST /v1/sessions/{id}/events` | done for swipe, pair (left/right/both/neither), grid and feed. `Idempotency-Key` + request hash, `expected_state_version` (409), internal retries, optional `next_mode` / `next_k`. A pair must be one served pair (left, right in served order), a grid's `shown_ids` must equal one served grid, and each may be answered once (again after an undo): otherwise 422 `not-served`, nothing appended. Past `MAX_SESSION_EVENTS` log rows: 422 `session-event-limit` |
@@ -71,13 +71,22 @@ several model versions (C7).
 | Variable | Default | Notes |
 |---|---|---|
 | `DATABASE_URL` | `postgresql+asyncpg://tastegraph:tastegraph@localhost:5432/tastegraph` | `postgres://` URLs are rewritten to asyncpg |
+| `MIGRATION_DATABASE_URL` | unset | SEC-P4-04: read only by `infra/docker/api/entrypoint.sh`, which runs `alembic -x db_url=…` as the owner role and unsets it before starting the server. In compose, `DATABASE_URL` uses the non-superuser DML-only `tastegraph_app` role created by `infra/db/init/002_roles.sh`; an existing dev volume needs `make db-roles` once |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_STATEMENT_TIMEOUT_MS` | 10 / 10 / 5000 | |
 | `API_HOST` / `API_PORT` / `WORKERS` | 127.0.0.1 / 8000 / 1 | every worker holds its own catalog copy (ADR-0003) |
 | `LOG_LEVEL` / `LOG_JSON` | INFO / true | one JSON object per line, with `request_id`, `session_id`, `strategy` |
-| `DEFAULT_STRATEGY` | `bayes_bt` (Phase 3 served default, ADR-0007) | if it is not registered in `tastegraph_ml`, sessions fall back to `rocchio_mmr`, then `random`, and a warning is logged. The response's `strategy` always shows the real one |
+| `DEFAULT_STRATEGY` | `hybrid` (Phase 5 served default, ADR-0007 Phase 5 rule, eval run `bc91abbd2044`; Phase 3 served `bayes_bt`) | if it is not registered in `tastegraph_ml`, sessions fall back to `rocchio_mmr`, then `random`, and a warning is logged. The response's `strategy` always shows the real one |
 | `MAX_SESSION_EVENTS` | 2000 | SEC-04: log rows per session (events, `served` rows, edits). Past it, appends get 422 `session-event-limit`; a repeated `GET …/next` of the pending selection still answers, and `GET …/recommendations` is served read-only (nothing appended; SEC-P2-02) |
+| `MAX_SESSION_EVIDENCE` | 500 | SEC-P4-01: interactions per session (swipe, pair, grid and feed events, undone ones included). Past it, events get 422 `session-event-limit`; this bounds every replay and every strategy call |
+| `STRATEGY_WORKERS` / `STRATEGY_QUEUE` | 4 / 16 | SEC-P4-01: every strategy call (init, select, update, recommend, profile, diagnostics, replay) runs in this thread pool, never on the event loop. At most workers + queue calls are admitted; more get 503 `unavailable` + `Retry-After: 1` |
+| `SESSION_MAX_WAITERS` | 16 | SEC-P4-01: requests of one session run one at a time (per-process lock); more than this many waiting on one session get 429 `rate-limited` + `Retry-After: 1` |
+| `STRICT_SERVED_CHECK` | true | SEC-P4-02: a swipe must answer a served card with no live swipe yet, a feed event an item of a served recommendation page (422 `not-served`). `false` is for synthetic load scripts only |
+| `CATALOG_REFRESH_S` | 30 | COR-01 / COR-02: at most this often (on a request, in the background) the store compares the active projections and the active item set with the loaded catalog and reloads it if either changed; the old catalog serves until the new one is swapped in. 0 = never (restart to pick up a flip) |
+| `METRICS_TOKEN` | unset | SEC-P4-03: `GET /metrics` needs `Authorization: Bearer <token>`; unset or empty = 404 |
+| `EXPOSE_DOCS` | false | SEC-P4-03: serve `/docs` and `/redoc` (the `/openapi.json` schema is always served) |
+| `READINESS_CACHE_S` | 1.5 | SEC-P4-03: `/v1/ready` reuses its last DB check this long, so probes cannot load the database |
 | `LAB_CACHE_SIZE` | 256 | LRU entries of replayed Lab states (and as many comparison results) per process |
-| `LAB_WORKERS` | 2 | threads of the Lab comparison pool; at most 2x this many comparisons are in flight, more get 503 `unavailable` + `Retry-After: 1` (SEC-P2-01). Strategy switches use the default executor, so a Lab flood cannot starve them |
+| `LAB_WORKERS` | 2 | threads of the Lab comparison pool; at most 2x this many comparisons are in flight, more get 503 `unavailable` + `Retry-After: 1` (SEC-P2-01). Strategy switches and every other strategy call use the `STRATEGY_WORKERS` pool, so a Lab flood cannot starve them |
 | `RETENTION_IDLE_DAYS` | 30 | default horizon of `tastegraph-api-purge` |
 | `EVAL_REPORT_PATH` | unset | file served by `GET /v1/eval/report`; unset = `docs/eval/report.json`, then `docs/eval/results.json` under the repo root |
 | `DEFAULT_EMBEDDING` | `siglip2-base` | compose sets `hybrid` (ADR-0002, the Phase 2 served default); the code default stays `siglip2-base` for single-space test catalogs |
@@ -85,7 +94,7 @@ several model versions (C7).
 | `CATALOG_RETRY_S` | 5 | |
 | `STAGE_TARGETS` | `swipe=10,pair=12,grid=1` | `StageProgress` targets |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | exact origins; `*` is rejected |
-| `RATE_LIMIT_PER_S` / `RATE_LIMIT_BURST` / `RATE_LIMIT_ENABLED` | 20 / 60 / true | per client IP, per process; health, ready, metrics, media and preflights are exempt |
+| `RATE_LIMIT_PER_S` / `RATE_LIMIT_BURST` / `RATE_LIMIT_ENABLED` | 20 / 60 / true | per client IP, per process; health, ready, metrics, media and preflights are exempt. SEC-P4-01: a request that replays a session's log is charged one extra token per 200 replayed events after it ran (the balance may go negative, down to minus the burst) |
 | `SESSION_RATE_PER_S` / `SESSION_RATE_BURST` | 0.5 / 30 | an extra, stricter bucket for `POST /v1/sessions` (each creates rows) |
 | `LAB_RATE_PER_S` / `LAB_RATE_BURST` | 1 / 5 | an extra bucket for `POST …/lab` and `PUT …/strategy` (each may replay up to `MAX_SESSION_EVENTS` rows; SEC-P2-01) |
 | `TRUSTED_PROXY_HOPS` | 0 | number of trusted reverse proxies in front of the API. 0 = use the TCP peer; N = use the Nth `X-Forwarded-For` entry from the right (the leftmost entries are client-controlled). uvicorn's own `proxy_headers` is off |

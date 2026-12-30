@@ -6,7 +6,7 @@ export function SiteHeader({ center, actions }: { center?: React.ReactNode; acti
     <header className="mx-auto grid w-full max-w-[1280px] grid-cols-[1fr_auto] items-center gap-4 px-5 py-5 sm:px-8 lg:grid-cols-[1fr_auto_1fr] lg:px-16">
       <Link
         href="/"
-        className="justify-self-start rounded-control text-h3 font-semibold tracking-tight text-ink lab:text-lab-ink"
+        className="relative justify-self-start rounded-control text-h3 font-semibold tracking-tight text-ink after:absolute after:-inset-y-2 after:content-[''] lab:text-lab-ink"
       >
         Tastegraph
       </Link>

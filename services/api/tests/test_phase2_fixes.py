@@ -87,7 +87,11 @@ async def test_lab_compare_survives_a_cache_eviction_between_phases(api: Any) ->
 # ------------------------------------------------------------------------------ P2-COR-02
 
 
-async def test_lab_compare_ignores_log_rows_newer_than_the_active_state(api: Any) -> None:
+async def test_lab_compare_ignores_log_rows_newer_than_the_active_state(make_client: Any) -> None:
+    # The racing writer is a second app on the same database (another worker process): within
+    # one process the per-session lock (SEC-P4-01) serialises the two requests.
+    api = await make_client()
+    other = await make_client()
     sid, auth = await api.new_session(strategy="random")
     await _swipe_served(api, sid, auth, 3)
     url = f"/v1/sessions/{sid}/lab"
@@ -104,7 +108,7 @@ async def test_lab_compare_ignores_log_rows_newer_than_the_active_state(api: Any
         state = await real_decode(*args, **kwargs)
         # a POST /events commits after lab_compare read the active state
         for item in items[-2:]:
-            assert (await api.swipe(sid, auth, item)).status_code == 201
+            assert (await other.swipe(sid, auth, item)).status_code == 201
         return state
 
     svc._decode = decode_then_race

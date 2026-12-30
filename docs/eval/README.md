@@ -11,7 +11,8 @@ then writes a report with bootstrap CIs and pre-registered quality gates. The de
 
 ```bash
 make eval          # = uv run tastegraph-eval run --config packages/eval/configs/full.toml --out docs/eval
-make eval-smoke    # = uv run tastegraph-eval run --config packages/eval/configs/smoke.toml --out docs/eval/smoke
+make eval-smoke    # = uv run tastegraph-eval run --config packages/eval/configs/smoke.toml --out data/derived/eval_smoke (untracked)
+make eval-smoke-docs  # regenerates the committed copy in docs/eval/smoke after an ml / eval change
 uv run tastegraph-eval run --config <toml> --out <dir> [--workers N] [--bundle DIR] [--strict-gates]
     [--checkpoint-dir DIR] [--max-load L] [--limit N]
 uv run tastegraph-eval write-synthetic-bundle --out <dir> [-n 300] [--seed 0]
@@ -20,6 +21,9 @@ uv run tastegraph-eval run --config packages/eval/configs/tuning.toml --out docs
     --checkpoint-dir data/derived/eval_runs
 # checkpoint-level analysis (identical top-24 lists, facet counts, facet-recovery populations):
 uv run tastegraph-eval analyze --checkpoint data/derived/eval_runs/<config>-<key> --out <json>
+# Phase 5: apply the pre-registered tuning rules (ADR-0007 Phase 5 amendment, section 3):
+uv run python -m tastegraph_eval.phase5_rules docs/eval/tuning/report.json \
+    docs/eval/tuning/analysis.json > docs/eval/tuning/rules.json
 # Phase 3 tuning stages (tuning split; ADR-0004 amendment 2026-12-30, Phase 3):
 uv run tastegraph-eval run --config packages/eval/configs/tuning_p3_scoping.toml \
     --out docs/eval/tuning/p3_scoping --checkpoint-dir data/derived/eval_runs
@@ -135,12 +139,33 @@ skips text-persona users and lists them under `skipped` in the report.
   Stage 2 is `pairs` comparisons (`select_next(pair, 1)`, with answers left / right / both /
   neither). Stage 3 is `grids` 3×3 grids (`select_next(grid, 9)`, then "pick any"). After that
   comes the feed (`select_next(feed, 1)`, with like / dislike / save). One interaction is one
-  answered swipe, pair, grid or feed card. With the default schedule (10 + 12 + 4 + 14 = 40),
-  the checkpoints at 5, 10, 20, 30 and 40 interactions fall in Stage 1, Stage 1, Stage 2,
-  Stage 3 + feed, and the feed.
+  answered swipe, pair, grid or feed card. Since Phase 5 `full.toml` and `tuning.toml` use the
+  product schedule (10 + 12 + 1 + 17 = 40; the API's `stage_targets` are
+  `swipe=10,pair=12,grid=1`) with checkpoints at 5, 10, 15, 20, 23, 30 and 40. 23 is the end of
+  Stage 3, where the product first shows recommendations. Phases 2-3 simulated 4 grids
+  (10 + 12 + 4 + 14) with checkpoints at 5, 10, 20, 30 and 40.
+- **Headline budget** (`headline_budget`, review P4-ML-01): cell `metrics`, gates, ablations
+  and per-type comparisons are read there (23 in Phase 5; the last budget when unset). Pooled
+  comparisons are reported at every budget of `comparison_budgets` (empty = all), so the
+  report has the learning curve of every paired difference.
 - **Every selection is served** with `tastegraph_ml.replay.serve_selection`, which applies the
-  `served` event, exactly as the API does. Measurement calls (`recommend(state, n, diversity=0)`
-  at each checkpoint, and `profile` at the end) use the ranking but discard the returned state.
+  `served` event, exactly as the API does. Measurement calls use the ranking but discard the
+  returned state: `recommend(state, 24, measure_diversity)` at each checkpoint, where
+  `measure_diversity` defaults to `tastegraph_ml.defaults.DEFAULT_DIVERSITY` (0.3, the served
+  value; review COR-04), one more list per `secondary_diversity` value (default 0, recorded
+  as `<metric>|div=0`), and `recommend(state, 500, 0)` plus `profile` at the end (facet
+  recovery and pairwise accuracy score the ranking, not the diversified page). Runs before
+  Phase 5 measured every checkpoint at diversity 0.
+- **Category references** (`category_reference`, review P4-ML-02), per checkpoint:
+  `catadj_precision@K` (precision minus the relevant rate of the recommended items'
+  categories), `category_oracle:<metric>` (expected NDCG / precision of the best
+  category-only ranking given the hidden relevance) and `liked_category:<metric>` (unseen
+  items ranked by how often this session's answers were positive about their category). They
+  are compared with every strategy on the same sessions (`baseline` `category_oracle` /
+  `liked_category` in `comparisons`).
+- **Result runs need a clean tree** (review P4-ML-09): `tastegraph-eval run` refuses a
+  non-preliminary config when `git status --porcelain` is non-empty, unless `--allow-dirty`
+  is passed (the report then records `git_dirty: true`).
 - **Exploration ablation**: a `set_exploration` event is sent at session start, the same way the UI slider sends it.
 - **Replicates**: each user is run `replicates` times. The hidden taste stays the same; the
   response draws and the strategy seed change. Replicates are averaged per user before
@@ -153,26 +178,39 @@ skips text-persona users and lists them under `skipped` in the report.
 
 Gates are pre-registered in the config (`[[gates]]`). They are evaluated after the run and
 recorded as `pass`, `fail` or `skipped`. They are never tuned to pass: changing a gate after an
-evaluation run is an ADR-0007 amendment. The default gates require `bayes_bt`, `multifacet` and
-`hybrid` to beat `random` and `popularity` on G2 NDCG@24, with the paired 95% CI excluding 0.
+evaluation run is an ADR-0007 amendment. Gates read the config's headline budget (23 answers in
+`full.toml`, the first recommendations page of the product schedule; 40 in `smoke.toml`).
+`full.toml` has 12 gates, every one a paired difference whose 95% CI must exclude 0
+(`diff_ci_low_gt_0`) on NDCG@24:
+
+- `rocchio_mmr`, `bayes_bt`, `multifacet` and `hybrid` beat `random` on G2;
+- `bayes_bt`, `multifacet` and `hybrid` beat `popularity` on G2;
+- `hybrid` beats `random` and `popularity` on G1;
+- `bayes_bt`, `hybrid` and `rocchio_mmr` beat the liked-category ranker on G2 (the three
+  category-reference gates of review P4-ML-02).
+
+`smoke.toml` has the first 7 of these (G2 vs `random` and `popularity`).
 
 ## Smoke run (preliminary; synthetic bundle; not results)
 
-`make eval-smoke` on 2026-12-30 (`docs/eval/smoke/`, regenerated with the Phase 2 review code,
-code hash `804c0abe156f`): 1,500 synthetic items, 528 sessions over 6 registered strategies,
-0 errors, `total=6.1s` with 4 workers (CLI summary line). On the *synthetic* bundle the
-strategy-vs-`random` gates pass, and `bayes_bt`, `multifacet` and `hybrid` vs `popularity`
-fail (diffs 0.047, 0.000 and −0.006, every CI includes 0). One untested hypothesis: the
-synthetic catalog's cluster structure favours the popularity proxy (centroid of likes plus
-cluster density). On the real catalog all three pass. These numbers say nothing about the real
-catalog.
+`make eval-smoke-docs` on 2026-12-30 (`docs/eval/smoke/`, code hash `fe5dff08a865`, run key
+`76e5bb5d4d19`): 1,500 synthetic items, 88 tasks, 528 sessions over 6 registered strategies,
+0 errors, `total=10.0s` with 4 workers (`timings` in the report). On the *synthetic* bundle the
+4 strategy-vs-`random` gates pass, and `bayes_bt`, `multifacet` and `hybrid` vs `popularity`
+fail at the smoke headline budget 40 (diffs 0.053, 0.015 and 0.011; every CI includes 0). One
+untested hypothesis: the synthetic catalog's cluster structure favours the popularity proxy
+(centroid of likes plus cluster density). On the real catalog all three pass. These numbers say
+nothing about the real catalog.
 
 ## Full run (real bundle)
 
-`make eval` (2026-12-30, sixth run, at the Phase 3 gate; earlier runs are superseded):
-`report.json`, `RESULTS.md` and the charts in this folder. 9,500 tasks, 57,000 sessions,
-0 errors, `total=1145.4s` on 6 workers, run key `63c9007cfdc3`. All 9 gates pass. It differs
-from the fifth run (run key `afca9453e4f4`, on which the served default was decided) only in
-hybrid's pairwise-accuracy rows (review RV3-03). The tuning study is in [tuning/](tuning/)
-(6,480 tasks, 18,000 sessions, 0 errors, `total=501.5s` on 6 workers, run key `51ee172b21c5`).
+`make eval` (2026-12-30, seventh run, Phase 5; earlier runs are superseded): `report.json`,
+`RESULTS.md` and the charts in this folder. Run key `bc91abbd2044`, code hash `fe5dff08a865`,
+bundle `pv2-af83dde02a35` (3,465 items): 19,000 tasks, 76,000 sessions (runs `main` and
+`own_exploration`), 0 errors, `total=2574.5s` on 6 workers. All 12 gates pass at the headline
+budget 23. The tuning study is in [tuning/](tuning/) (run key `5ae05c0d1434`: 10,440 tasks,
+27,000 sessions, 0 errors, `total=944.1s` on 6 workers); the pre-registered Phase 5 rules
+applied to it are in [tuning/rules.json](tuning/rules.json).
+`packages/eval/tests/test_phase5_results.py::test_eval_readme_quotes_the_committed_reports`
+checks that these run keys, code hashes and counts match the committed reports.
 What the numbers mean, the caveats and the served-default recommendation are in [ANALYSIS.md](ANALYSIS.md).

@@ -11,9 +11,33 @@ import math
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 
-__all__ = ["RateDecision", "TokenBucketLimiter"]
+__all__ = ["RateDecision", "RequestCharge", "TokenBucketLimiter", "request_charge_var"]
+
+
+@dataclass
+class RequestCharge:
+    """Extra rate-limit cost a handler reports for the current request (review SEC-P4-01).
+
+    The rate-limit middleware puts one in :data:`request_charge_var` before calling the app and
+    charges ``extra`` tokens to the client's bucket after the response: a request whose work
+    grows with the session (``/profile``, ``/recommendations``, ``/next`` on a long log) costs
+    more than one token, so the next requests of a heavy client are throttled sooner.
+    """
+
+    extra: float = 0.0
+
+    def add(self, tokens: float) -> None:
+        """Add ``tokens`` (>= 0) to the cost of this request."""
+        if tokens > 0:
+            self.extra += tokens
+
+
+request_charge_var: ContextVar[RequestCharge | None] = ContextVar(
+    "tastegraph_request_charge", default=None
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,3 +84,15 @@ class TokenBucketLimiter:
             self._buckets.popitem(last=False)
         retry = 0 if allowed else max(1, math.ceil((cost - tokens) / self.rate))
         return RateDecision(allowed=allowed, retry_after_s=retry, remaining=int(tokens))
+
+    def charge(self, key: str, cost: float) -> None:
+        """Take ``cost`` tokens from ``key``'s bucket after the fact (the balance may go
+        negative, down to ``-burst``): later :meth:`hit` calls wait until it refills."""
+        if cost <= 0:
+            return
+        now = self._clock()
+        tokens, last = self._buckets.pop(key, (self.burst, now))
+        tokens = min(self.burst, tokens + (now - last) * self.rate)
+        self._buckets[key] = (max(-self.burst, tokens - cost), now)
+        if len(self._buckets) > self.max_keys:
+            self._buckets.popitem(last=False)

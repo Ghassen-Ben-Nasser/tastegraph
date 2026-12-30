@@ -70,6 +70,10 @@ BLAS_ENV = {
 BASELINES = ("random", "popularity")
 PROBE_FIELDS = ("material", "color", "style")
 COMPARISON_METRICS = ("ndcg@24", "precision@24", "ndcg@10", "precision@10")
+# Review P4-ML-02: each strategy is also compared, on the same sessions, with the category-only
+# references computed from that session (``session`` module docstring).
+CATEGORY_REFERENCES = ("category_oracle", "liked_category")
+CATEGORY_REFERENCE_METRICS = ("ndcg@24", "precision@10")
 ALL_TYPES = "all"
 # Default process cap: the dev machine (12 cores, shared with other projects) became
 # unresponsive at 11 workers; 6 keeps the load average well under its core count.
@@ -177,6 +181,9 @@ class _Worker:
             facet_theta=cfg.facet_theta,
             facet_pool=cfg.facet_pool,
             heldout_pairs=cfg.heldout_pairs,
+            diversity=cfg.measure_diversity,
+            secondary_diversity=cfg.secondary_diversity,
+            category_reference=cfg.category_reference,
         )
 
     def view(self, run: RunConfig) -> CatalogView:
@@ -457,7 +464,8 @@ class _Aggregator:
         cfg = self.cfg
         budgets = list(cfg.schedule.budgets)
         metric_names = sorted(rows[0]["curve"])
-        last = len(budgets) - 1
+        # Review P4-ML-01: ``metrics`` are read at the pre-registered headline budget.
+        last = budgets.index(cfg.headline)
 
         def at(name: str, j: int) -> Any:
             return lambda r: r["curve"][name][j] if j < len(r["curve"][name]) else None
@@ -549,6 +557,7 @@ class _Aggregator:
         return {
             "n_users": len({r["user_id"] for r in rows}),
             "n_sessions": len(rows),
+            "metrics_budget": cfg.headline,
             "metrics": metrics,
             "curves": curves,
             "interactions_to_threshold": thresholds,
@@ -585,6 +594,12 @@ def _user_diagnostics(rows: list[dict[str, Any]]) -> dict[str, Any]:
     for r in rows:
         first.setdefault(r["user_id"], r)
     sizes = [u["final"]["relevant_size"] for u in first.values()]
+    shares = [
+        float(u["final"]["relevant_top_category_share"])
+        for u in first.values()
+        if u["final"].get("relevant_top_category_share") is not None
+        and np.isfinite(u["final"]["relevant_top_category_share"])
+    ]
     rates = [u["final"]["random_like_rate"] for u in first.values()]
     swipe = [
         r["final"]["swipe_like_rate"] for r in rows if np.isfinite(r["final"]["swipe_like_rate"])
@@ -595,6 +610,8 @@ def _user_diagnostics(rows: list[dict[str, Any]]) -> dict[str, Any]:
         if sizes
         else None,
         "random_item_like_probability_mean": float(np.mean(rates)) if rates else None,
+        # Review P4-ML-02: how concentrated a user's hidden relevant set is in one category.
+        "relevant_top_category_share_median": _pct(shares, 50),
         "realized_swipe_like_rate_mean": float(np.mean(swipe)) if swipe else None,
         "g1_resamples_total": int(sum(u.get("resamples", 0) for u in first.values()))
         if first and next(iter(first.values()))["family"] == "g1_attributes"
@@ -655,6 +672,7 @@ def aggregate(cfg: Config, bundle: EvalBundle, rows: list[dict[str, Any]]) -> di
     ]
     return {
         "cells": cells,
+        "like_rate_checks": like_rate_checks(cfg, users),
         "comparisons": comparisons,
         "ablations": ablations,
         "latency": latency,
@@ -665,6 +683,34 @@ def aggregate(cfg: Config, bundle: EvalBundle, rows: list[dict[str, Any]]) -> di
         ],
         "n_errors": len(errors),
     }
+
+
+def like_rate_checks(cfg: Config, users: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """ADR-0007 like-rate calibration: is each (run, family, user type)'s realized swipe
+    like-rate inside the pre-registered ``like_rate_bands`` band of its family?
+
+    ``status`` is ``pass`` / ``fail``, or ``skipped`` without a realized rate. Families without
+    a band are not checked.
+    """
+    out = []
+    for u in users:
+        band = cfg.like_rate_bands.get(u["family"])
+        if band is None:
+            continue
+        rate = u.get("realized_swipe_like_rate_mean")
+        status = "skipped" if rate is None else ("pass" if band[0] <= rate <= band[1] else "fail")
+        out.append(
+            {
+                "run": u["run"],
+                "family": u["family"],
+                "user_type": u["user_type"],
+                "low": band[0],
+                "high": band[1],
+                "realized_swipe_like_rate_mean": rate,
+                "status": status,
+            }
+        )
+    return out
 
 
 def _final_value(metric: str, last: int) -> Callable[[dict[str, Any]], Any]:
@@ -699,39 +745,67 @@ def _paired(
 def _comparisons(
     cfg: Config, groups: Mapping[tuple[str, str, str, str], list[dict[str, Any]]]
 ) -> list[dict[str, Any]]:
+    """Paired comparisons. Per-type rows at the headline budget; pooled (``all``) rows at every
+    budget of ``cfg.comparison_grid`` (review P4-ML-01: the full learning curve of each
+    difference). Headline-budget rows come first. Cluster CIs for every row (P4-ML-07)."""
     out = []
-    last = len(cfg.schedule.budgets) - 1
+    budgets = list(cfg.schedule.budgets)
+    head = cfg.headline
+    order = [head, *(b for b in cfg.comparison_grid if b != head)]
     extra = [b for b in cfg.compare_against if b not in BASELINES]
-    for (run_name, strat, fam, utype), grp in sorted(groups.items()):
-        for base in (*BASELINES, *extra):
-            if strat == base or (run_name, base, fam, utype) not in groups:
+    for budget in order:
+        j = budgets.index(budget)
+        for (run_name, strat, fam, utype), grp in sorted(groups.items()):
+            if budget != head and utype != ALL_TYPES:
                 continue
-            # Head-to-head comparisons between non-baseline strategies are reported once per
-            # unordered pair (the reverse is the negated difference).
-            if base in extra and strat in extra and extra.index(strat) > extra.index(base):
-                continue
-            bgrp = groups[(run_name, base, fam, utype)]
-            # Taste-group cluster CIs for the pooled cells (MLR-08).
-            group_of = _groups_of(grp) if utype == ALL_TYPES else None
-            for metric in COMPARISON_METRICS:
-                if metric not in grp[0]["curve"]:
+            group_of = _groups_of(grp)
+            for base in (*BASELINES, *extra):
+                if strat == base or (run_name, base, fam, utype) not in groups:
                     continue
-                val = _final_value(metric, last)
-                out.append(
-                    {
-                        "run": run_name,
-                        "strategy": strat,
-                        "baseline": base,
-                        "family": fam,
-                        "user_type": utype,
-                        "metric": metric,
-                        "budget": cfg.schedule.budgets[last],
-                        "upper_bound": fam == "g3_inspace",
-                        **_paired(cfg, _per_user(grp, val), _per_user(bgrp, val), group_of),
-                    }
-                )
+                # Head-to-head comparisons between non-baseline strategies are reported once
+                # per unordered pair (the reverse is the negated difference).
+                if base in extra and strat in extra and extra.index(strat) > extra.index(base):
+                    continue
+                bgrp = groups[(run_name, base, fam, utype)]
+                for metric in COMPARISON_METRICS:
+                    if metric not in grp[0]["curve"]:
+                        continue
+                    val = _final_value(metric, j)
+                    out.append(
+                        _row(run_name, strat, base, fam, utype, metric, budget)
+                        | _paired(cfg, _per_user(grp, val), _per_user(bgrp, val), group_of)
+                    )
+            for ref in CATEGORY_REFERENCES:
+                for metric in CATEGORY_REFERENCE_METRICS:
+                    key = f"{ref}:{metric}"
+                    if key not in grp[0]["curve"] or metric not in grp[0]["curve"]:
+                        continue
+                    out.append(
+                        _row(run_name, strat, ref, fam, utype, metric, budget)
+                        | _paired(
+                            cfg,
+                            _per_user(grp, _final_value(metric, j)),
+                            _per_user(grp, _final_value(key, j)),
+                            group_of,
+                        )
+                    )
     _holm_by_type(out)
     return out
+
+
+def _row(  # noqa: PLR0917 (the identity fields of a comparison row)
+    run: str, strategy: str, baseline: str, family: str, user_type: str, metric: str, budget: int
+) -> dict[str, Any]:
+    return {
+        "run": run,
+        "strategy": strategy,
+        "baseline": baseline,
+        "family": family,
+        "user_type": user_type,
+        "metric": metric,
+        "budget": budget,
+        "upper_bound": family == "g3_inspace",
+    }
 
 
 def _holm_by_type(comparisons: list[dict[str, Any]]) -> None:
@@ -739,7 +813,7 @@ def _holm_by_type(comparisons: list[dict[str, Any]]) -> None:
     its user types ("all" excluded), stored as ``holm_p_types`` (MLR-09)."""
     fams: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
     for c in comparisons:
-        if c["user_type"] != ALL_TYPES:
+        if c["user_type"] != ALL_TYPES:  # per-type rows exist at the headline budget only
             key = (c["run"], c["strategy"], c["baseline"], c["family"], c["metric"])
             fams[key].append(c)
     for members in fams.values():
@@ -754,7 +828,7 @@ def _ablations(
     """Cross-run paired differences: each run with a ``reference`` minus that run, per
     (strategy, family, user type, metric), on users and replicates common to both (MLR-03)."""
     out = []
-    last = len(cfg.schedule.budgets) - 1
+    last = list(cfg.schedule.budgets).index(cfg.headline)
     for run in cfg.runs:
         if run.reference is None:
             continue
@@ -767,7 +841,7 @@ def _ablations(
             }
             mine = [r for r in grp if (r["user_id"], r["replicate"]) in reps]
             theirs = [r for r in ref if (r["user_id"], r["replicate"]) in reps]
-            group_of = _groups_of(mine) if utype == ALL_TYPES else None
+            group_of = _groups_of(mine)
             for metric in COMPARISON_METRICS:
                 if metric not in grp[0]["curve"]:
                     continue
@@ -780,6 +854,7 @@ def _ablations(
                         "family": fam,
                         "user_type": utype,
                         "metric": metric,
+                        "budget": cfg.headline,
                         "replicates": sorted({r for _, r in reps}),
                         **_paired(cfg, _per_user(mine, val), _per_user(theirs, val), group_of),
                     }
@@ -806,8 +881,17 @@ def evaluate_gates(cfg: Config, result: Mapping[str, Any]) -> list[dict[str, Any
                     c["family"],
                     c["user_type"],
                     c["metric"],
+                    c["budget"],
                 )
-                == (g.run, g.strategy, g.baseline, g.family, g.user_type, g.metric)
+                == (
+                    g.run,
+                    g.strategy,
+                    g.baseline,
+                    g.family,
+                    g.user_type,
+                    g.metric,
+                    g.budget or cfg.headline,
+                )
             ]
             if not match:
                 rec["reason"] = "strategy, baseline or cell not evaluated in this run"

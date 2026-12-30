@@ -92,7 +92,7 @@ _NEAREST_LIKES = 3
 
 @dataclass(frozen=True, slots=True)
 class PopularityParams:
-    """Hyperparameters of :class:`PopularityStrategy` (**Proposed**; tuned in Phase 2).
+    """Hyperparameters of :class:`PopularityStrategy` (**Proposed**; a baseline, never tuned).
 
     Attributes:
         beta: Weight of the density prior once the user has liked something (ADR-0004: 0.2).

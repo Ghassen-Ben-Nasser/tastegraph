@@ -84,6 +84,20 @@ def listing(
     return rec
 
 
+def model_name(seed: int) -> str:
+    """A distinct letters-only model name per seed ("Modelab"): title stems drop tokens with
+    digits (sizes), so a digit-numbered name would put every fixture item of a category in one
+    design family (Phase 5 variant collapse)."""
+    letters = ""
+    n = seed
+    while True:
+        n, r = divmod(n, 26)
+        letters = chr(ord("a") + r) + letters
+        if n == 0:
+            break
+    return f"Model{letters}"
+
+
 CATEGORIES = [
     ("CHAIR", "Lounge Chair"),
     ("SOFA", "Tufted Sofa"),
@@ -116,7 +130,12 @@ def build_abo(root: pathlib.Path, n_per_type: int = 6) -> dict[str, Any]:  # noq
             iid = f"B{ptype[:3]}{k:04d}"
             img_id = f"img{seed:05d}"
             recs.append(
-                listing(iid, ptype, f'Amazon Brand - Rivet Model{seed} {noun}, 30"W, Navy', img_id)
+                listing(
+                    iid,
+                    ptype,
+                    f'Amazon Brand - Rivet {model_name(seed)} {noun}, 30"W, Navy',
+                    img_id,
+                )
             )
             im = product_image(seed)
             images[img_id] = jpeg_bytes(im)
@@ -193,13 +212,15 @@ def fake_embed_stage(
     scene: tuple[str, ...] = (),
     dim: int = 32,
     full: bool = True,
+    marks: dict[str, dict[str, float]] | None = None,
 ) -> Any:
     """An embed-stage directory without torch: a Gaussian vector seeded by the image's sha256
     (identical bytes -> identical vector; different images -> near-orthogonal).
 
     ``full`` (default) writes every default space like the real stage: SigLIP 2 and DINOv2
     (served), the held-out CLIP (``served: false``) and the derived hybrid; otherwise only
-    SigLIP 2 (the Phase 1 layout)."""
+    SigLIP 2 (the Phase 1 layout). ``marks`` adds brand-mark margins (``badge_margin`` /
+    ``logo_margin``) to the zero-shot rows of the given items."""
     from tastegraph_pipeline.cache import stage_dir, stage_key
     from tastegraph_pipeline.embedders import HYBRID, get_spec, hybrid_embeddings
     from tastegraph_pipeline.images import load_images
@@ -211,7 +232,7 @@ def fake_embed_stage(
     sd = stage_dir(
         paths.derived_dir,
         "embed",
-        stage_key("embed", "fake", {"full": full}, {"images": images_sd.key}),
+        stage_key("embed", "fake", {"full": full, "marks": marks}, {"images": images_sd.key}),
     )
     sd.prepare()
     (sd.path / "ids.json").write_text(json.dumps(ids))
@@ -229,6 +250,7 @@ def fake_embed_stage(
             "p_non_product": 0.99 if i in non_product else 0.01,
             "p_scene": 0.9 if i in scene else 0.01,
             "top_kind": "fake",
+            **(marks or {}).get(i, {}),
         }
         for i in ids
     }

@@ -1,8 +1,16 @@
 """Stage 1 — ingest: ADR-0001 inclusion + dedupe rules, metadata normalization, image join,
 category caps and an optional category-balanced ``--limit`` sample.
 
-Curation (:mod:`tastegraph_pipeline.curation`, review UX2-07 / UX2-24) runs after the ADR-0001
-dedupe steps 1-3 and before the family cap; its counts are in ``manifest["curation"]``.
+Curation (:mod:`tastegraph_pipeline.curation`, review UX2-07 / UX2-24, and the Phase 5
+furniture / design-decor allowlist, QA3-X01) runs after the ADR-0001 dedupe steps 1-3 and
+before the family cap; its counts are in ``manifest["curation"]``.
+
+Phase 5 (QA3-X02 / UX4-01): every row carries ``design_family`` (brand + title stem,
+:func:`tastegraph_pipeline.normalize.design_family`) and ``model_line`` (brand + model name +
+fine category, or ``None``), which the dedupe stage's variant collapse uses. Before the
+category caps, a branded design family keeps at most ``DESIGN_FAMILY_INGEST_CAP`` listings (first
+in listing order), so one product printed in 158 dial designs ("12-inch Wall Clock") cannot
+fill the decor quota and the freed slots go to other pieces.
 
 Output (``<derived>/ingest/<key>/``): ``items.jsonl`` (one normalized record per kept item,
 sorted by item id) and ``manifest.json`` (funnel counts, per-category counts, parameters).
@@ -27,7 +35,10 @@ from tastegraph_pipeline.cache import StageDir, code_digest, file_fingerprint, s
 from tastegraph_pipeline.config import Paths
 from tastegraph_pipeline.normalize import (
     clean_title,
+    design_family,
     fine_category,
+    model_line,
+    model_line_vocabulary,
     normalize_brand,
     normalize_color,
 )
@@ -35,7 +46,7 @@ from tastegraph_pipeline.sampling import balanced_sample
 from tastegraph_pipeline.tarindex import IMAGES_PREFIX, TarIndex
 
 STAGE = "ingest"
-CODE_VERSION_BASE = "ingest/v3"
+CODE_VERSION_BASE = "ingest/v4"
 CODE_VERSION = (
     CODE_VERSION_BASE
     + "+"
@@ -77,6 +88,10 @@ def normalize_record(rec: rules.Record, sub: str, sup: str) -> dict[str, Any]:
         "other_image_ids": _safe_image_ids(rec.get("other_image_id")),
     }
 
+
+DESIGN_FAMILY_INGEST_CAP = 4
+"""Listings kept per branded design family before the category caps (Phase 5, UX4-01). Above
+the dedupe stage's final cap (``dedupe.FAMILY_CAP``) so the image-aware step still chooses."""
 
 MAX_ALTERNATES = 8
 """At most this many ``other_image_id`` entries are kept as studio-alternate candidates (the
@@ -172,7 +187,28 @@ def select_candidates(
         fam[r["family"]] += 1
         kept.append(r)
     funnel["after_max_2_variants_per_family"] = len(kept)
-    return kept, dict(funnel)
+    capped = cap_design_families(kept)
+    funnel["after_design_family_cap"] = len(capped)
+    return capped, dict(funnel)
+
+
+def cap_design_families(
+    rows: list[dict[str, Any]], cap: int = DESIGN_FAMILY_INGEST_CAP
+) -> list[dict[str, Any]]:
+    """Tag every row with ``design_family`` / ``model_line`` and keep at most ``cap`` rows per
+    branded design family, in input order (Phase 5, UX4-01)."""
+    vocab = model_line_vocabulary(rows)
+    per_design: collections.Counter[str] = collections.Counter()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        r["design_family"] = design_family(r["brand"], r["title"])
+        r["model_line"] = model_line(r["brand"], r["title"], r["category"], vocab)
+        if r["brand"]:
+            if per_design[r["design_family"]] >= cap:
+                continue
+            per_design[r["design_family"]] += 1
+        out.append(r)
+    return out
 
 
 def apply_caps(rows: list[dict[str, Any]], caps: dict[str, int], seed: int) -> list[dict[str, Any]]:

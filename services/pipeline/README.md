@@ -35,14 +35,17 @@ The modules are in `src/tastegraph_pipeline/`:
 - `images.py`: decoding, padding, AVIF/WebP thumbnails, blur placeholder, pHash and background
   whiteness.
 - `embedders.py`, `zeroshot.py`, `embed.py`: the SigLIP 2 / DINOv2 / held-out CLIP registry, the
-  hybrid space, the batched embedder and the zero-shot non-product / scene scores.
-- `dedupe.py`, `project.py`: the filters (leader dedupe, variant collapse, photo tag), then PCA,
-  UMAP, k-medoids and the cluster summaries.
+  hybrid space, the batched embedder and the zero-shot non-product / scene / brand-mark scores.
+- `dedupe.py`, `project.py`: the filters (brand marks, leader dedupe, design-family / model-line
+  variant collapse, family cap, photo tag, onboarding-medoid exclusions), then PCA, UMAP,
+  k-medoids and the cluster summaries.
 - `bundle.py`: the eval bundle (format owned by `tastegraph_eval.bundle`).
 - `hires.py`: the originals fetch (disk guard, pinned `images.csv.gz`) and the 512 / 1024 px
   variants.
 - `curation.py`: the gallery-curation rules of ingest (non-furniture exclusions, head-noun
-  category override; review UX2-07 / UX2-24).
+  category override; review UX2-07 / UX2-24) and the furniture / design-decor allowlist with
+  its furniture-noun guard (Phase 5, QA3-X01). `normalize.py` holds the title stem, design
+  family and model line that ingest and dedupe share.
 - `blobstore.py`: the `LocalFSStore` and `S3Store` media stores (MinIO or AWS).
 - `load.py`: alembic, upserts and the HNSW index.
 - `cache.py`, `config.py`, `cli.py`, `testing.py` (synthetic ABO fixtures for the tests).

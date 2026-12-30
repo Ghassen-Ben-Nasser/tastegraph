@@ -1,7 +1,8 @@
-import { ResumeLink } from "@/components/landing/resume-link";
+import { LandingHeaderActions, ResumeLink } from "@/components/landing/resume-link";
 import { SalonHang } from "@/components/landing/salon-hang";
 import { StartButton } from "@/components/session/start-button";
 import { SiteHeader } from "@/components/site-header";
+import { TAP_AREA, cn } from "@/lib/utils";
 
 const STEPS = [
   { title: "Browse", body: "React to one piece at a time: like it, pass on it, or say you're not sure." },
@@ -12,7 +13,7 @@ const STEPS = [
 export default function Home() {
   return (
     <>
-      <SiteHeader actions={<ResumeLink label="Resume" />} />
+      <SiteHeader actions={<LandingHeaderActions />} />
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 sm:px-8 lg:px-16">
         <section className="group grid items-center gap-12 pt-10 pb-24 lg:grid-cols-12 lg:gap-8 lg:pt-20 lg:pb-32">
           {/* Full width until the salon hang has pieces to show; then the classic 5 + 6 split. */}
@@ -24,13 +25,17 @@ export default function Home() {
               React to pieces of furniture. Tastegraph learns what you&apos;re drawn to from your choices alone,
               then shows you a map of your taste that you can edit.
             </p>
-            <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+            <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:gap-6">
               <StartButton />
-              <div className="flex items-center gap-6 sm:h-12">
-                <ResumeLink />
+              {/* UX4-11: whole links wrap below the CTA instead of breaking over two lines. */}
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-4 sm:min-h-12" data-testid="landing-cta-links">
+                <ResumeLink className={TAP_AREA} />
                 <a
                   href="#how-it-works"
-                  className="rounded-control text-label font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+                  className={cn(
+                    "rounded-control text-label font-medium whitespace-nowrap text-ink-2 underline-offset-4 hover:text-ink hover:underline",
+                    TAP_AREA,
+                  )}
                 >
                   How it works
                 </a>

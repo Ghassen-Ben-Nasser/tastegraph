@@ -256,6 +256,37 @@ a neighbourhood. A spread-matched weight would be
 `w / (1 − w) = 0.1476 / 0.0803`, that is `w ≈ 0.65`. That is a candidate for the ablation, not a
 decision. The `w` grid {0.25, 0.5, 0.75} stays as decided above.
 
+### Amendment (Phase 5, 2026-12-30): brand-mark prompts (zero-shot prompt set v4, QA3-X01)
+
+The SigLIP 2 text tower gets two more zero-shot kinds that score brand marks in the photo:
+`badge_strip`, a row of warranty / certification seals printed under the piece, and
+`logo_overlay`, a logo, watermark or promotional text added to the image. Each kind has one
+prompt (`tastegraph_pipeline/zeroshot.py`, `BRAND_MARK_PROMPTS`). The score is a logit margin
+over the product kind. The kinds are not part of `p_non_product`, so the non-product filter and
+its 0.95 threshold are unchanged. The models, the revisions and the image vectors are unchanged:
+the vector cache is keyed on the images stage, so only the text tower re-runs. The dedupe
+stage removes an item at badge margin ≥ 3.75 or logo margin ≥ 2.0 (outside wall art). The
+thresholds, the contact sheets and the counts are in ADR-0001 (Phase 5 amendment) and
+[docs/data/pipeline_report.md](../data/pipeline_report.md). On the 5,965 ingested items, the
+margin quantiles were badge p50 −1.40 / p99 6.38, and logo p50 −5.10 / p99 0.93 (embed
+manifest `zeroshot`).
+
+### Amendment (Phase 5 re-review, 2026-12-30): status of `w` and DINOv2 pooling (review N-03)
+
+The Status line above is superseded for its two **Proposed** items:
+
+- **Hybrid weight `w`: decided, `w = 0.5` kept.** The Phase 5 tuning study ran the `w`
+  ablation on tuning users (rule S / W of the ADR-0007 Phase 5 amendment; bundle parts
+  re-mixed, the served hybrid equals the 0.5 mix to 1.5e-8). Against `w = 0.5` on G2
+  NDCG@24 at budget 23, `w = 0.25` gives B −0.044 [−0.087, +0.0001] and hybrid −0.073
+  [−0.114, −0.033]; `w = 0.75` gives B +0.002 [−0.048, +0.051] and hybrid +0.014 [−0.030,
+  +0.058]. Neither qualifies under the rule (`docs/eval/tuning/rules.json`,
+  `rule_SW.w`, `w_adopted: null`), so the pipeline's `HYBRID_W = 0.5` stays.
+- **DINOv2 pooling: a fixed design choice, not ablated.** The DINOv2 vector is the CLS token
+  as described under "Decision". An ablation of the pooling needs a re-embed of the catalog,
+  which the Phase 5 study did not include; it is not planned until a catalog re-embed happens
+  for another reason.
+
 ## References
 
 - Tschannen et al., *SigLIP 2*, arXiv:2502.14786; https://huggingface.co/google/siglip2-base-patch16-256

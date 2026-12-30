@@ -4,9 +4,9 @@ import { motion } from "framer-motion";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-import { newIdempotencyKey, type Recommendations, type SessionApi } from "@/lib/api";
+import { newIdempotencyKey, type FeedVerdict, type Recommendations, type SessionApi } from "@/lib/api";
 import { rememberItems } from "@/lib/item-cache";
-import { terminalStatus } from "@/lib/retry";
+import { asApiError, terminalStatus, withBusyRetry } from "@/lib/retry";
 
 import { LiveRegion } from "../live-region";
 import { DURATION, EASE_STANDARD, useMotionPrefs } from "../motion-prefs";
@@ -25,11 +25,11 @@ const SURPRISE_EXPLORATION = 0.8;
 type Load =
   | { state: "loading" }
   | { state: "ready"; recs: Recommendations; version: number }
-  | { state: "error"; gone: boolean; full: boolean };
+  | { state: "error"; gone: boolean; full: boolean; rateLimited: boolean };
 
 function errorLoad(error: unknown): Load {
   const terminal = terminalStatus(error);
-  return { state: "error", gone: terminal === "gone", full: terminal === "full" };
+  return { state: "error", gone: terminal === "gone", full: terminal === "full", rateLimited: asApiError(error).kind === "rate-limited" };
 }
 
 /** Columns per breakpoint, for arrow-key movement in the roving tabindex. */
@@ -45,9 +45,20 @@ export interface RecommendationGridProps {
   goneAction?: React.ReactNode;
   /** Called once, after the first page has rendered (the page moves focus to its heading). */
   onReady?: (count: number) => void;
+  /** Called after the server accepted a reaction on a card (the page's live count, review N2). */
+  onReaction?: (verdict: FeedVerdict) => void;
+  /** How a busy wait sleeps before the retry (tests pass an instant one). */
+  busyWait?: (ms: number) => Promise<void>;
 }
 
-export function RecommendationGrid({ api, goneAction, onReady }: RecommendationGridProps) {
+/**
+ * Reading recommendations is safe to repeat, so a busy API (429 with `Retry-After`, or 503) is
+ * waited out once before the error panel shows (Phase 5 verification P5V-02: the page's first
+ * load right after a burst of requests from the same client hit the per-client rate bucket).
+ */
+const BUSY_RETRIES = 1;
+
+export function RecommendationGrid({ api, goneAction, onReady, onReaction, busyWait }: RecommendationGridProps) {
   const { reduced } = useMotionPrefs();
   const [n, setN] = useState(PAGE_SIZE);
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -62,7 +73,7 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
     async (count: number, announce: boolean) => {
       setBusy(true);
       try {
-        const recs = await api.getRecommendations(count);
+        const recs = await withBusyRetry(() => api.getRecommendations(count), BUSY_RETRIES, busyWait);
         rememberItems(api.sessionId, recs.items.map((r) => r.item));
         version.current += 1;
         setLoad({ state: "ready", recs, version: version.current });
@@ -74,14 +85,13 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
         setBusy(false);
       }
     },
-    [api],
+    [api, busyWait],
   );
 
   useEffect(() => {
     // Initial load; later loads are triggered by the buttons below.
     let cancelled = false;
-    api
-      .getRecommendations(PAGE_SIZE)
+    withBusyRetry(() => api.getRecommendations(PAGE_SIZE), BUSY_RETRIES, busyWait)
       .then((recs) => {
         if (cancelled) return;
         rememberItems(api.sessionId, recs.items.map((r) => r.item));
@@ -99,7 +109,7 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, busyWait]);
 
   const readyFired = useRef(false);
   const firstCount = load.state === "ready" && load.version === 1 ? load.recs.items.length : null;
@@ -165,7 +175,9 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
           </Button>
         }
       >
-        The server didn&apos;t respond. Your progress is saved.
+        {load.rateLimited
+          ? "Too many requests in a short time. Wait a few seconds, then try again. Your progress is saved."
+          : "The server didn't respond. Your progress is saved."}
       </ErrorPanel>
     );
   }
@@ -226,7 +238,10 @@ export function RecommendationGrid({ api, goneAction, onReady }: RecommendationG
               api={api}
               tabIndex={i === active ? 0 : -1}
               onFocus={() => setActive(i)}
-              onFeedback={() => setReactions((r) => r + 1)}
+              onFeedback={(verdict) => {
+                setReactions((r) => r + 1);
+                onReaction?.(verdict);
+              }}
               ref={(el) => {
                 tiles.current[i] = el;
               }}

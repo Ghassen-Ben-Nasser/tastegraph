@@ -87,6 +87,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/next:
     parameters:
@@ -120,7 +121,7 @@ paths:
           required: false
           description: |
             Defaults: swipe 3, pair 1, grid 9, feed 12. For `pair`, `k` counts pairs and must be
-            at most 3 (422 otherwise).
+            at most 3; for `grid` at most 12 (Phase 5, review SEC-P4-01); 422 otherwise.
           schema: { type: integer, minimum: 1, maximum: 48 }
       responses:
         '200':
@@ -135,6 +136,7 @@ paths:
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/events:
     parameters:
@@ -221,6 +223,7 @@ paths:
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/profile:
     parameters:
@@ -240,6 +243,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
     patch:
       tags: [profile]
       operationId: editProfile
@@ -295,6 +299,7 @@ paths:
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/recommendations:
     parameters:
@@ -340,6 +345,7 @@ paths:
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/items/{item_id}/explanation:
     parameters:
@@ -360,6 +366,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/sessions/{session_id}/lab:
     parameters:
@@ -379,6 +386,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
     post:
       tags: [lab]
       operationId: compareStrategies
@@ -570,6 +578,9 @@ paths:
       tags: [ops]
       operationId: metrics
       summary: Prometheus metrics (latency histograms per endpoint and per strategy).
+      description: |
+        Phase 5 (review SEC-P4-03): needs `Authorization: Bearer <TASTEGRAPH_METRICS_TOKEN>`.
+        Without a configured token, or with a wrong one, the route answers 404 (as if absent).
       security: []
       responses:
         '200':
@@ -717,7 +728,10 @@ components:
                 Phase 2 (review SEC-04): the session's log reached `TASTEGRAPH_MAX_SESSION_EVENTS`
                 rows (default 2,000, every kind counted). Nothing is appended; start a new
                 session. Pending selections and memoised recommendations are still returned,
-                and `GET …/recommendations` is served read-only (review SEC-P2-02).
+                and `GET …/recommendations` is served read-only (review SEC-P2-02). Phase 5
+                (review SEC-P4-01): the same problem when the session already holds
+                `TASTEGRAPH_MAX_SESSION_EVIDENCE` interactions (default 500: swipe, pair, grid
+                and feed events, undone ones included), which bounds every replay.
               value:
                 type: urn:tastegraph:problem:session-event-limit
                 title: Session event limit reached
@@ -728,7 +742,9 @@ components:
               description: |
                 Phase 2: a `pair` event must answer a pair the server served to this session (in
                 the served left/right order) that has no live answer yet; a `grid` event's
-                `shown_ids` must equal a served grid.
+                `shown_ids` must equal a served grid. Phase 5 (review SEC-P4-02): a `swipe` must
+                answer a served card that has no live swipe yet, and a `feed` event an item of a
+                served recommendation page (`TASTEGRAPH_STRICT_SERVED_CHECK`, default on).
               value:
                 type: urn:tastegraph:problem:not-served
                 title: Event does not answer a served selection
@@ -747,7 +763,9 @@ components:
             status: 429
             request_id: 01JH8Z3Q4M2V9K7T5R3P1N0B8C
     Unavailable:
-      description: Dependency unavailable (database, catalog not loaded).
+      description: >-
+        Unavailable: database or catalog not loaded, the session state cannot be rebuilt,
+        or the server is busy (then with `Retry-After`; Phase 5, review SEC-P4-01).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1147,12 +1165,12 @@ components:
         shown_ids:
           type: array
           minItems: 1
-          maxItems: 48
+          maxItems: 12
           uniqueItems: true
           items: { $ref: '#/components/schemas/ItemId' }
         picked_ids:
           type: array
-          maxItems: 48
+          maxItems: 12
           uniqueItems: true
           items: { $ref: '#/components/schemas/ItemId' }
         dwell_ms: { $ref: '#/components/schemas/DwellMs' }
@@ -1215,7 +1233,7 @@ components:
         cannot be undone.
       properties:
         kind: { const: undo }
-        target_seq: { type: integer, minimum: 1 }
+        target_seq: { type: integer, minimum: 1, maximum: 9007199254740991 }
     BoostFacetEdit:
       type: object
       additionalProperties: false
@@ -1312,6 +1330,7 @@ components:
         event: { $ref: '#/components/schemas/InteractionEvent' }
         selection_id:
           type: string
+          maxLength: 128
           description: The `Selection.selection_id` the event responds to (analytics; optional).
         client_ts:
           type: string

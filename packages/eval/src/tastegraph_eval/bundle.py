@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import warnings
 from collections.abc import Mapping, Sequence
@@ -69,6 +70,8 @@ __all__ = [
     "ItemAttributes",
     "find_bundle",
     "load_bundle",
+    "mixed_hybrid",
+    "mixed_hybrid_weight",
     "synthetic_bundle",
     "write_bundle",
 ]
@@ -169,6 +172,9 @@ class EvalBundle:
     attributes: tuple[ItemAttributes, ...]
     manifest: Mapping[str, Any]
     extras: Mapping[str, NDArray[Any]] = field(default_factory=dict)
+    _mixed: dict[str, NDArray[np.float32]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         ids = tuple(str(i) for i in self.ids)
@@ -312,6 +318,19 @@ class EvalBundle:
             )
         return self.cluster, shared_medoids, self.extras.get("umap_xy")
 
+    def space_embeddings(self, space: str) -> NDArray[np.float32]:
+        """The embeddings of ``space``: a stored space or a re-mixed ``hybrid_w<w>``."""
+        w = mixed_hybrid_weight(space)
+        if w is None:
+            return self.embeddings[space]
+        key = f"__mixed_{w:g}"
+        cached = self._mixed.get(key)
+        if cached is None:
+            cached = mixed_hybrid(self.embeddings["siglip2"], self.embeddings["dinov2"], w)
+            cached.setflags(write=False)
+            self._mixed[key] = cached
+        return cached
+
     def catalog_view(self, space: str, *, reduced_dim: int | None = None) -> CatalogView:
         """Build the :class:`CatalogView` a strategy sees in ``space`` (a served space only).
 
@@ -332,6 +351,8 @@ class EvalBundle:
         """
         if space == HELDOUT_SPACE:
             raise BundleError("the held-out CLIP space is ground truth only and is never served")
+        if mixed_hybrid_weight(space) is not None:
+            return self._mixed_view(space, reduced_dim)
         if space not in SERVED_SPACES:
             raise BundleError(f"unknown space {space!r}; served spaces: {SERVED_SPACES}")
         emb = self.embeddings[space]
@@ -360,6 +381,33 @@ class EvalBundle:
             embedding_model=name,
             embedding_model_version=revision,
             projection_version=projection_version,
+        )
+
+    def _mixed_view(self, space: str, reduced_dim: int | None) -> CatalogView:
+        """A ``hybrid_w<w>`` view: re-mixed embeddings, a PCA refit at the served hybrid's
+        dimension, and the served hybrid's clusters / medoids / map (coverage geometry is the
+        ``w = 0.5`` one; compare ``hybrid_w<w>`` runs with a ``hybrid_w0.5`` run built the same
+        way, not with the served ``hybrid`` space, whose PCA comes from the pipeline)."""
+        emb = self.space_embeddings(space)
+        served = self.extras.get("reduced_hybrid")
+        dim = reduced_dim or (int(served.shape[1]) if served is not None else DEFAULT_REDUCED_DIM)
+        cluster, medoids, umap_xy = self.space_geometry("hybrid")
+        if medoids is None:
+            medoids = _cluster_medoids(emb, cluster)
+        if umap_xy is None:
+            umap_xy = np.ascontiguousarray(_pca(emb, 2)[:, :2])
+        return CatalogView.from_arrays(
+            item_ids=self.ids,
+            embeddings=emb,
+            reduced=_pca(emb, dim),
+            umap_xy=umap_xy,
+            cluster_labels=cluster,
+            medoid_indices=medoids,
+            categories=[a.category for a in self.attributes],
+            embedding_model=space,
+            embedding_model_version="remix:"
+            + "+".join(self.model_info(s)[1] for s in ("siglip2", "dinov2")),
+            projection_version=f"{self.projection_version}+{space}+pca{dim}",
         )
 
 
@@ -500,6 +548,38 @@ _SYN_STYLES = ("modern", "mid-century", "rustic", "industrial", "classic")
 _SYN_BRANDS = ("brand-a", "brand-b", "brand-c", "brand-d")
 _SYN_CATEGORIES = ("chair", "table", "sofa", "lamp")  # = tastegraph_ml.testing.synthetic_catalog
 _SYN_SUPER = {"chair": "seating", "sofa": "seating", "table": "tables", "lamp": "lighting"}
+
+
+_MIXED = re.compile(r"^hybrid_w(?P<w>0(?:\.\d+)?|1(?:\.0+)?)$")
+
+
+def mixed_hybrid_weight(space: str) -> float | None:
+    """``w`` of a re-mixed hybrid space name ``hybrid_w<w>`` (e.g. ``hybrid_w0.25``), else None.
+
+    Review P4-ML-04: ADR-0002 leaves the hybrid weight ``w`` to a tuning-split ablation, but the
+    pipeline embeds one ``w`` (0.5). The bundle carries both parts, and the served hybrid is
+    exactly ``[sqrt(w) s ; sqrt(1 - w) d]`` re-normalised at ``w = 0.5`` (checked on bundle
+    ``pv2-6bf62ff330e9``: max abs difference 1.5e-8), so other weights can be rebuilt from the
+    bundle without re-embedding.
+    """
+    m = _MIXED.match(space)
+    return float(m.group("w")) if m else None
+
+
+def mixed_hybrid(
+    siglip: NDArray[np.floating], dino: NDArray[np.floating], w: float
+) -> NDArray[np.float32]:
+    """``[sqrt(w) s ; sqrt(1 - w) d]`` with unit rows (the pipeline's ``hybrid_embeddings``)."""
+    if not 0.0 <= w <= 1.0:
+        raise BundleError(f"hybrid weight must be in [0, 1], got {w}")
+    h = np.concatenate(
+        [
+            np.sqrt(w) * np.asarray(siglip, np.float64),
+            np.sqrt(1.0 - w) * np.asarray(dino, np.float64),
+        ],
+        axis=1,
+    )
+    return _unit(h)
 
 
 def _unit(x: NDArray[np.float64]) -> NDArray[np.float32]:

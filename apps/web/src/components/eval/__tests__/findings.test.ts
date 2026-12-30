@@ -76,7 +76,7 @@ describe("Findings (P3-INT-03)", () => {
   it("states the pre-registered served default from the report's lower bound", () => {
     const report = parseReport(fifthRun());
     expect(servedDefaultText(report)).toBe(
-      "Served default: B: Bayesian pairwise, by the rule pre-registered in ADR-0007. Hybrid would be served only if Hybrid − B on G2 NDCG@24 had a 95% lower bound above −0.010; it is −0.023. Hybrid stays available in the Lab.",
+      "Served default: B: Bayesian pairwise, by the rule pre-registered in ADR-0007. Hybrid is served only if Hybrid − B on G2 NDCG@24 has a 95% lower bound above −0.010 and its facet recovery on G2 multimodal users is at least B's; the lower bound is −0.023. Hybrid stays available in the Lab.",
     );
   });
 

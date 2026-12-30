@@ -13,6 +13,8 @@ beforeEach(() => {
   backend = resetBackend();
 });
 
+const instant = () => Promise.resolve();
+
 const recRequests = () => backend.log.filter((r) => r.path.includes("/recommendations"));
 
 describe("RecommendationGrid", () => {
@@ -95,12 +97,39 @@ describe("RecommendationGrid", () => {
   });
 
   it("shows an error panel with a retry", async () => {
-    backend.failNext(/^GET .*\/recommendations$/, 503, 1);
+    // Two failures: the busy retry (P5V-02) waits out the first one.
+    backend.failNext(/^GET .*\/recommendations$/, 503, 2);
     const { api } = sessionFor(backend);
     const user = userEvent.setup();
-    renderWithProviders(<RecommendationGrid api={api} />);
+    renderWithProviders(<RecommendationGrid api={api} busyWait={instant} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your recommendations.");
+    expect(screen.getByRole("alert")).toHaveTextContent("The server didn't respond.");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("rec-grid")).toBeInTheDocument();
+  });
+
+  it("P5V-02: waits out one 429 on the first load instead of showing the error panel", async () => {
+    backend.failNext(/^GET .*\/recommendations$/, 429, 1);
+    const waits: number[] = [];
+    const wait = (ms: number) => {
+      waits.push(ms);
+      return Promise.resolve();
+    };
+    const { api } = sessionFor(backend);
+    renderWithProviders(<RecommendationGrid api={api} busyWait={wait} />);
+    expect(await screen.findByTestId("rec-grid")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(waits).toEqual([1000]); // no Retry-After header: the 1 s default
+    expect(recRequests()).toHaveLength(2);
+  });
+
+  it("P5V-02: a load still rate-limited after the retry says so, not that the server didn't respond", async () => {
+    backend.failNext(/^GET .*\/recommendations$/, 429, 2);
+    const { api } = sessionFor(backend);
+    renderWithProviders(<RecommendationGrid api={api} busyWait={instant} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load your recommendations.");
+    expect(alert).toHaveTextContent("Too many requests in a short time. Wait a few seconds, then try again.");
+    expect(alert).not.toHaveTextContent("didn't respond");
   });
 });

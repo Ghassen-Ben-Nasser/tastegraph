@@ -25,7 +25,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from tastegraph_api.logs import request_id_var, session_id_var, strategy_var
 from tastegraph_api.metrics import Metrics
 from tastegraph_api.problems import problem_response
-from tastegraph_api.ratelimit import TokenBucketLimiter
+from tastegraph_api.ratelimit import RequestCharge, TokenBucketLimiter, request_charge_var
 
 __all__ = ["BodyLimitMiddleware", "RateLimitMiddleware", "RequestContextMiddleware", "client_key"]
 
@@ -201,7 +201,13 @@ class RateLimitMiddleware:
         ):
             decision = self.lab_limiter.hit(key)
         if decision.allowed:
-            await self.app(scope, receive, send)
+            charge = RequestCharge()
+            token = request_charge_var.set(charge)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                request_charge_var.reset(token)
+                self.limiter.charge(key, charge.extra)
             return
         self.metrics.rate_limited.inc()
         response = problem_response(

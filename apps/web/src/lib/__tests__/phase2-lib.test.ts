@@ -38,8 +38,8 @@ describe("confidence copy", () => {
     expect(confidenceStep(0.5, 20)).toBe(2);
     expect(confidenceStep(0.9, 20)).toBe(3);
     expect(confidenceWords(0.9, 20)).not.toMatch(/%/);
-    expect(supportWords(1)).toBe("based on 1 pick");
-    expect(supportWords(4)).toBe("based on 4 picks");
+    expect(supportWords(1)).toBe("based on 1 interaction");
+    expect(supportWords(4)).toBe("based on 4 interactions");
     expect(explorationWords(0)).toBe("close to my picks");
     expect(explorationWords(0.5)).toBe("balanced");
     expect(explorationWords(1)).toBe("mostly surprises");

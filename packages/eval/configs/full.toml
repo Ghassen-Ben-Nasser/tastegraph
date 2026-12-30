@@ -1,6 +1,12 @@
 # Full evaluation (`make eval`): the ADR-0007 protocol on the real eval bundle.
 # Response / relevance defaults are ADR-0007's *(Proposed)* values. Changing any of them after
 # evaluation users have been run requires a dated ADR-0007 amendment (pre-registration).
+#
+# Phase 5 (ADR-0007 amendment 2026-12-30, Phase 5; pre-registered before any Phase 5 run on
+# the revised catalog): product schedule (1 grid), headline budget 23 (P4-ML-01), metrics at the
+# served diversity 0.3 with diversity 0 as a secondary curve (COR-04 / P4-ML-06), category
+# references and the within-category lift (P4-ML-02), category-reference gates, 48 dense seed
+# clusters (P4-ML-07) and a fresh evaluation-user salt (P3-INT-06).
 name = "full"
 label = "full evaluation (ADR-0007 protocol, real catalog bundle)"
 preliminary = false
@@ -17,6 +23,18 @@ calibration_bins = 10
 workers = 6     # capped for the shared 12-core dev machine (an 11-worker run made it unresponsive)
 max_load = 16.0 # pause task submission while the 1-min load average is above this
 cka_sample = 2000
+# Review COR-04 / P4-ML-06: measured at the served diversity (tastegraph_ml.defaults
+# .DEFAULT_DIVERSITY = 0.3); `<metric>|div=0` curves are the secondary MMR-off metric.
+measure_diversity = 0.3
+secondary_diversity = [0.0]
+# Review P4-ML-01: the product shows its first recommendations after Stage 3, i.e. after
+# 10 swipes + 12 pairs + 1 grid = 23 interactions (API stage_targets "swipe=10,pair=12,grid=1").
+# Headline, gates, ablations and per-type comparisons are read there; pooled comparisons are
+# reported at every budget (the full learning curve of each difference).
+headline_budget = 23
+category_reference = true
+# ADR-0007 like-rate calibration (reported here; decided on the tuning split only).
+like_rate_bands = { g1_attributes = [0.10, 0.60], g2_heldout = [0.10, 0.60], g3_inspace = [0.10, 0.60] }
 # Paired comparisons: every strategy vs random and popularity, plus head-to-head between the
 # learning strategies (one row per unordered pair; "hybrid" first, so rows read hybrid - other).
 # Added 2026-12-29 before the first evaluation-user run; reporting only, no gate or default changed.
@@ -28,19 +46,22 @@ path = "data/derived/eval_bundle"
 # projection_version = "..."  # default: newest complete bundle
 
 [schedule]
-# Stage lengths of the *simulated* schedule. The product's API default is
-# stage_targets = "swipe=10,pair=12,grid=1": the simulation runs 4 grids where a real user moves
-# to the feed after 1 (P2-COR-06, ADR-0007 amendment 2026-12-30). Kept at 4: changing it after
-# evaluation users have run would need a dated ADR-0007 amendment (pre-registration).
+# Phase 5 (P4-ML-01 / P2-COR-06): the product schedule. The API's stage_targets are
+# "swipe=10,pair=12,grid=1"; after the grid a real user is on the recommendations page with
+# continued feedback (the feed). Phases 2-3 simulated 4 grids + 14 feed cards.
 swipes = 10   # Stage 1 (brief: ~8-12)
 pairs = 12    # Stage 2 (brief: ~8-15)
-grids = 4     # Stage 3, 3x3 (product: 1)
-feed = 14
+grids = 1     # Stage 3, 3x3 (= product)
+feed = 17     # continued feedback on the recommendations page, to 40 interactions
 grid_size = 9
-budgets = [5, 10, 20, 30, 40]
+# 20: the brief's "P@10 at 20 interactions"; 23: end of Stage 3 (headline); 40: end.
+budgets = [5, 10, 15, 20, 23, 30, 40]
 
 [responses]
-g1_tau = 0.5
+# Rule L (ADR-0007 Phase 5 amendment), applied mechanically 2026-12-30: the first Phase 5 tuning
+# pass (run key 901d62f5fd00) gave tune_base a G1 `unimodal` swipe like-rate of 0.0955, below the
+# [0.10, 0.60] band, so g1_tau moves one step (0.1) toward the band: 0.5 -> 0.4.
+g1_tau = 0.4
 g1_temperature = 0.1
 dense_tau_percentile = 85.0
 dense_temperature = 0.5
@@ -59,6 +80,8 @@ position_bias = 0.2
 [users]
 split = "evaluation"
 root_seed = 20261229
+# Review P3-INT-06: fresh evaluation users for the Phase 5 run (tuning users are unchanged).
+evaluation_salt = 5
 # N chosen by a power check (2026-12-29, 100-task probe `--limit 100`, see docs/eval/ANALYSIS.md):
 # per-user SD of paired NDCG@24 differences ~0.16-0.36; with 100 users/type the pooled G2 cell
 # (900 users) has a minimum detectable difference ~0.03 (80% power, alpha 0.05) and a per-type
@@ -70,7 +93,7 @@ g1_min_support = 30
 g1_min_relevant = 30
 g1_dislike_prob = 0.3
 dense_relevant_fraction = 0.05
-dense_kmeans_k = 24
+dense_kmeans_k = 48  # Phase 5 (P4-ML-07): up to 24 evaluation seed clusters (12 at k = 24)
 dense_jitter = 0.3
 dense_max_mode_cos = 0.5
 
@@ -94,6 +117,7 @@ headline = true
 
 # Pre-registered quality gates (written before any B / C / hybrid result exists).
 # Recorded pass/fail honestly; a failing gate is reported, never re-tuned to pass.
+# Phase 5: every gate is read at the headline budget (23).
 [[gates]]
 name = "rocchio_mmr beats random on G2 NDCG@24"
 strategy = "rocchio_mmr"
@@ -156,3 +180,38 @@ strategy = "hybrid"
 baseline = "popularity"
 metric = "ndcg@24"
 family = "g1_attributes"
+
+# Phase 5 (P4-ML-02): the learning strategies must beat a category-only ranker trained on the
+# same answers ("liked_category", paired on the same sessions). Pre-registered 2026-12-30.
+[[gates]]
+name = "bayes_bt beats the liked-category ranker on G2 NDCG@24"
+strategy = "bayes_bt"
+baseline = "liked_category"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "hybrid beats the liked-category ranker on G2 NDCG@24"
+strategy = "hybrid"
+baseline = "liked_category"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+[[gates]]
+name = "rocchio_mmr beats the liked-category ranker on G2 NDCG@24"
+strategy = "rocchio_mmr"
+baseline = "liked_category"
+metric = "ndcg@24"
+family = "g2_heldout"
+
+# Phase 5 (P4-ML-03): a strategy at its own tuned exploration, when rule E (ADR-0007 amendment
+# 2026-12-30, Phase 5) picks a value for it that differs from the shared default. Filled in
+# mechanically from the Phase 5 tuning report (run key 5ae05c0d1434, docs/eval/tuning/rules.json):
+# - rocchio_mmr: tuned 0.3 = the shared default, so no `rocchio_own_exploration` run;
+# - multifacet and hybrid: tuned 0.1 (shared default stays 0.3: bayes_bt does not qualify).
+# Reported next to `main`, never as the headline; no gate reads it.
+[[runs]]
+name = "own_exploration"
+space = "hybrid"
+exploration = 0.1
+strategies = ["multifacet", "hybrid"]

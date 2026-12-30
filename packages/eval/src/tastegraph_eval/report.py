@@ -33,6 +33,8 @@ _FAMILY_TITLES = {
     "g3_inspace": "G3 in-space users (upper bound)",
 }
 HEADLINE_METRIC = "ndcg@24"
+CURVE_METRICS = ("ndcg@24", "precision@10")
+CATEGORY_REFERENCES = ("category_oracle", "liked_category")
 
 
 def _color(strategy: str, others: Sequence[str]) -> str:
@@ -95,6 +97,12 @@ def _headline_run(report: Mapping[str, Any]) -> str:
     return str(runs[0]["name"])
 
 
+def headline_budget(report: Mapping[str, Any]) -> int:
+    """The budget the report's headline numbers are read at (P4-ML-01)."""
+    cfg = report["config"]
+    return int(cfg.get("headline_budget") or cfg["schedule"]["budgets"][-1])
+
+
 def _cells(report: Mapping[str, Any], run: str, user_type: str = "all") -> list[dict[str, Any]]:
     return [c for c in report["cells"] if c["run"] == run and c["user_type"] == user_type]
 
@@ -102,7 +110,8 @@ def _cells(report: Mapping[str, Any], run: str, user_type: str = "all") -> list[
 def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915 (one table per block)
     """Generated RESULTS.md: provenance, gates, headline tables, comparisons, latency."""
     run = _headline_run(report)
-    budget = report["config"]["schedule"]["budgets"][-1]
+    budget = headline_budget(report)
+    cfg = report["config"]
     lines = [
         "# Tastegraph evaluation results (generated)",
         "",
@@ -146,7 +155,9 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
         f"- Errors: {report['n_errors']}",
         "",
         "Means with 95% percentile-bootstrap CIs over users (replicates averaged per user). "
-        f"Metrics at the final budget ({budget} interactions) unless noted. "
+        f"Metrics at the pre-registered headline budget ({budget} interactions) unless noted; "
+        f"recommendations measured at diversity {cfg.get('measure_diversity', 0.0):g} (the "
+        "served value). "
         "G3 is an upper bound (users defined in the tested space) and never a headline. "
         "Paired differences also give a **taste-group cluster CI**: users drawn from the same "
         "hidden-taste seed (G1 constraint set, G2/G3 seed cluster, persona prompt) are resampled "
@@ -210,10 +221,14 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
         ]
         lines.append(f"| {fam} | {utype} | " + " | ".join(row) + " |")
     baselines = ("random", "popularity")
+    at_head = [c for c in report["comparisons"] if c.get("budget", budget) == budget]
     head = [
         c
-        for c in report["comparisons"]
-        if c["run"] == run and c["metric"] == HEADLINE_METRIC and c["user_type"] == "all"
+        for c in at_head
+        if c["run"] == run
+        and c["metric"] == HEADLINE_METRIC
+        and c["user_type"] == "all"
+        and c["baseline"] not in CATEGORY_REFERENCES
     ]
     vs_base = [c for c in head if c["baseline"] in baselines]
     if vs_base:  # a tuning config runs no baselines
@@ -248,11 +263,11 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
             )
         per_type = [
             c
-            for c in report["comparisons"]
+            for c in at_head
             if c["run"] == run
             and c["metric"] == HEADLINE_METRIC
             and c["user_type"] != "all"
-            and c["baseline"] not in baselines
+            and c["baseline"] not in (*baselines, *CATEGORY_REFERENCES)
             and c["family"] != "g3_inspace"
         ]
         if per_type:
@@ -273,6 +288,9 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
                     f"{_ci(c)} | {format_p(c.get('holm_p_types'))} | "
                     f"{c['wins']}/{c['losses']}/{c['ties']} |"
                 )
+    lines += _curve_section(report, run, budget)
+    lines += _category_section(report, run, budget)
+    lines += _diversity_section(report, run)
     lines += [
         "",
         f"## Interactions to threshold, facet recovery, calibration — run `{run}`",
@@ -359,8 +377,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
         runs_by_name = {r["name"]: r for r in report["config"]["runs"]}
         lines += [
             "",
-            f"## Ablations: paired differences vs the reference run ({HEADLINE_METRIC}, all "
-            "user types)",
+            f"## Ablations: paired differences vs the reference run ({HEADLINE_METRIC} at "
+            f"{budget} interactions, all user types)",
             "",
             "Same users and replicates in both runs (replicates listed); run minus reference.",
             "",
@@ -418,19 +436,38 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
         "",
         "## Simulated-user diagnostics",
         "",
-        "| Run | Family | Type | users | relevant set min/median/max | P(like) random item | "
-        "realized swipe like-rate | G1 resamples |",
-        "|---|---|---|---:|---|---|---|---|",
+        "`top-category share`: median share of a user's hidden relevant set that falls in its "
+        "single most common category (P4-ML-02).",
+        "",
+        "| Run | Family | Type | users | relevant set min/median/max | top-category share | "
+        "P(like) random item | realized swipe like-rate | G1 resamples |",
+        "|---|---|---|---:|---|---|---|---|---|",
     ]
     for u in report["users"]:
         rs = u.get("relevant_size") or {}
         lines.append(
             f"| {u['run']} | {u['family']} | {u['user_type']} | {u['n_users']} | "
             f"{_fmt(rs.get('min'))}/{_fmt(rs.get('median'), 0)}/{_fmt(rs.get('max'))} | "
+            f"{_fmt(u.get('relevant_top_category_share_median'))} | "
             f"{_fmt(u.get('random_item_like_probability_mean'))} | "
             f"{_fmt(u.get('realized_swipe_like_rate_mean'))} | "
             f"{_fmt(u.get('g1_resamples_total'))} |"
         )
+    checks = report.get("like_rate_checks") or []
+    if checks:
+        lines += [
+            "",
+            "## Like-rate calibration (pre-registered bands, ADR-0007)",
+            "",
+            "| Run | Family | Type | band | realized swipe like-rate | status |",
+            "|---|---|---|---|---|---|",
+            *(
+                f"| {c['run']} | {c['family']} | {c['user_type']} | "
+                f"[{_fmt(c['low'], 2)}, {_fmt(c['high'], 2)}] | "
+                f"{_fmt(c['realized_swipe_like_rate_mean'])} | **{c['status']}** |"
+                for c in checks
+            ),
+        ]
     cka = report["spaces"]["linear_cka_vs_heldout"]
     lines += [
         "",
@@ -472,6 +509,114 @@ def render_markdown(report: Mapping[str, Any]) -> str:  # noqa: PLR0912, PLR0915
                 lines.append(f"- {s['family']}/{s['user_type']}: {s['reason']}")
         lines.append("")
     return "\n".join(lines)
+
+
+def _curve_section(report: Mapping[str, Any], run: str, budget: int) -> list[str]:
+    """P4-ML-01: every pooled paired difference at every budget (where each strategy leads)."""
+    rows = [
+        c
+        for c in report["comparisons"]
+        if c["run"] == run
+        and c["user_type"] == "all"
+        and c["metric"] in CURVE_METRICS
+        and c["baseline"] not in (*CATEGORY_REFERENCES, "random", "popularity")
+        and c["family"] != "g3_inspace"
+    ]
+    budgets = sorted({int(c["budget"]) for c in rows})
+    if len(budgets) < 2:
+        return []
+    by: dict[tuple[str, str, str, str], dict[int, Mapping[str, Any]]] = {}
+    for c in rows:
+        by.setdefault((c["metric"], c["family"], c["strategy"], c["baseline"]), {})[
+            int(c["budget"])
+        ] = c
+    out = [
+        "",
+        f"## Learning curve of the paired differences (all user types, run `{run}`; strategy "
+        f"minus other; headline budget {budget})",
+        "",
+        "Each cell: mean difference [95% CI]. A positive value means the first strategy leads "
+        "at that budget.",
+        "",
+        "| Metric | Family | Strategy | Other | " + " | ".join(str(b) for b in budgets) + " |",
+        "|---|---|---|---|" + "---|" * len(budgets),
+    ]
+    for (metric, fam, strat, base), per in sorted(by.items()):
+        cells = [_ci(per.get(b)) for b in budgets]
+        out.append(f"| {metric} | {fam} | {strat} | {base} | " + " | ".join(cells) + " |")
+    return out
+
+
+def _category_section(report: Mapping[str, Any], run: str, budget: int) -> list[str]:
+    """P4-ML-02: how much of each strategy's score a category-only ranking gets."""
+    cells = [
+        c
+        for c in _cells(report, run, "all")
+        if "category_oracle:ndcg@24" in c["metrics"] and c["family"] != "g3_inspace"
+    ]
+    if not cells:
+        return []
+    comp = {
+        (c["family"], c["strategy"], c["baseline"], c["metric"]): c
+        for c in report["comparisons"]
+        if c["run"] == run
+        and c["user_type"] == "all"
+        and c.get("budget", budget) == budget
+        and c["baseline"] in CATEGORY_REFERENCES
+    }
+    out = [
+        "",
+        f"## Category references (all user types, run `{run}`, {budget} interactions)",
+        "",
+        "`category oracle`: the best ranking that uses only an item's category and the hidden "
+        "relevance (an upper bound of any category-only ranker). `liked category`: unseen items "
+        "ranked by how often this session's answers were positive about their category. "
+        "`within-category lift`: P@10 minus the precision of random picks from the same "
+        "categories (0 = no better than category).",
+        "",
+        "| Family | Strategy | NDCG@24 | category oracle | liked category | minus liked category "
+        "[95% CI] | P@10 | within-category lift P@10 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for c in cells:
+        m = c["metrics"]
+        diff = comp.get((c["family"], c["strategy"], "liked_category", "ndcg@24"))
+        out.append(
+            f"| {c['family']} | {c['strategy']} | {_ci(m.get('ndcg@24'))} | "
+            f"{_ci(m.get('category_oracle:ndcg@24'))} | {_ci(m.get('liked_category:ndcg@24'))} | "
+            f"{_ci(diff)} | {_ci(m.get('precision@10'))} | "
+            f"{_ci(m.get('catadj_precision@10'))} |"
+        )
+    return out
+
+
+def _diversity_section(report: Mapping[str, Any], run: str) -> list[str]:
+    """COR-04: the served-diversity headline next to the diversity-0 secondary metric."""
+    secondary = report["config"].get("secondary_diversity") or []
+    cells = _cells(report, run, "all")
+    if not secondary or not cells:
+        return []
+    served = report["config"].get("measure_diversity", 0.0)
+    out = [
+        "",
+        f"## Diversity: served ({served:g}) vs secondary (all user types, run `{run}`)",
+        "",
+        "| Family | Strategy | NDCG@24 | ILD@24 | "
+        + " | ".join(f"NDCG@24 / ILD@24 at {d:g}" for d in secondary)
+        + " |",
+        "|---|---|---|---|" + "---|" * len(secondary),
+    ]
+    for c in cells:
+        m = c["metrics"]
+        extra = [
+            f"{_ci(m.get(f'ndcg@24|div={d:g}'))} / {_ci(m.get(f'ild@24|div={d:g}'))}"
+            for d in secondary
+        ]
+        out.append(
+            f"| {c['family']} | {c['strategy']} | {_ci(m.get('ndcg@24'))} | "
+            f"{_ci(m.get('ild@24'))} | " + " | ".join(extra) + " |"
+        )
+    return out
 
 
 # ---------------------------------------------------------------------------------- charts
@@ -574,7 +719,7 @@ def write_charts(report: Mapping[str, Any], out: Path) -> list[str]:  # noqa: PL
                 capsize=2,
             )
     ax.set_xticks(range(len(families)), [_FAMILY_TITLES[f].split(" (")[0] for f in families])
-    ax.set_ylabel(f"{HEADLINE_METRIC.upper()} at final budget")
+    ax.set_ylabel(f"{HEADLINE_METRIC.upper()} at {headline_budget(report)} interactions")
     ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5))
     _save(fig, out / "ndcg_by_family.svg")
     plt.close(fig)

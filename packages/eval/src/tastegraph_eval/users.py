@@ -372,7 +372,9 @@ class UserFactory:
         """The held-out (G2) or in-space (G3) embedding with its k-means seed clusters."""
         key = "clip_heldout" if family == "g2_heldout" else self.space
         if key not in self._dense:
-            self._dense[key] = _dense_space(self.bundle.embeddings[key], self.users.dense_kmeans_k)
+            self._dense[key] = _dense_space(
+                self.bundle.space_embeddings(key), self.users.dense_kmeans_k
+            )
         return self._dense[key]
 
     def personas(self) -> tuple[F64, tuple[str, ...]] | None:
@@ -388,16 +390,21 @@ class UserFactory:
         return np.asarray(emb[rows], dtype=np.float64), prompts
 
     def seed_sequence(self, family: str, user_type: str, index: int) -> np.random.SeedSequence:
-        """The user's seed sequence: one stream per (split, family, type, index)."""
-        return np.random.SeedSequence(
-            self.users.root_seed,
-            spawn_key=(
-                self.split_index,
-                FAMILIES.index(family),
-                USER_TYPES.index(user_type),
-                index,
-            ),
+        """The user's seed sequence: one stream per (split, family, type, index).
+
+        A non-zero ``users.evaluation_salt`` is appended to the spawn key of *evaluation* users
+        only (review P3-INT-06): a fresh salt draws new evaluation users from the same
+        evaluation taste pool, and leaves the tuning users and the unsalted streams unchanged.
+        """
+        key: tuple[int, ...] = (
+            self.split_index,
+            FAMILIES.index(family),
+            USER_TYPES.index(user_type),
+            index,
         )
+        if self.users.evaluation_salt and self.users.split == "evaluation":
+            key = (*key, self.users.evaluation_salt)
+        return np.random.SeedSequence(self.users.root_seed, spawn_key=key)
 
     def make(self, family: str, user_type: str, index: int) -> SimUser:
         """Generate user ``index`` of ``(family, user_type)``."""

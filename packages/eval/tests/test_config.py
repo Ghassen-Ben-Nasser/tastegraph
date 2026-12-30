@@ -31,13 +31,31 @@ def test_checked_in_configs_parse(name: str) -> None:
 def test_full_config_matches_adr_0007_defaults() -> None:
     cfg = load_config(CONFIGS / "full.toml")
     r = cfg.responses
-    assert (r.g1_tau, r.g1_temperature) == (0.5, 0.1)
+    # Rule L of the ADR-0007 Phase 5 amendment moved g1_tau one step (0.5 -> 0.4) after the
+    # first Phase 5 tuning pass gave G1 unimodal users a swipe like-rate of 0.0955 (< 0.10).
+    assert (r.g1_tau, r.g1_temperature) == (0.4, 0.1)
     assert (r.dense_tau_percentile, r.dense_temperature) == (85.0, 0.5)
     assert (r.both_rate, r.neither_rate, r.skip_rate) == (0.5, 0.7, 0.15)
     assert cfg.users.users_per_type >= 50
     assert cfg.users.replicates >= 5
     assert cfg.users.root_seed == 20261229
-    assert cfg.schedule.budgets == (5, 10, 20, 30, 40)
+    # Phase 5 pre-registration (ADR-0007 amendment 2026-12-30, Phase 5): product schedule,
+    # headline at the end of Stage 3, served diversity, fresh evaluation users.
+    sched = cfg.schedule
+    assert (sched.swipes, sched.pairs, sched.grids, sched.feed) == (10, 12, 1, 17)
+    assert sched.budgets == (5, 10, 15, 20, 23, 30, 40)
+    assert cfg.headline == 23 == sched.swipes + sched.pairs + sched.grids
+    assert cfg.measure_diversity == 0.3
+    assert cfg.secondary_diversity == (0.0,)
+    assert cfg.users.dense_kmeans_k == 48
+    assert cfg.users.evaluation_salt == 5
+    tuning = load_config(CONFIGS / "tuning.toml")
+    assert tuning.schedule == cfg.schedule
+    # The tuning study and the evaluation run share one response model (rule L moves both).
+    assert tuning.responses == cfg.responses
+    assert tuning.headline == cfg.headline
+    assert tuning.measure_diversity == cfg.measure_diversity
+    assert tuning.users.dense_kmeans_k == cfg.users.dense_kmeans_k
     assert cfg.facet_theta == 0.5
     assert cfg.facet_n == 20
     assert cfg.bootstrap_resamples == 10000

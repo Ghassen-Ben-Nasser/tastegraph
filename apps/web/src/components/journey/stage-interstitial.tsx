@@ -12,7 +12,9 @@ import { DURATION, EASE_STANDARD, useMotionPrefs } from "../motion-prefs";
 import { Plinth } from "../plinth";
 import { Button } from "../ui/button";
 
-const POSITIVE = new Set(["liked", "saved", "pair_won", "grid_picked"]);
+/** Reactions that count as "pieces you liked" (UX4-03: pair wins are counted apart). */
+const LIKED = new Set(["liked", "saved", "grid_picked"]);
+const POSITIVE = new Set([...LIKED, "pair_won"]);
 
 /** Copy per transition (DESIGN.md 13). `to` is the stage the person is about to enter. */
 const COPY: Record<Exclude<InteractionMode, "swipe">, { title: string; next: string; action: string }> = {
@@ -23,7 +25,7 @@ const COPY: Record<Exclude<InteractionMode, "swipe">, { title: string; next: str
   },
   grid: {
     title: "That narrowed it down. Now pick favourites.",
-    next: "Next, a grid of nine. Pick up to three you love, or none of them.",
+    next: "Next, a grid of nine. Pick any you love, or none of them.",
     action: "Start picking",
   },
   feed: {
@@ -33,27 +35,124 @@ const COPY: Record<Exclude<InteractionMode, "swipe">, { title: string; next: str
   },
 };
 
-export interface LearnedSummary {
+type Transition = Exclude<InteractionMode, "swipe">;
+
+/** The stage that just ended, by the interstitial that follows it. */
+const FINISHED: Record<Transition, string> = { pair: "Browse", grid: "Compare", feed: "Pick" };
+const ORDER: Transition[] = ["pair", "grid", "feed"];
+
+/** What one interstitial showed, kept per session so the next one can say what changed. */
+export interface StageSnapshot {
   reactions: number;
-  liked: number;
-  likedItems: ItemSummary[];
+  looks: number;
   facetLabels: string[];
 }
 
-/** What the system has learned so far, in plain counts and guessed words (never percentages). */
+export interface LearnedSummary {
+  reactions: number;
+  /** Liked, saved and grid-picked pieces (not pair wins). */
+  liked: number;
+  /** Side-by-side choices won (`pair_won`), phrased apart from likes. */
+  pairWins: number;
+  /** Positives, newest first: the evidence the stage that just ended added comes first. */
+  likedItems: ItemSummary[];
+  facetLabels: string[];
+  /** Unmuted facets ("looks"). */
+  looks: number;
+}
+
+/**
+ * What the system has learned so far, in plain counts and guessed words (never percentages).
+ * `profile.reactions` is in event order (latest event per item); positives are read newest first
+ * so each interstitial leads with what its stage added (UX4-03), not the first Browse likes.
+ */
 export function summarise(profile: TasteProfile, sessionId: string): LearnedSummary {
-  const likedIds = [...new Set(profile.reactions.filter((r) => POSITIVE.has(r.reaction)).map((r) => r.item_id))];
+  const latest = new Map<string, string>();
+  for (const r of [...profile.reactions].reverse()) if (!latest.has(r.item_id)) latest.set(r.item_id, r.reaction);
+  const positives = [...latest].filter(([, r]) => POSITIVE.has(r)).map(([id]) => id);
   const fromFacets = profile.facets.flatMap((f) => f.representative_items);
   const known = new Map<string, ItemSummary>();
-  for (const it of [...recallItems(sessionId, likedIds), ...fromFacets]) known.set(it.id, it);
-  const likedItems = likedIds.map((id) => known.get(id)).filter((i): i is ItemSummary => i !== undefined);
+  for (const it of [...recallItems(sessionId, positives), ...fromFacets]) known.set(it.id, it);
+  const likedItems = positives.map((id) => known.get(id)).filter((i): i is ItemSummary => i !== undefined);
+  const live = profile.facets.filter((f) => !f.muted);
   const facetLabels = facetWords(
-    profile.facets
-      .filter((f) => !f.muted && f.label)
+    live
+      .filter((f) => f.label)
       .sort((a, b) => b.weight - a.weight)
       .map((f) => f.label!),
   );
-  return { reactions: profile.interaction_count, liked: likedIds.length, likedItems, facetLabels };
+  return {
+    reactions: profile.interaction_count,
+    liked: [...latest.values()].filter((r) => LIKED.has(r)).length,
+    pairWins: [...latest.values()].filter((r) => r === "pair_won").length,
+    likedItems,
+    facetLabels,
+    looks: live.length,
+  };
+}
+
+function snapshotKey(sessionId: string): string {
+  return `tastegraph.interstitials.${sessionId}`;
+}
+
+function readSnapshots(sessionId: string): Partial<Record<Transition, StageSnapshot>> {
+  try {
+    const raw = window.sessionStorage.getItem(snapshotKey(sessionId));
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return typeof parsed === "object" && parsed !== null ? (parsed as Partial<Record<Transition, StageSnapshot>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Store this interstitial's snapshot and return the one shown before it (the nearest earlier
+ * stage), so a reload of the same interstitial still compares with the stage before.
+ */
+export function exchangeSnapshot(sessionId: string, to: Transition, now: StageSnapshot): StageSnapshot | null {
+  if (typeof window === "undefined") return null;
+  const all = readSnapshots(sessionId);
+  const earlier = ORDER.slice(0, ORDER.indexOf(to)).reverse();
+  const previous = earlier.map((t) => all[t]).find((x): x is StageSnapshot => x !== undefined) ?? null;
+  try {
+    window.sessionStorage.setItem(snapshotKey(sessionId), JSON.stringify({ ...all, [to]: now }));
+  } catch {
+    // Storage full or disabled: the next interstitial then shows no change line.
+  }
+  return previous;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The counts sentence: likes and side-by-side choices apart (UX4-03). */
+export function countsText(s: Pick<LearnedSummary, "reactions" | "liked" | "pairWins">): string {
+  const parts = [plural(s.liked, "piece you liked", "pieces you liked")];
+  if (s.pairWins > 0) parts.push(plural(s.pairWins, "side-by-side choice", "side-by-side choices"));
+  return `So far: ${plural(s.reactions, "reaction", "reactions")}, ${joinWords(parts)}.`;
+}
+
+/**
+ * The pattern sentence. The first interstitial introduces "a first pattern"; later ones say
+ * "your pattern so far" and, against the previous interstitial, what the stage changed.
+ */
+export function patternText(
+  s: Pick<LearnedSummary, "reactions" | "facetLabels" | "looks">,
+  to: Transition,
+  previous: StageSnapshot | null,
+): { pattern: string | null; change: string | null } {
+  const words = joinWords(s.facetLabels);
+  const pattern = s.facetLabels.length === 0 ? null : to === "pair" ? "A first pattern, in our best guess at words:" : "Your pattern so far:";
+  if (to === "pair" || previous === null) return { pattern: pattern && words ? pattern : null, change: null };
+  const stage = FINISHED[to];
+  const added = Math.max(0, s.reactions - previous.reactions);
+  const changes: string[] = [];
+  const before = joinWords(previous.facetLabels);
+  if (words && before && words.toLowerCase() !== before.toLowerCase()) changes.push(`the words moved from “${before}”`);
+  if (s.looks !== previous.looks) changes.push(`${plural(s.looks, "look", "looks")} now, ${s.looks > previous.looks ? "up" : "down"} from ${previous.looks}`);
+  const change =
+    `${stage} added ${plural(added, "reaction", "reactions")}` +
+    (changes.length > 0 ? `: ${joinWords(changes)}.` : added > 0 ? "; the pattern's words held." : ".");
+  return { pattern, change };
 }
 
 /**
@@ -91,7 +190,7 @@ export function StageInterstitial({
   onContinue,
 }: {
   api: SessionApi;
-  to: Exclude<InteractionMode, "swipe">;
+  to: Transition;
   href: string;
   sessionId: string;
   onContinue?: () => void;
@@ -99,6 +198,7 @@ export function StageInterstitial({
   const interstitialHeadingId = useId();
   const { reduced } = useMotionPrefs();
   const [summary, setSummary] = useState<LearnedSummary | null>(null);
+  const [previous, setPrevious] = useState<StageSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const copy = COPY[to];
@@ -111,12 +211,18 @@ export function StageInterstitial({
     let cancelled = false;
     api
       .getProfile()
-      .then((p) => !cancelled && setSummary(summarise(p, sessionId)))
+      .then((p) => {
+        if (cancelled) return;
+        const next = summarise(p, sessionId);
+        setPrevious(exchangeSnapshot(sessionId, to, { reactions: next.reactions, looks: next.looks, facetLabels: next.facetLabels }));
+        setSummary(next);
+      })
       .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [api, sessionId]);
+  }, [api, sessionId, to]);
+  const words = summary ? patternText(summary, to, previous) : null;
 
   return (
     <motion.section
@@ -132,18 +238,23 @@ export function StageInterstitial({
           {copy.title}
         </h1>
         <div className="min-h-[3.25rem] text-body text-ink-2" aria-live="polite">
-          {summary ? (
-            <p>
-              So far: {summary.reactions} {summary.reactions === 1 ? "reaction" : "reactions"}, {summary.liked}{" "}
-              {summary.liked === 1 ? "piece" : "pieces"} you liked.
-              {summary.facetLabels.length > 0 && (
-                <>
-                  {" "}
-                  A first pattern, in our best guess at words:{" "}
-                  <span className="hedge text-ink">{joinWords(summary.facetLabels)}</span>.
-                </>
+          {summary && words ? (
+            <>
+              <p data-testid="interstitial-counts">
+                {countsText(summary)}
+                {words.pattern && (
+                  <>
+                    {" "}
+                    {words.pattern} <span className="hedge text-ink">{joinWords(summary.facetLabels)}</span>.
+                  </>
+                )}
+              </p>
+              {words.change && (
+                <p className="mt-1" data-testid="interstitial-change">
+                  {words.change}
+                </p>
               )}
-            </p>
+            </>
           ) : failed ? (
             <p>Your reactions are saved.</p>
           ) : (
@@ -153,7 +264,7 @@ export function StageInterstitial({
       </div>
 
       {summary && summary.likedItems.length > 0 && (
-        <ul className="grid grid-cols-4 gap-3 sm:gap-4" aria-label="Pieces you liked so far">
+        <ul className="grid grid-cols-4 gap-3 sm:gap-4" aria-label="Your newest likes, newest first" data-testid="interstitial-items">
           {summary.likedItems.slice(0, 4).map((item, i) => (
             <li key={item.id} className={cn(i % 2 === 1 && "translate-y-4")}>
               <Plinth item={item} sizes="(max-width: 640px) 22vw, 160px" maxObjectPx={144} />

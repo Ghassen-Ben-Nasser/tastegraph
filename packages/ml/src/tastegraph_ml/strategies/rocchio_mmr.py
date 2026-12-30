@@ -56,7 +56,7 @@ Rocchio ranks by cosine to ``q``, and the served embeddings are L2-normalized fo
 (ADR-0002). Exact numpy scoring of ``N x D`` is cheap: ADR-0003 measured p95 0.80 ms at
 10kx768. ``CatalogView.reduced`` (PCA) exists to condition model B's posterior; truncating it
 for a mean-vector method would only lose information. Mean-centering the space (which would
-remove the shared "is a product photo" component) is a Phase 2 ablation, **TBD (Phase 2)**.
+remove the shared "is a product photo" component) is not implemented and was never ablated.
 
 How each event becomes evidence (ADR-0004 weights)
 --------------------------------------------------
@@ -244,7 +244,12 @@ def _finite(name: str, value: float, lo: float, hi: float = math.inf) -> None:
 
 @dataclass(frozen=True, slots=True)
 class RocchioParams:
-    """Hyperparameters of :class:`RocchioMMRStrategy` (all **Proposed**, tuned in Phase 2).
+    """Hyperparameters of :class:`RocchioMMRStrategy` (all **Proposed**; none tuned yet).
+
+    Review P4-ML-03: A was never tuned in Phases 2-3 (only the shared exploration default was
+    applied to it). The Phase 5 tuning grid (ADR-0007 amendment 2026-12-30, Phase 5) gives A the
+    same budget as B / hybrid: ``gamma``, ``prior_mass``, ``pair_weight_total``, the evidence
+    weights and its own exploration value.
 
     Attributes:
         alpha: Weight of the prior query ``q0`` (catalog centroid).
@@ -945,7 +950,9 @@ class RocchioMMRStrategy:
             score=float(np.clip(rel[row], -1.0, 1.0)),
             reasoning=reason,
             because_item_ids=because,
-            facet_id=FACET_ID,
+            # Review COR-06: a wildcard is not part of the taste facet (as in bayes_bt), so a
+            # muted f0 no longer leaves every explore slot tagged with the muted facet.
+            facet_id=None if slot is SelectionSlot.EXPLORE else FACET_ID,
             tags=score_part_tags(state.evidence.score_parts(state.catalog.embeddings[row])),
             slot=slot,
         )

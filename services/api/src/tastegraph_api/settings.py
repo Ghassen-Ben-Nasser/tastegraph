@@ -17,7 +17,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tastegraph_api.db.engine import DEFAULT_DATABASE_URL, normalize_database_url
@@ -71,7 +71,7 @@ class Settings(BaseSettings):
 
     # --- strategies / catalog
     default_strategy: str = Field(
-        default="bayes_bt",
+        default="hybrid",  # Phase 5 served default (ADR-0007 Phase 5 rule, run bc91abbd2044)
         description="Strategy of new sessions. If it is not registered in tastegraph_ml (yet), "
         "sessions fall back to rocchio_mmr, then random (logged).",
     )
@@ -83,6 +83,13 @@ class Settings(BaseSettings):
         description="Minimum seconds between catalog load attempts while no catalog is loaded "
         "(the API starts before `make seed` and picks the catalog up without a restart).",
     )
+    catalog_refresh_s: float = Field(
+        default=30.0,
+        ge=0.0,
+        description="Once a catalog is loaded, seconds between checks of the active projections "
+        "and active items; a change is reloaded in the background and swapped in atomically "
+        "(review COR-01 / COR-02). 0 disables hot reload (then a restart picks changes up).",
+    )
     stage_targets: str = "swipe=10,pair=12,grid=1"
     max_session_events: int = Field(
         default=2_000,
@@ -90,6 +97,38 @@ class Settings(BaseSettings):
         description="Per-session log cap (every row: evidence, edits, undo, served). An append "
         "beyond it is 422 `session-event-limit` (review SEC-04). It also bounds the O(events) "
         "replay of a Lab strategy switch / comparison.",
+    )
+    max_session_evidence: int = Field(
+        default=500,
+        ge=10,
+        description="Per-session cap on interactions (swipe / pair / grid / feed rows, undone "
+        "ones included); beyond it 422 `session-event-limit` (review SEC-P4-01).",
+    )
+    strict_served_check: bool = Field(
+        default=True,
+        description="Swipe and feed events must answer an item this session was served, at most "
+        "once per item (feed: per verdict) until undone; else 422 `not-served` (review "
+        "SEC-P4-02). Turn off only for synthetic load scripts that post arbitrary ids.",
+    )
+    strategy_workers: int = Field(
+        default=4,
+        ge=1,
+        le=32,
+        description="Threads that run strategy calls off the event loop (review SEC-P4-01).",
+    )
+    strategy_queue: int = Field(
+        default=16,
+        ge=0,
+        le=1024,
+        description="Strategy calls that may wait for a worker; more are shed with 503 + "
+        "Retry-After.",
+    )
+    session_max_waiters: int = Field(
+        default=16,
+        ge=0,
+        le=64,
+        description="Requests of one session that may wait while another of its requests "
+        "runs (requests of a session are serialised); more are 429 + Retry-After.",
     )
     lab_cache_size: int = Field(
         default=256,
@@ -141,6 +180,22 @@ class Settings(BaseSettings):
         "the client key is then the 1st hop from the right, never a client-written one.",
     )
     max_body_bytes: int = Field(default=64 * 1024, ge=1024)
+    metrics_token: SecretStr | None = Field(
+        default=None,
+        description="Bearer token required by `GET /metrics` (review SEC-P4-03). Unset: "
+        "`/metrics` answers 404.",
+    )
+    expose_docs: bool = Field(
+        default=False,
+        description="Serve the interactive `/docs` and `/redoc` pages (off by default, review "
+        "SEC-P4-03; `/openapi.json` is always served).",
+    )
+    readiness_cache_s: float = Field(
+        default=1.5,
+        ge=0.0,
+        description="`GET /v1/ready` reuses its last result for this long (it runs two DB "
+        "queries and is not rate limited).",
+    )
     limit_concurrency: int = Field(
         default=200, ge=1, description="uvicorn: 503 above this many in-flight requests."
     )
@@ -157,6 +212,14 @@ class Settings(BaseSettings):
             return (self.eval_report_path,)
         docs = _REPO_ROOT / "docs" / "eval"
         return (docs / "report.json", docs / "results.json")
+
+    @field_validator("metrics_token", mode="before")
+    @classmethod
+    def _empty_token_is_unset(cls, value: object) -> object:
+        """``TASTEGRAPH_METRICS_TOKEN=`` (empty, e.g. from compose) means "no token": 404."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("database_url")
     @classmethod

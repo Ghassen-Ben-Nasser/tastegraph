@@ -11,6 +11,10 @@ services:
       TASTEGRAPH_SESSION_RATE_PER_S: ${PERF_SESSION_RATE_PER_S:-200}
       TASTEGRAPH_SESSION_RATE_BURST: ${PERF_SESSION_RATE_BURST:-400}
       TASTEGRAPH_LOG_LEVEL: ${PERF_LOG_LEVEL:-INFO}
+      # SEC-P4-03: GET /metrics answers 404 without a bearer token. summarize.py needs the
+      # before / after scrapes, so the load test sets one (send it as
+      # `Authorization: Bearer $PERF_METRICS_TOKEN`, docs/perf.md).
+      TASTEGRAPH_METRICS_TOKEN: ${PERF_METRICS_TOKEN:-perf-local-metrics}
       # uvicorn processes (each loads its own catalog copy, ~440 MiB here). With more than one,
       # GET /metrics answers from whichever worker takes the request, so use k6's client-side
       # numbers only.

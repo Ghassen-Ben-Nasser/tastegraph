@@ -1,0 +1,14 @@
+# CI / E2E override for infra/docker-compose.yml (review COR-05).
+#
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml up -d --build --wait
+#
+# The E2E job seeds a synthetic catalog (scripts/ci/seed_synthetic.py: the real pipeline stages
+# on a generated ABO download, no 3.25 GB image archive, no model weights). Its thumbnails go to
+# CI_MEDIA_DIR, which replaces the data/media mount, so a local run never mixes synthetic media
+# with a real `make seed`. Use `make e2e-stack` rather than calling this by hand: it also picks a
+# compose project name and ports that do not collide with a running dev stack.
+services:
+  api:
+    volumes:
+      - ${CI_MEDIA_DIR:?set CI_MEDIA_DIR to the synthetic seed media dir}:/app/data/media:ro
+      - ../docs/eval:/app/docs/eval:ro

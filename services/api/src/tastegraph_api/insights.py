@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import threading
 import time
 import uuid
@@ -41,7 +40,14 @@ from sqlalchemy import text
 from tastegraph_api import schemas as s
 from tastegraph_api.catalog_store import LoadedCatalog
 from tastegraph_api.problems import ProblemError
-from tastegraph_api.service import RECS_PAGE_FLOOR, SessionService, reactions_of
+from tastegraph_api.service import (
+    DIVERSITY_STEP,
+    RECS_PAGE_FLOOR,
+    SessionService,
+    quantize_diversity,
+    replay_log,
+)
+from tastegraph_api.serving import POSITIVE_REACTIONS, reactions_of, recommend_page
 from tastegraph_ml import (
     LoggedEvent,
     Scored,
@@ -51,10 +57,15 @@ from tastegraph_ml import (
     available,
     catch_up,
     event_from_dict,
-    replay,
 )
 
-__all__ = ["STRATEGY_DESCRIPTIONS", "Insights", "StateCache"]
+__all__ = [
+    "DIVERSITY_STEP",
+    "STRATEGY_DESCRIPTIONS",
+    "Insights",
+    "StateCache",
+    "quantize_diversity",
+]
 
 STRATEGY_DESCRIPTIONS: dict[str, str] = {
     "random": "Baseline 0: uniform random selection and ranking.",
@@ -69,7 +80,7 @@ STRATEGY_DESCRIPTIONS: dict[str, str] = {
     "recommendations.",
 }
 
-POSITIVE_REACTIONS = frozenset({"liked", "saved", "pair_won", "grid_picked"})
+
 MAX_NEIGHBOURS = 5
 
 _LATENCY_ROWS = text(
@@ -88,15 +99,6 @@ _LOG_TAIL = text(
     "SELECT seq, payload FROM events "
     "WHERE session_id = :sid AND seq > :after AND seq <= :count ORDER BY seq"
 )
-DIVERSITY_STEP = 0.01
-"""Lab comparisons round ``diversity`` to this step (review SEC-P2-01: a fresh float per
-request must not defeat the result cache)."""
-
-
-def quantize_diversity(value: float) -> float:
-    """``value`` rounded to :data:`DIVERSITY_STEP` and clamped to ``[0, 1]``."""
-    steps = round(1 / DIVERSITY_STEP)
-    return min(1.0, max(0.0, math.floor(value * steps + 0.5) / steps))
 
 
 def _description(name: str) -> str:
@@ -131,6 +133,8 @@ class _CompareJob:
     """Snapshot of the state cache taken when ``after`` was chosen (each ``<= count``)."""
     cached_results: dict[str, _Computed] = field(default_factory=dict)
     """Snapshot of the result cache taken when ``after`` was chosen."""
+    served_page: list[s.ScoredItem] | None = None
+    """The active strategy's memoised (served) recommendation page, first ``n`` items."""
 
 
 class StateCache:
@@ -213,12 +217,17 @@ class Insights:
     ) -> s.Explanation:
         """Why is ``item_id`` (not) a good fit for this session's taste?"""
         svc = self.service
-        async with svc.engine.connect() as conn:
-            ctx = await svc._ctx(conn, session_id, token)
-            if item_id not in ctx.catalog.view:
-                raise ProblemError(404, "not-found", "Item not found")
-            row = await svc._state_row(conn, ctx)
-            state = await svc._decode(conn, ctx, row)
+        async with svc.hold(session_id, token):
+            async with svc.engine.begin() as conn:
+                ctx = await svc._ctx(conn, session_id, token)
+                if item_id not in ctx.catalog.view:
+                    raise ProblemError(404, "not-found", "Item not found")
+                row = await svc._state_row(conn, ctx)
+                state = await svc._decode(conn, ctx, row, repair=True)
+            return await svc.pool.run(self._explain, ctx, row, state, item_id)
+
+    def _explain(self, ctx: Any, row: Any, state: StrategyState, item_id: str) -> s.Explanation:
+        """The CPU part of :meth:`explanation` (runs on the strategy pool)."""
         view = ctx.catalog.view
         memo_items = (row.pending.get("recommendations") or {}).get("items") or []
         memo = next((m for m in memo_items if m["item_id"] == item_id), None)
@@ -296,17 +305,24 @@ class Insights:
     async def lab_state(self, session_id: uuid.UUID, token: str | None) -> s.LabState:
         """Diagnostics, state size, last selection and latencies of the active strategy."""
         svc = self.service
-        async with svc.engine.connect() as conn:
-            ctx = await svc._ctx(conn, session_id, token)
-            row = await svc._state_row(conn, ctx)
-            state = await svc._decode(conn, ctx, row)
-            counts = await svc._counts(conn, ctx.session.id)
-            samples = (await conn.execute(_LATENCY_ROWS, {"sid": ctx.session.id})).all()
-            stats = (
-                await conn.execute(_LATENCY_STATS, {"sid": ctx.session.id, "strategy": ctx.name})
-            ).all()
-        with svc.metrics.time_strategy(ctx.name, "diagnostics"):
-            summary = dict(ctx.strategy.diagnostics(state))
+        async with svc.hold(session_id, token):
+            async with svc.engine.begin() as conn:
+                ctx = await svc._ctx(conn, session_id, token)
+                row = await svc._state_row(conn, ctx)
+                state = await svc._decode(conn, ctx, row, repair=True)
+                counts = await svc._counts(conn, ctx.session.id)
+                samples = (await conn.execute(_LATENCY_ROWS, {"sid": ctx.session.id})).all()
+                stats = (
+                    await conn.execute(
+                        _LATENCY_STATS, {"sid": ctx.session.id, "strategy": ctx.name}
+                    )
+                ).all()
+
+            def diagnostics() -> dict[str, Any]:
+                with svc.metrics.time_strategy(ctx.name, "diagnostics"):
+                    return dict(ctx.strategy.diagnostics(state))
+
+            summary = await svc.pool.run(diagnostics)
         last = row.pending.get("selection") or row.pending.get("last_selection")
         last_selection = (
             svc._selection_out(ctx, last, row.version, svc._progress(counts)) if last else None
@@ -380,6 +396,16 @@ class Insights:
         if hit is not None:
             return hit, True
         strategy: Strategy[Any] = self.service.strategy(name)
+        if name == job.active and job.served_page is not None:
+            served = _Computed(
+                items=job.served_page,
+                ids=tuple(i.item.id for i in job.served_page),
+                replayed=0,
+                replay_ms=0.0,
+                recommend_ms=0.0,
+                summary=dict(strategy.diagnostics(job.active_state)),
+            )
+            return served, False
         start = time.perf_counter()
         replayed = 0
         if name == job.active:
@@ -393,7 +419,7 @@ class Insights:
                 if job.after != 0:  # lab_compare fetches from seq 1 for any name without a state
                     raise RuntimeError(f"lab replay of {name} needs the whole log")
                 tail = [e for e in job.rows if e.seq <= job.count]
-                state = replay(strategy, job.catalog.view, job.seed, tail)
+                state = replay_log(strategy, job.catalog.view, job.seed, tail)
             if state.event_count != job.count:
                 raise TastegraphMLError(
                     f"{name}: replayed to event {state.event_count}, expected {job.count}"
@@ -402,10 +428,13 @@ class Insights:
             self.cache.put_state((job.sid, name, job.version), state)
         replay_ms = (time.perf_counter() - start) * 1000
         start = time.perf_counter()
-        # The same page rule as ``GET .../recommendations`` (QA3): draw max(n, 24), show the
-        # first n, so the Lab's entry for a strategy is what that strategy serves.
-        recs, _ = strategy.recommend(state, max(job.n, RECS_PAGE_FLOOR), job.diversity)
-        recs = recs[: job.n]
+        # The same page rule as ``GET .../recommendations`` (QA3): draw max(n, 24) through the
+        # same page builder (inactive mask, family cap), show the first n, so the Lab's entry
+        # for a strategy is what that strategy would serve.
+        page = recommend_page(
+            strategy, state, max(job.n, RECS_PAGE_FLOOR), job.diversity, job.catalog
+        )
+        recs = page[: job.n]
         recommend_ms = (time.perf_counter() - start) * 1000
         self.service.metrics.strategy_duration.labels(strategy=name, call="lab_recommend").observe(
             recommend_ms / 1000
@@ -448,19 +477,34 @@ class Insights:
         svc = self.service
         requested = self._names(req)
         diversity = quantize_diversity(req.diversity)
-        async with svc.engine.connect() as conn:
+        async with svc.hold(session_id, token), svc.engine.begin() as conn:
             ctx = await svc._ctx(conn, session_id, token)
             row = await svc._state_row(conn, ctx)
-            active_state = await svc._decode(conn, ctx, row)
+            active_state = await svc._decode(conn, ctx, row, repair=True)
             count = active_state.event_count
             sid = str(ctx.session.id)
             version = ctx.catalog.model_version
             names = [ctx.name, *(n for n in requested if n != ctx.name)]
+            # Review COR-03: the active entry is the page the user was served, when it is
+            # memoised for this diversity and at least n items (else the page GET
+            # .../recommendations would serve now: recommend on the stored state).
+            memo = row.pending.get("recommendations")
+            served_page = (
+                svc._recs_out(ctx, memo, row.version, req.n).items
+                if memo
+                and memo["strategy"] == ctx.name
+                and memo["n"] >= req.n
+                and memo["diversity"] == diversity
+                and all(ctx.catalog.servable(i["item_id"]) for i in memo["items"])
+                else None
+            )
             # Read the cache exactly once: _compute works on this snapshot only (P2-COR-01).
             cached_results: dict[str, _Computed] = {}
             cached_states: dict[str, StrategyState] = {}
             after = count
             for i, n in enumerate(names):
+                if i == 0 and served_page is not None:
+                    continue
                 hit = self.cache.result((sid, n, version, count, req.n, diversity))
                 if hit is not None:
                     cached_results[n] = hit
@@ -496,6 +540,7 @@ class Insights:
             rows=[LoggedEvent(int(r.seq), event_from_dict(r.payload)) for r in rows],
             cached_states=cached_states,
             cached_results=cached_results,
+            served_page=served_page,
         )
         try:
             computed = await self._run_job(job, names)

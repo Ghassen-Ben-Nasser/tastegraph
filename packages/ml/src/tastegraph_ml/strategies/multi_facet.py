@@ -111,7 +111,13 @@ One :class:`~tastegraph_ml.types.Facet` per facet in founding order, with its re
 if the strategy was given ``item_attributes``, majority attribute values). Labels never rank
 anything.
 
-All hyperparameters are **Proposed** defaults; the tuning-split study (ADR-0007) is pending.
+Tuned on the tuning split (ADR-0004 amendments 2026-12-30): ``merge_quantile = 0.95``,
+``min_facet_mass = 2`` and ``min_like_share = 0`` (C's merge / prune), and ``facet_penalty = 0``
+(the Phase 3 stage-2 rule kept the penalty off). The evidence weights, ``grid_pairwise`` and the
+shared exploration default (0.3, ``tastegraph_ml.ledger``) were checked by the same study and
+left unchanged. Everything else (priors, ``birth_quantile``, temperatures, shortlists) is still a
+**Proposed** default; the Phase 5 tuning grid is pre-registered in ADR-0007 (amendment
+2026-12-30, Phase 5).
 
 References:
     Kulis, B. & Jordan, M. I. (2012). Revisiting k-means: new algorithms via Bayesian

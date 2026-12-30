@@ -207,10 +207,14 @@ flowchart TB
 **Operational rules** (from the measurements in ADR-0003 and ADR-0006):
 
 - Any query that uses an HNSW index sets `SET LOCAL hnsw.ef_search = max(100, k)` (and `hnsw.iterative_scan = relaxed_order`). With `ef_search < LIMIT`, pgvector silently returns only `ef_search` rows.
-- Pin BLAS to one thread per worker process: `VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1`. Multithreaded BLAS made tail latency worse for these small matrices. Concurrency comes from processes and async I/O.
+- Pin BLAS to one thread per worker process: `VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1`. Multithreaded BLAS made tail latency worse for these small matrices. Concurrency comes from processes, async I/O and, since Phase 5, a bounded per-process strategy thread pool (`TASTEGRAPH_STRATEGY_WORKERS`, default 4): no strategy call runs on the event loop, requests of one session run one at a time, and a full pool answers 503 with `Retry-After` (review SEC-P4-01; ADR-0006 amendment, Phase 5).
 - The API container is stateless. All session state is in Postgres, so horizontal scaling only needs a shared DB, plus a shared rate-limit store if more than one replica runs. Replica count: **TBD (ADR-0009)**.
 - Migrations run as a one-off release step: `alembic -c services/api/alembic.ini upgrade head`. They are never run at app start.
-- The pipeline runs on a developer machine (MPS) and loads the production DB and bucket once per catalog version. Re-embedding is a backfill of a new `model_version` plus `tastegraph_ensure_embedding_hnsw(...)` plus flipping the active projection. No downtime is needed (ADR-0005).
+- The pipeline runs on a developer machine (MPS) and loads the production DB and bucket once per catalog version. Re-embedding is a backfill of a new `model_version` plus `tastegraph_ensure_embedding_hnsw(...)` plus flipping the active projection. No downtime and, since Phase 5, no API restart is needed (ADR-0005 amendment, Phase 5; review COR-01 / COR-02):
+  - every `TASTEGRAPH_CATALOG_REFRESH_S` seconds (default 30) the API compares the active projections and the active item set with its loaded catalog, loads the new one in the background and swaps it in atomically; the old catalog serves until then;
+  - a session of the old version is served from its model's active version: its log is replayed there (events on items the new version lacks are dropped from the replay, never from the log) and the session row is moved to the new version;
+  - deactivated items (`items.is_active = false`) stay in the loaded catalog so old evidence still replays, but they are masked from every served selection, recommendation page, onboarding medoid and the map.
+- Do not run `tastegraph-api` replicas with different catalog versions behind one balancer for longer than the refresh interval: a session moved to the new version by one replica cannot be read by a replica that has not reloaded yet (it answers 503 until it does).
 
 ## 5. Cross-cutting concerns
 

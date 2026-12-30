@@ -1,4 +1,4 @@
-# Pipeline report (Phase 2, Phase 3 dedupe update)
+# Pipeline report (Phase 2, Phase 3 dedupe update, Phase 5 catalog revision)
 
 What `tastegraph-pipeline` does to the Amazon Berkeley Objects (ABO) data, which thresholds it
 uses, and what came out of the real runs on the **whole capped catalog** (the served catalog
@@ -23,6 +23,9 @@ since Phase 2).
 
   Where a number comes from a one-off check over these artifacts instead of a manifest, the
   check is described next to it.
+- **Current served catalog (Phase 5, 2026-12-30):** `projection_version = pv2-af83dde02a35`,
+  3,465 items. The stage keys are listed in "Phase 5 catalog revision" below. The table above
+  is the Phase 2 baseline.
 - **Code:** `services/pipeline/src/tastegraph_pipeline/`.
 - **Dataset rules:** ADR-0001. Models: ADR-0002. Image storage: ADR-0008.
 
@@ -59,6 +62,136 @@ uv run tastegraph-pipeline bench-embed --model siglip2-base --n 512   # ADR-0002
 - **Load target:** the compose Postgres at `localhost:${POSTGRES_PORT:-5432}`.
 - **Media:** `data/media/` (`TASTEGRAPH_MEDIA_BACKEND=local`, served by the API at `/media`), or
   MinIO with `TASTEGRAPH_MEDIA_BACKEND=s3`.
+
+## Phase 5 catalog revision (2026-12-30): allowlist, brand marks, variant collapse (QA3-X01, QA3-X02, UX4-01)
+
+**Problem.** Phase 3 QA found off-brief items at every stage: a jewellery box, a shower caddy, a
+blank canvas, a branded photo frame, a throw pillow and a plastic drawer cart. The Phase 4 review
+(UX4-01) found that one "12-inch Wall Clock" design had 70 served copies. It opened every
+onboarding deck and filled 22 of 24 recommendation slots. On the served `pv2-6bf62ff330e9`
+catalog (4,447 items), 1,018 items shared a display title with another item. The scope
+decision (what decor is in) is in docs/DECISIONS_LOG.md, "Phase 5 catalog revision".
+
+**Command and run.** `TASTEGRAPH_PIPELINE_WORKERS=6 uv run tastegraph-pipeline bundle`, then
+`uv run tastegraph-pipeline seed` against a throwaway pgvector container (both exit 0). The
+bundle run took 328 s of wall time: ingest 6.4 s, images 103.7 s, embed 185.2 s (a full
+re-embed, because the embed vector cache is keyed on the images stage), dedupe, and project
+28.4 s. The seed run took 462.6 s, mostly the originals fetch (218.3 s) and hi-res encoding
+(232.7 s). The machine was shared: load average 7 to 17 during the bundle run, up to 36 from
+other workloads during the seed.
+
+| Stage | Key (dir) | Code version |
+|---|---|---|
+| ingest | `160165acd12d09cc` | `ingest/v4` |
+| images | `4d5d0191d6175ae8` | `images/v2` (unchanged code) |
+| embed | `ffd28754cd40ecd4` | zero-shot prompt set `zeroshot-prompts/v4` |
+| dedupe | `c966d4d191919b73` | `dedupe/v5` |
+| project | `af83dde02a351a76` → **`projection_version = pv2-af83dde02a35`** | `project/v3` |
+| eval bundle | **`data/derived/eval_bundle/pv2-af83dde02a35/`** (51 MB, 3,465 items, 40 personas, format v2 unchanged) | `bundle/v1` |
+| hires | `a044ce76622e897a` (3,465 originals → 3,465 encoded, 388,481,674 B of variants) | `hires/v1` |
+
+**Ingest (manifest `curation`, `funnel`).**
+
+- Funnel: 8,265 listings after curation exclusions → 7,449 after max 2 variants → 6,894 after
+  the design-family cap (4 per branded family) → 5,965 after the category caps. By
+  super-category: seating 1,800, decor 967, lighting 900, tables 900, rugs 600, storage 525,
+  beds 273.
+- The Phase 2 rules still exclude 419 listings. The new allowlist excludes **841**, by rule:
+
+  | Rule | Excluded |
+  |---|---:|
+  | `textile_pillow` (fine category pillow) | 249 |
+  | `frame_accessory` (frame category, or a frame title with no furniture noun) | 162 |
+  | `storage_container` (plastic / fabric bins, organisers, totes, cd racks; woven or wooden baskets stay) | 114 |
+  | `laundry_closet` (hangers, garment racks, laundry hampers) | 84 |
+  | `bath_shower` (caddies, shower / bath accessories, bath rugs) | 68 |
+  | `camping_portable` (camping, zero-gravity, beach chairs) | 56 |
+  | `utility_light` (dusk-to-dawn, high-bay, shop / work / grill / path / solar lights) | 29 |
+  | `jewelry_storage` (fine category) | 20 |
+  | `bag_cart_bed_base` (storage bags, shopping and utility carts, box springs, bed bases) | 16 |
+  | `blank_board` (blank canvases, cork / white boards) | 14 |
+  | `device_mount` (TV / monitor mounts and stands) | 8 |
+  | `kitchen_utility` (dish racks, spice racks) | 7 |
+  | `pet_goods` | 6 |
+  | `alarm_clock` | 4 |
+  | `mat` (floor / door mats) | 2 |
+  | `artificial_plant` (fine category) | 1 |
+  | `jewelry_makeup` | 1 |
+
+- 27 "frame" listings whose ABO item name describes a picture moved to `wall_art` (counted in
+  the 370 category overrides).
+- The furniture-noun guard protects listings like "Plastic Stackable Kids Chairs", "Sofa with
+  Storage Basket" and "Rolling Kitchen Cart Island". The tests list them in
+  `test_phase5_catalog.py` (`ON_BRIEF`).
+
+**Zero-shot brand-mark margins (embed manifest `zeroshot`).** Two SigLIP 2 prompts give a logit
+margin over the product kind: `badge_strip` (seals and icons printed along the bottom) and
+`logo_overlay` (a badge, logo or promo text added on top). Over the 5,965 ingested items, the
+quantiles were badge p50 −1.40 / p90 1.74 / p99 6.38 / p99.9 9.02, and logo p50 −5.10 / p90
+−2.51 / p99 0.93 / p99.9 4.21.
+
+**How the thresholds were chosen (contact sheets, kept out of the repo).**
+
+| Rule | Threshold | Contact-sheet evidence |
+|---|---|---|
+| Badge strip | margin ≥ 3.75 | A sheet sorted by margin showed seal strips down to about 3.77, and none between 3.0 and 3.75. After the run, 24 of 25 random badge removals showed the strip; 1 was doubtful. |
+| Logo overlay | margin ≥ 2.0, not wall art | Above 2.0: tracker and promo images, laundry products and gaming-chair logos. Wall art is exempt because lettering is often the art. |
+| Variant (same design family) | SigLIP 2 cosine ≥ 0.85 (was the exact display title at ≥ 0.92) | Same-stem pairs at 0.85–0.88 were variants. At 0.80–0.85, distinct designs under generic stems appeared. After the run, the 0.85–0.88 sheet showed the same design in about 18 of 20 pairs, and the 0.88–0.92 sheet nearly all. |
+| Variant (same model line) | cosine ≥ 0.88 | Model-line pairs at 0.88–0.92 were variants (finish / size). At 0.85–0.88, different configurations were mixed in. |
+| Family cap | 3 kept per branded design family / model line; 4 ingested per branded family | Clock sheet: printed dials have cosines as low as unrelated products, so a cosine cannot separate them. |
+| Medoid eligibility | no family / model-line sibling, nearest kept neighbour cosine < 0.95 | 0.92 excluded 1,721 items on the first run, too many for k = 48 coverage. 0.95 matches the Phase 3 band where the same design still showed up. |
+
+**Dedupe (manifest).** 5,965 in → **3,465 kept**. Removed, by reason:
+
+| Reason | Removed |
+|---|---:|
+| `variant` (design family ≥ 0.85 or model line ≥ 0.88) | 1,274 |
+| `near_duplicate` (cosine ≥ 0.92) | 871 |
+| `lifestyle_photo` | 156 |
+| `brand_mark` (107 badge strips, 7 logos) | 114 |
+| `near_duplicate_phash` | 53 |
+| `family_cap` | 16 |
+| `non_product_shot` | 16 |
+
+- Duplicate pairs: 4,412 in total (1,597 strict, 104 pHash, 2,711 variant).
+- After dedupe: at most 3 items per design family, per branded design family and per display
+  title (was 70). **260 items** share a display title with another (was 1,018).
+- Photo kinds: studio_white 2,942, studio_tinted 523. Image source: main 2,939, alternate 526.
+- Kept per super-category (one-off count over `kept.json`): seating 912, tables 629, decor 606,
+  lighting 604, storage 356, rugs 232, beds 126. Clocks fell from 99 to 24 (one-off count).
+- The QA3-X01 title probes (case-insensitive substring over the kept titles, one-off count) are
+  "Wall Clock" 19 (was 96), "Picture Frame" 0 (was 34), "Shower" 0 (was 8), "Jewelry" 2 (was
+  7), "Blank" 0 (was 6). The two "Jewelry" hits are standing and locking jewellery armoires,
+  which are furniture.
+- Medoid exclusions (`medoid_exclusions.json`): 711 (452 for a family / model-line sibling, 259
+  for a nearest neighbour ≥ 0.95).
+
+**Project (manifest).** k = 48 medoids per space, from the 2,321 eligible items (studio_white and
+not excluded). Cluster sizes (min / median / max): SigLIP 2 8 / 66 / 218, DINOv2 2 / 59.5 /
+250, hybrid 5 / 50.5 / 253.
+
+**Load and API check (throwaway Postgres, 2026-12-30).**
+
+- `seed` loaded 3,465 items, 3,465 item images, 10,395 embeddings, 9 projections and 31,185
+  projection points (`last_run.json`).
+  - Media: 3,580 objects uploaded, 16,962 skipped as already present (content-addressed).
+  - Originals: 3,144 were already on disk. 321 were fetched (144,107,910 B); the disk guard
+    passed.
+- The API (`tastegraph-api` against that database) answered `/v1/ready` with `ready`, and the
+  three catalogs loaded with 3,465 items each.
+  - `/v1/catalog/map` serves `pv2-af83dde02a35` with 3,465 ids. `/v1/items/{id}` lists 6 image
+    variants, and the image URL returns 200 `image/webp`.
+  - An onboarding swipe deck of 10 had 10 distinct design families across 10 categories, with
+    no medoid-excluded item in 8 decks.
+  - A session that liked only decor got 24 recommendations with 0 clocks and at most 1 item per
+    design family and per title.
+  - The container and the API process were removed after the check.
+
+**Consequences.**
+
+- The catalog changed, so every eval number measured on `pv2-6bf62ff330e9` is out of date. The
+  next pre-registered eval run uses `data/derived/eval_bundle/pv2-af83dde02a35/`.
+- The main database needs a re-seed (`make seed`) to serve the new catalog.
 
 ## Phase 3 run (2026-12-30): visible near-duplicates (UX2-17-dup-visible)
 

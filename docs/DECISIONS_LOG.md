@@ -538,3 +538,419 @@ Review and QA findings, their status and tests: `docs/review/phase3-findings.md`
   and `hybrid` snapshots (schema 2) are rebuilt from their logs and pick up the new 0.3
   exploration default unless they logged a `set_exploration`. The demo has no deployed data;
   reset local databases (`make down` with volumes, `make up`, `make seed`).
+
+## 2026-12-30 — Phase 5 (ml-eval): review fixes and the Phase 5 pre-registration
+
+These decisions were written before any Phase 5 tuning or evaluation run. No number comes from
+a Phase 5 run yet; every Phase 5 result is **TBD**.
+
+- **Pre-registration (ADR-0007 amendment 2026-12-30, Phase 5).** It covers:
+  - the product schedule (1 grid) and a headline budget of 23, the end of Stage 3 (P4-ML-01);
+  - the served diversity 0.3, with diversity 0 kept as a secondary metric (COR-04 /
+    P4-ML-06);
+  - the category references and three liked-category gates (P4-ML-02);
+  - a tuning grid that gives A the same budget (P4-ML-03), and the prior variance, the hybrid
+    weight `w` and the like-rate band (P4-ML-04);
+  - 48 dense seed clusters (P4-ML-07) and a fresh evaluation-user salt (P3-INT-06);
+  - rules E / A / P / S-W / C / H / R / L for the defaults, and the Phase 3 served-default
+    rule re-read at budget 23.
+- **Commit protocol (P4-ML-09).** The pre-registration is committed on its own before the
+  tuning run, and the chosen defaults on their own before the evaluation run. The
+  `tastegraph-eval run` CLI refuses a non-preliminary config on a dirty tree unless
+  `--allow-dirty` is passed (exit 2).
+- **Harness interface (additive, `report.json` schema version 2 kept).** New keys:
+  - config: `measure_diversity`, `secondary_diversity`, `headline_budget`,
+    `comparison_budgets`, `category_reference`, `like_rate_bands`, `users.evaluation_salt`;
+  - cells: `metrics_budget`;
+  - curves: `<metric>|div=<d>`, `catadj_precision@K`, `category_oracle:*`,
+    `liked_category:*`;
+  - comparisons: rows at every comparison budget, `category_oracle` / `liked_category`
+    baselines, and cluster CIs on per-type rows;
+  - ablations: `budget`;
+  - users: `relevant_top_category_share_median`;
+  - top level: `like_rate_checks`;
+  - spaces: re-mixed hybrid spaces `hybrid_w<w>`, built from the bundle's SigLIP 2 / DINOv2
+    parts. The served hybrid equals the `w = 0.5` mix to 1.5e-8 on bundle `pv2-6bf62ff330e9`.
+
+  With the defaults (no `headline_budget`, and so on), old configs measure the same budgets as
+  before. Recommendation metrics are now taken at 0.3 instead of 0.
+- **`tastegraph_ml.defaults.DEFAULT_DIVERSITY = 0.3` (additive).** It is the one constant for
+  the served MMR diversity. The API route default and the web client should use it, but they
+  still carry their own literal 0.3 (owners: api, web).
+- **UX4-04: B's single taste is shown honestly.**
+  - `bayes_bt` keeps one facet.
+  - Its profile note names how many catalog clusters the likes span.
+  - Its diagnostics report `liked_clusters`.
+  - The ranking is unchanged (ADR-0004 amendment, Phase 5). The UI copy belongs to the web
+    owner.
+- **COR-06 (ml part).** Rocchio explore recommendations carry `facet_id = None`, as B's do.
+- **DINOv2 pooling is a fixed design choice (P4-ML-04).** Testing it needs a re-embedding, so
+  it is not tuned. ADR-0002's wording needs its owner's correction.
+
+## 2026-12-30 — Phase 5 catalog revision (pipeline: QA3-X01, QA3-X02, UX4-01 catalog part)
+
+One catalog revision covers every pipeline-owned finding. Code: `curation.py` (allowlist),
+`normalize.py` (title stem, design family, model line), `ingest.py` (`ingest/v4`),
+`zeroshot.py` (prompt set v4), `dedupe.py` (`dedupe/v5`), `project.py` (`project/v3`).
+Counts, commands and contact-sheet evidence: `docs/data/pipeline_report.md` ("Phase 5 catalog
+revision"), ADR-0001 amendment (Phase 5). The new projection version is `pv2-af83dde02a35`
+(3,465 items). It replaces `pv2-6bf62ff330e9` (4,447 items), so every evaluation number
+measured on the old bundle is out of date until the next pre-registered run.
+
+- **Scope: furniture plus design decor (QA3-X01).** The brief lists
+  "chairs, tables, sofas, lighting, storage, decor", so decor stays in scope. "Decor" here means
+  what a designer styles a room with and judges on looks: mirrors, wall art, vases, planters,
+  candle holders, decorative baskets and objects, and **clocks** (wall clocks are decor; the
+  problem was one generic clock repeated 70 times, which the family cap fixes). **Rugs and
+  lamps** stay too: they are ADR-0001 super-categories. **Out:**
+  - Picture / photo frames. The photo in a frame belongs to the user, and the shots carry
+    printed brand inserts.
+  - Throw pillows. They are textiles, like the curtains, bedding and cushions ADR-0001 and the
+    Phase 2 curation already reject.
+  - Jewellery storage, artificial plants and bath rugs.
+  - Utility goods: laundry, bath / shower, kitchen racks, storage containers, camping and
+    zero-gravity chairs, device mounts, utility and solar lights, blank boards, pet goods,
+    mats, alarm clocks, storage bags, shopping carts and box springs.
+
+  Framed art that the keyword router filed under "frame" moves to `wall_art`. A title rule only
+  fires when the title head names no furniture noun (the furniture-noun guard: "Plastic
+  Stackable Kids Chairs" and "Sofa with Storage Basket" stay). Kids' furniture, gaming chairs,
+  bar / kitchen carts and outdoor furniture stay: they are furniture.
+- **Brand marks in the photo (QA3-X01).** Two zero-shot margins, kept apart from
+  `p_non_product` so the non-product filter does not move: a badge-strip margin (rows of
+  warranty / certification seals under one seller's furniture) and a logo-overlay margin.
+  Items at badge ≥ 3.75, or logo ≥ 2.0 outside wall art (where lettering is the art), are
+  removed. Thresholds come from contact sheets.
+- **Variant collapse (QA3-X02).** The duplicate relation's variant rule now joins items of one
+  *design family* (brand + title stem: digit tokens, sizes, pack words and plurals dropped) at
+  SigLIP 2 cosine ≥ 0.85 (was the exact display title at ≥ 0.92). It also joins one *model
+  line* (brand + a capitalised first word used by only one brand + fine category: "Decatur …
+  Bar Stool") at ≥ 0.88. Each removal is still a direct relation with a kept leader.
+- **Family cap (UX4-01, catalog part).** A branded design family or a model line keeps at most
+  3 items (dedupe), and a branded design family at most 4 listings before the category caps
+  (ingest), so freed quota slots go to other pieces. The printed-dial clocks have cosines as low
+  as unrelated products, which is why the cap is needed on top of the cosine rule. The
+  serving-time cap in the recommendation page builder (UX4-01 api part) is the api owner's.
+- **Onboarding medoid eligibility (UX4-01).** A kept item may not be a k-medoids medoid when
+  another kept item shares its design family or model line, or when its nearest kept neighbour
+  has cosine ≥ 0.95 (`medoid_exclusions.json`). The 0.95 cut is the band where the Phase 3
+  sheets still found the same design in a third of pairs.
+- **Interfaces.** No frozen interface changed: Strategy protocol, event kinds, migrations,
+  OpenAPI and the eval bundle format (v2) are untouched. Additive, non-frozen stage artifacts:
+  `items.jsonl` fields `design_family` / `model_line`; `zeroshot.json` fields `badge_margin` /
+  `logo_margin`; dedupe `medoid_exclusions.json` and manifest counts; project manifest
+  `kmedoids_excluded_near_duplicates`; `fake_embed_stage(marks=...)` in the test helpers.
+- **Not in this revision.** QA3-X06 (C under-segmentation) belongs to ml-eval and needs a
+  pre-registered tuning round; no pipeline change fixes it.
+
+## 2026-12-30 — Phase 5 (docs-infra / CI): COR-05 + P4-ML-08, SEC-P4-04, SEC-P4-05, SEC-P4-07
+
+- **CI covers every gate of the brief (COR-05).** New jobs: `eval-smoke`, `e2e-mock`,
+  `e2e-stack`, `audit`; `python-test` gained a pgvector service (`TG_TEST_DATABASE_URL`,
+  `TG_API_TEST_DATABASE_URL`) and MinIO (`TG_TEST_S3_ENDPOINT`), so the 7 integration tests that
+  skipped at `13d3c88` now run (clean copy: 1,083 passed, 1 skipped, the opt-in real-model
+  test). `scripts/ci/check_skips.py` fails the job if any of them skips again. Each job is a
+  make target (`docs/RUNBOOK.md`).
+- **E2E fixture for the compose stack.** `make seed` cannot run in CI (3.25 GB image archive,
+  model weights). `scripts/ci/seed_synthetic.py` runs the real ingest / images / dedupe /
+  project / load stages on the synthetic ABO of `tastegraph_pipeline.testing` with the
+  torch-free `fake_embed_stage`: 322 items, a 1.7 MB tar, 5.2 s locally. Rejected: a cached real
+  slice (needs the whole tar once, several GB of cache, redistribution of ABO images) and the
+  API's `dev_seed` (its image keys do not exist). Recommendations on this stack are random by
+  construction; the job tests behaviour, not taste.
+- **Visual baselines per OS.** The stack job runs Playwright with `--ignore-snapshots`; the
+  `e2e-mock` job runs the whole suite in `mcr.microsoft.com/playwright:v1.66.1-noble` (digest
+  pinned) against committed Linux baselines rendered by `make e2e-baselines-linux` in the same
+  image. They must be re-rendered after any deliberate UI change.
+- **Smoke output (P4-ML-08).** `make eval-smoke` now writes the untracked
+  `data/derived/eval_smoke`; `make eval-smoke-docs` regenerates the committed
+  `docs/eval/smoke` (regenerated at `13d3c88`: bundle format 2, comparisons[0].mean 0.1024).
+  `make eval-smoke-check` runs it twice and fails on errors, on any difference between the runs
+  (timings and provenance stripped) and on a stale committed report.
+- **Least-privilege DB role (SEC-P4-04).** `infra/db/init/002_roles.sh` creates
+  `tastegraph_app` (NOSUPERUSER, DML + sequence usage, default privileges for future tables).
+  The api serves as it; the entrypoint migrates as the owner through
+  `TASTEGRAPH_MIGRATION_DATABASE_URL` (alembic `-x db_url=`, so `alembic/env.py` is unchanged)
+  and unsets it before `exec`. Existing volumes need `make db-roles` once.
+- **Pinning (SEC-P4-05).** Actions pinned to commit SHAs (latest release of the major already
+  in use: checkout v4.4.0, setup-uv v5.4.2, pnpm/action-setup v4.4.0, setup-node v4.4.0,
+  upload-artifact v4.6.2); python, uv and node build images pinned by index digest; pnpm
+  installed from the registry tarball after a SHA-512 check (`scripts/ci/install-pnpm.sh`,
+  value from `npm view pnpm@12.18.0 dist.integrity`). The compose header comment is corrected.
+- **Container hardening (SEC-P4-07).** no-new-privileges and CPU / memory / PID limits on every
+  service; api and web also `cap_drop: [ALL]`, read-only root, tmpfs `/tmp` (web: also the
+  Next.js cache). The api memory limit is 2g, not the review's 1g: one worker peaked at
+  491.9 MiB with the full catalog (docs/perf.md) and a catalog hot reload briefly holds two
+  copies. Limits are env-overridable (`API_MEM_LIMIT`, ...) for the perf override.
+- **Interfaces.** No frozen interface changed (Strategy protocol, event kinds, migrations,
+  OpenAPI untouched). New, non-frozen: env vars `TASTEGRAPH_MIGRATION_DATABASE_URL` (entrypoint
+  only), `TASTEGRAPH_APP_DB_USER` / `TASTEGRAPH_APP_DB_PASSWORD`, `CI_MEDIA_DIR` (CI override);
+  make targets listed in the RUNBOOK.
+
+## 2026-12-30 — Phase 5 (api): COR-01, COR-02, COR-03 (api), SEC-P4-01, SEC-P4-02, SEC-P4-03, UX4-01 (serving), COR-07
+
+Details and tests: ADR-0005 amendment (Phase 5, api) and ADR-0006 amendment (Phase 5, api).
+Settings: `services/api/README.md`. Tests: `services/api/tests/test_phase5_fixes.py`. Every fix
+was mutation-checked: its test fails with the fix reverted.
+
+- **Catalog flips without a restart (COR-01).**
+  - A periodic signature check (`TASTEGRAPH_CATALOG_REFRESH_S`, 30 s) reloads in the
+    background and swaps the catalog in atomically.
+  - A session of a version that is no longer loaded is replayed on its model's loaded version
+    and migrated. Events on vanished items become no-op `ServedEvent(k=0)` placeholders in the
+    replay, never in the log.
+  - A stale replica answers 503 instead of moving a session back.
+  - Rejected: re-keying the strategy state in place. It needs private state layouts, and the
+    task allows only the public protocol.
+- **Inactive items (COR-02).** They stay in the `CatalogView`, so old evidence replays, behind a
+  served mask. Read endpoints (`GET` session, profile, explanation, lab) now decode like the
+  write paths, so an unrebuildable state answers 503 on all of them.
+- **Lab = served page (COR-03, api part).**
+  - The active entry of `POST …/lab` is the memoised recommendation page when it matches the
+    request, and is built by the same page builder otherwise.
+  - `diversity` is quantised to 0.01 on both endpoints.
+  - Web part (owner: web): `LabBody` must await the recommendations call before compare.
+- **Event-loop safety (SEC-P4-01).**
+  - Strategy compute runs in a bounded thread pool (`TASTEGRAPH_STRATEGY_WORKERS` 4 /
+    `TASTEGRAPH_STRATEGY_QUEUE` 16, then 503 with `Retry-After`), under a per-session lock (429
+    past 16 waiters).
+  - Work caps: grid k ≤ 12, and grid `shown_ids` / `picked_ids` ≤ 12. Both were 48: a
+    tightening, not an additive change, as the finding asked ("caps on k").
+  - At most 500 interactions per session.
+  - Replays are charged against the rate limit: 1 token per 200 events.
+  - Measured with `services/api/scripts/loop_blocking.py`. With a 500-swipe session hammered by
+    3 threads, `/v1/health` went from p95 19.6 ms (`13d3c88`) to 6.22 ms, and the bystander's
+    `GET …/next` from p95 45.64 ms to 9.43 ms. The full table is in the ADR-0006 amendment.
+- **Served checks for swipe and feed (SEC-P4-02).** 422 `not-served` unless the card or item
+  was served (and, for a swipe, not answered yet). `TASTEGRAPH_STRICT_SERVED_CHECK=false` is
+  for synthetic load scripts only (the api test fixtures default to it, and the Phase 5 tests
+  turn it on).
+- **Ops surface (SEC-P4-03).**
+  - `/metrics` needs `Authorization: Bearer $TASTEGRAPH_METRICS_TOKEN`, and is 404 without it.
+    `scripts/perf` (owner: docs-infra) must send it.
+  - `/docs` and `/redoc` are served only with `TASTEGRAPH_EXPOSE_DOCS=true`; `/openapi.json`
+    stays.
+  - `/v1/ready` caches its DB check for 1.5 s.
+- **Family cap at serving (UX4-01 serving part, partly QA3-X02).**
+  - At most 2 items of one design family per 24 recommendation ranks, with capped items
+    deferred, not dropped.
+  - Onboarding medoids skip families of more than 10.
+  - The offline evaluation calls `Strategy.recommend` directly, so its metrics are measured
+    before the cap (the served page can differ; review NEW-02, Phase 5 re-review entry).
+- **`DEFAULT_DIVERSITY`.** The route default of `GET …/recommendations` and the Lab request
+  default now import `tastegraph_ml.defaults.DEFAULT_DIVERSITY` (0.3) instead of a literal.
+- **Draft bounds (COR-07).** The equivalence test compares length, range, item-count and
+  pattern bounds. The draft gained `selection_id` maxLength 128, `target_seq` maximum 2^53 - 1
+  and the `item_id` path bounds.
+- **Interfaces (OpenAPI; ADR-0005 / ADR-0006 amendments).**
+  - Additive:
+    - 503 `Unavailable` on the session operations `getSession`, `getNextItems`, `postEvent`,
+      `getProfile`, `editProfile`, `getRecommendations`, `getExplanation` and `getLabState`;
+    - the description changes above (the `/metrics` token, the not-served cases, and the
+      evidence cap under `session-event-limit`);
+    - 429 for the per-session waiter cap;
+    - new settings.
+  - Tightened (requested by the finding): grid `k` and the `GridEvent` arrays, 48 → 12.
+  - Behaviour: `/metrics` and `/docs` are off by default. No Strategy-protocol, event-kind or
+    migration change. `packages/api-client` was regenerated.
+- **Not in this change (need a user decision; not api-owned).**
+  - QA3-X01 and QA3-X02 (catalog content) are pipeline items, handled in the Phase 5 catalog
+    revision. The serving cap above only mitigates QA3-X02 for whatever families remain.
+  - QA3-X06 (C under-segmentation) needs a pre-registered ml-eval tuning round.
+
+## 2026-12-30 — Phase 5 (ml-eval): fresh pre-registered tuning and evaluation on the revised catalog
+
+- **Pre-registration.** The ADR-0007 Phase 5 amendment, lines 477–713, has SHA-256
+  `962759344904734b06debdf6ecf0011217b83c9083b132f24a05c466152e522a`.
+  - It was recomputed before the first Phase 5 run and again after every ADR edit.
+  - The file's mtime was 09:47:41 CET, and the first run started at 10:52:42 CET.
+  - Bundle: `pv2-af83dde02a35` (3,465 items).
+- **Deviation from the commit protocol.** Agents may not commit in Phase 5. All three runs used
+  `--allow-dirty` at git `13d3c88` plus the Phase 5 tree, with code hash `fe5dff08a865`
+  (unchanged mid-run). The orchestrator's commit should carry the configs and this code
+  unchanged, so that a re-run at that commit reproduces the rows.
+- **Rule L fired (response default changed, pre-registered).**
+  - First tuning pass (`901d62f5fd00`): the G1 `unimodal` swipe like-rate was 0.0955, below
+    the [0.10, 0.60] band.
+  - `g1_tau` 0.5 → 0.4 in `tuning.toml` and `full.toml`.
+  - Re-run (`5ae05c0d1434`, 27,000 sessions, 0 errors): every check passes, G1 unimodal
+    0.115.
+- **Tuning rules E, A, P, S / W, C, H and R adopt nothing** (`docs/eval/tuning/rules.json`,
+  produced by `tastegraph_eval.phase5_rules` (`packages/eval/src/tastegraph_eval/phase5_rules.py`)).
+  - Exploration stays **0.3**, because `bayes_bt` at 0.1 gives +0.036 [−0.002, +0.076] and
+    does not qualify.
+  - The space stays hybrid at w 0.5.
+  - No A, B, C or hybrid parameter changes, and `tastegraph_ml` is unchanged.
+  - C and hybrid qualify at 0.1, so `full.toml` gains the secondary run `own_exploration`
+    (rule E).
+- **Evaluation** (`bc91abbd2044`): 76,000 sessions, 0 errors, **12 of 12 gates pass at
+  budget 23**.
+- **Served default: `bayes_bt` → `hybrid`.** This is the section 4 rule, applied mechanically
+  at budget 23:
+  - (1) `hybrid − bayes_bt` on G2 NDCG@24 is −0.0017 [−0.0088, +0.0054], and −0.0088 > −0.01;
+  - (2) G2 `multimodal` facet recovery is 0.387 for hybrid and 0.325 for B.
+
+  The change is in `services/api` `Settings.default_strategy` and in the
+  `infra/docker-compose.yml` fallback; the repo has no `.env.example`. The exploration default
+  stays 0.3.
+  - **Caveat, reported with the decision:** the margin is 0.0012. At budgets 10, 20 and 40,
+    hybrid is significantly behind B (−0.011, −0.008, −0.017).
+- **Needs other owners** (done at the Phase 5 integration gate, entry below): the api unit
+  test and `services/api/README.md` now name `hybrid`.
+
+## 2026-12-30 — Phase 5 integration gate
+
+Per-finding status of all 33 Phase 4 findings and QA3-X01 / X02 / X06:
+[docs/review/phase5-fixes.md](review/phase5-fixes.md).
+
+- **Cross-area follow-ups applied** (each with a mutation-checked test):
+  - api unit test and README name the Phase 5 served default `hybrid`; the README documents
+    `TASTEGRAPH_MIGRATION_DATABASE_URL` and the `tastegraph_app` role. The web Hybrid explainer
+    no longer says "B is the default".
+  - FakeBackend parity with the real API (review COR-05 part 5): swipe / feed `not-served` 422
+    (`strictServedCheck`, default on like `TASTEGRAPH_STRICT_SERVED_CHECK`; the vitest MSW
+    backend turns it off because unit tests seed reactions on arbitrary ids), grid k ≤ 12 and
+    k ≤ 48, a memoised recommendation page, and boost modelled in its ranking. The mock API
+    serves 240 items (was 120).
+  - `seedTwoTastes` (e2e support) reacted with swipes on items that were never served, which
+    the real API rejects since SEC-P4-02; it now gives feed verdicts on items of served
+    recommendation pages, and has a category triple for the mock catalog.
+  - UX4-04 (web part): profile notes are not in the API's `TasteProfile`, so B's new
+    "one overall taste" note never reached the UI. The profile page now shows a fixed note for
+    the single-taste models (A, B) when they show one facet. No API change.
+  - Perf: `scripts/perf/docker-compose.perf.yml` sets `TASTEGRAPH_METRICS_TOKEN` and
+    `docs/perf.md` sends it, since `/metrics` is 404 without it (SEC-P4-03).
+  - SEC-P4-07 gained a regression test (every compose service hardened and limited).
+- **Recorded decisions the web agent asked for:**
+  - **Grid pick cap removed (UX4-08):** any of the nine tiles can be picked, as the brief's
+    "pick any you love" says; the API allows up to 12 `picked_ids`. The eval simulation still
+    caps picks at 4 (`responses.max_grid_picks`); not changed for the Phase 5 runs, which were
+    pre-registered with it.
+  - **Nonce CSP deferred (SEC-P4-06):** a per-request nonce would make every route dynamic and
+    lose static / partial prerendering; the app has no HTML-injection sink. CSP keeps
+    `'unsafe-inline'` for scripts; Permissions-Policy is added. Revisit with hash-based SRI.
+- **Gate results** (merged working tree on HEAD 13d3c88; nothing committed):
+  - `make lint`, `make typecheck` clean; `make api-client` gives no diff; `next build` passes
+    (every route static or partial prerender).
+  - `make test-py` with the CI services (pgvector + MinIO in throwaway containers):
+    1,240 passed, 1 skipped (the opt-in model smoke test), coverage 98.14 % on
+    `tastegraph_ml` + `tastegraph_eval`; the no-skip check passes. `make test-ci-scripts`:
+    52 passed, 0 skipped (psql through the throwaway container).
+  - `make test-web`: 32 files, 249 tests passed.
+  - `make eval-smoke-check`: 0 errors, deterministic, committed `docs/eval/smoke` fresh.
+    `make audit`: no known vulnerabilities, 1 ignored (GHSA-rr9w-vmjp-9cg9). The three
+    compose configs validate.
+  - e2e-mock: `E2E_MOCK=1` on darwin 101 passed, 13 skipped (project-specific); `make
+    e2e-linux` (the CI job's image) 101 passed, 13 skipped, after `make e2e-baselines-linux`
+    re-rendered 4 Linux baselines (landing desktop + mobile, grid and recommendations mobile:
+    the intended Phase 5 UI changes).
+  - Clean copy (compose project `tg-p5g`): `make up`, `make seed` on the full revised catalog
+    (`pv2-af83dde02a35`, 3,465 items, all stages from cache, 345.2 s), the API connects as
+    `tastegraph_app` (not a superuser), new sessions get `hybrid`; the full Playwright suite on
+    the real stack, desktop + mobile: 101 passed, 13 skipped (visual baselines included);
+    `make eval-smoke`: 528 sessions, 0 errors. CI-sized path (`make e2e-stack`, synthetic seed
+    of 322 items): 101 passed, 13 skipped. Both stacks torn down with `down -v --rmi local`; the
+    copy is deleted.
+  - Not run locally: actionlint (not installed here; the docs-infra agent ran 1.7.7 clean).
+- **Environment note:** the web image build and the Linux baseline render fetch Google Fonts at
+  build time. On this machine fonts.gstatic.com took about 12 s per file, which failed one
+  `make up` (`next build` timed out on the fonts; the retry passed) and made one baseline render
+  fall back to system fonts (redone, and the result checked by eye). A CI run on a slow network can fail the same way.
+
+## 2026-12-30 — Phase 5 re-review fixes (fixer)
+
+Source: the Phase 5 re-review of `docs/review/phase5-fixes.md` (open majors QA3-X06, N-01,
+UX4-04, N1; minors listed there). Details and tests per finding are in
+`docs/review/phase5-fixes.md`, section "Phase 5 re-review".
+
+- **Category coverage on served recommendation pages (UX4-04, N1; ADR-0005 amendment).**
+  `serving.recommend_page` shares every 12 ranks across the categories the user liked
+  (weight = positives − 0.5 × passes per category, from weight 2, active with two or more
+  such categories; at least 1 and at most 6 slots per category, at most 6 of any category per
+  block). Chosen over the alternative "a second hybrid facet once likes span two clusters",
+  which changes the strategy and so the evaluation, and which the QA3-X06 deferral (user
+  decision) leaves open. Passes lower only the passed category's share, which is the
+  serving-side answer to N1; down-weighting feed passes inside the strategies would change
+  the evaluated strategies and is left for a pre-registered Phase 6 change.
+- **Metrics are measured before the serving rules (NEW-02).** Stated in ADR-0007 (Phase 5
+  re-review note), ANALYSIS caveat 9 and on the Evaluation page; how often the rules fire and
+  their effect on NDCG@24 / ILD@24 is not measured (TBD).
+- **Auth before the session lock (NEW-01; ADR-0005 amendment).** One extra primary-key read
+  per session request.
+- **Display titles and serving family keys (N5, N6 API side).** Display only; the catalog-side
+  fixes (N4 category routing, N5 title cleaning, N6 dedupe family cap) are deferred to the next
+  catalog revision because they change the bundle and so the evaluation numbers.
+- **Docs: eval README now quotes the seventh run (N-01)**, guarded by
+  `test_eval_readme_quotes_the_committed_reports`. ANALYSIS gains the SigLIP 2 point estimates
+  and a power note (N-04), the grid-pick cap caveat (N-05 a), the commit-order and
+  rule-code deviations (P4-ML-09, N-02). ADR-0002 gains its Phase 5 status amendment (N-03).
+- **Not changed, on purpose:** nothing under `packages/ml` or the eval simulation modules, so
+  the code hash `fe5dff08a865` of the committed reports still matches the tree and no eval
+  re-run is needed. The stale docstrings of P4-ML-10 live in `tastegraph_ml` and are deferred
+  for that reason (editing them changes the code hash the reports are pinned to).
+- **Interfaces:** none of the frozen interfaces changed (Strategy protocol, event kinds,
+  migrations, OpenAPI). `reactions_of` moved from `service.py` to `serving.py` (internal).
+- **Gate results** (working tree on HEAD 13d3c88, clean clone + working-tree overlay at
+  `p5-gate2`, nothing committed):
+  - `make lint`, `make typecheck` clean; `make api-client` gives no diff.
+  - `pytest` with coverage, against throwaway pgvector + MinIO containers (`tg-p5g2-test-*`,
+    ports 55860 / 59860): 1,259 passed, 1 skipped (the opt-in model smoke test; first logged as
+    1,258, corrected by the Phase 5 verification recount, P5V-03), coverage
+    98.14 % on `tastegraph_ml` + `tastegraph_eval`; the no-skip check passes. After the last
+    serving change (catalog-exhausted top-up) the API suite was re-run there: 206 passed.
+    `make test-ci-scripts`: 52 passed, 0 skipped (psql through the throwaway container).
+  - `make test-web`: 33 files, 258 tests passed. `make eval-smoke-check`: 0 errors,
+    deterministic, committed `docs/eval/smoke` fresh.
+  - `make e2e-mock` (darwin): 101 passed, 13 skipped. `make e2e-stack` (compose project
+    `tg-p5g2`, ports 55860 / 59860 / 59861 / 58860 / 53860, synthetic seed of 322 items):
+    101 passed, 13 skipped, then `down -v --rmi local`. The Linux visual baselines were not
+    re-rendered: no screen they cover changed.
+  - The clean copy is deleted.
+
+## 2026-12-30 — Phase 5 verification fixes (final fixer)
+
+Source: the Phase 5 verification findings P5V-01 (major), P5V-02 and P5V-03 (minor). Details
+and tests per finding are in `docs/review/phase5-fixes.md`, section "Phase 5 verification".
+
+- **Facet edits on top of coverage (P5V-01; ADR-0005 P5V-01 amendment).** A boost scales the
+  boosted categories' coverage weight and per-block cap (mean boost of the facets behind each
+  category's best-ranked items). A mute turns coverage off while it lasts. This was chosen over
+  "coverage off for any edit", which was tried first and rejected: it let a boost lower its
+  facet's share when coverage had been giving that facet extra slots. That variant failed the
+  full-catalog e2e boost test 2 of 6 times, and the boosted share did not grow in 5 of 97
+  offline sessions. Per-category quotas from a facet → category map were not possible, because
+  the protocol exposes no facet membership.
+- **Busy reads are retried in the web (P5V-02).** Recommendations grid: one wait on 429 / 503
+  (Retry-After, capped at 5 s), and rate-limit wording when it still fails. Lab drawer: up to two
+  waits on its reads. In the e2e helpers, `adopt` waits for the mirrored per-client bucket to
+  refill, and `seedTwoTastes` tries 6 real-catalog category pairs instead of 3.
+- **The Evaluation page reads both served-default conditions (P5V-03).** If the report has no
+  facet-recovery cells for Hybrid and B, it names no default. The Phase 5 re-review fixer
+  entry's pytest count is corrected to 1,259 passed.
+- **Not changed, on purpose:** nothing under `packages/ml` or the eval simulation modules, so
+  the committed reports' code hash `fe5dff08a865` still matches and no eval re-run is needed.
+- **Interfaces:** none of the frozen interfaces changed (Strategy protocol, event kinds,
+  migrations, OpenAPI). Internal additions: `serving.facet_boosts`,
+  `serving.facet_edits_in_effect`, an optional `caps` argument of `serving.coverage_quotas`,
+  and optional `busyWait` props on `RecommendationGrid` and `LabBody` (for tests).
+- **Gate results.** Clean clone of HEAD 13d3c88 plus a working-tree overlay at `p5-gate3`;
+  nothing committed; ports 55880 / 59880 / 59881 / 58880 / 53880, compose project `tg-p5r`.
+  - `make lint`, `make typecheck` clean; `make api-client` gives no diff.
+  - `pytest` with coverage, against throwaway pgvector + MinIO containers (`tg-p5r-test-*`):
+    1,270 passed, 1 skipped (the opt-in model smoke test), coverage 98.14 % on
+    `tastegraph_ml` + `tastegraph_eval`; the no-skip check passes. An earlier run on the same
+    tree had 1 failure, in `test_phase2.py::test_concurrent_switches_and_events_keep_the_log_replayable`:
+    a 503 from "PostgreSQL server … rejected SSL upgrade" on a container started seconds
+    before. The API suite then passed alone (217 passed), and the full re-run on a fresh
+    database is the result above. `make test-ci-scripts`: 52 passed, 0 skipped (psql through
+    the throwaway container).
+  - `make test-web`: 33 files, 263 tests passed. `make eval-smoke-check`: 0 errors,
+    deterministic, committed `docs/eval/smoke` fresh.
+  - `make e2e-mock` (darwin): 101 passed, 13 skipped. `make e2e-stack` (synthetic seed of
+    322 items): 101 passed, 13 skipped, then `down -v --rmi local`.
+  - Full-catalog stack (bundle `pv2-af83dde02a35`, 3,465 items, `make seed` path, served
+    default `hybrid`), no retries. `profile-recs.spec.ts` `--repeat-each=3`: 12 passed, then
+    `--repeat-each=6`: 24 passed. Whole suite `--repeat-each=2`: 202 passed, 26 skipped,
+    0 failed. The API log over these runs holds 89 responses of 429, and none surfaced as a test
+    failure. Then `down -v --rmi local`.
+  - The clean copy is deleted.

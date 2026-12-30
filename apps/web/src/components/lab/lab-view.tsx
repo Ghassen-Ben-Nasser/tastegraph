@@ -75,7 +75,16 @@ session.status === "ready" ? <SessionNav sessionId={sessionId} /> : null
   );
 }
 
-export function LabBody({ api, sessionId }: { api: SessionApi; sessionId: string }) {
+export function LabBody({
+  api,
+  sessionId,
+  busyWait,
+}: {
+  api: SessionApi;
+  sessionId: string;
+  /** How a busy wait sleeps before a retry (tests pass an instant one). */
+  busyWait?: (ms: number) => Promise<void>;
+}) {
   const [data, setData] = useState<LabData | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error" | "gone">("loading");
   const [switching, setSwitching] = useState(false);
@@ -84,17 +93,23 @@ export function LabBody({ api, sessionId }: { api: SessionApi; sessionId: string
 
   const fetchAll = useCallback(
     () =>
-      api.getLab().then(async (lab) => {
+      // P5V-02: the drawer often opens right after a burst of requests from the same client; a
+      // 429 / 503 on these reads is waited out (Retry-After) instead of leaving the drawer empty.
+      withBusyRetry(() => api.getLab(), 2, busyWait).then(async (lab) => {
+        // COR-03: the compare reads the active strategy's served (memoised) page, so the page is
+        // served first; firing both at once made "overlap with active" depend on which landed first.
+        const recsP = withBusyRetry(() => api.getRecommendations(COMPARE_N), 2, busyWait).catch(() => null);
+        // Lab calls share a small rate bucket and worker pool (SEC-P2-01): wait out a 429 / 503.
+        const comparisonP = recsP.then(() => withBusyRetry(() => api.compareStrategies(COMPARE_N), 2, busyWait)).catch(() => null);
         const [session, profile, recs, comparison] = await Promise.all([
           api.getSession().catch(() => null),
           api.getProfile().catch(() => null),
-          api.getRecommendations(COMPARE_N).catch(() => null),
-          // Lab calls share a small rate bucket and worker pool (SEC-P2-01): wait out a 429 / 503.
-          withBusyRetry(() => api.compareStrategies(COMPARE_N)).catch(() => null),
+          recsP,
+          comparisonP,
         ]);
         return { lab, session, profile, recs, comparison } satisfies LabData;
       }),
-    [api],
+    [api, busyWait],
   );
 
   const apply = useCallback((p: Promise<LabData>) => {

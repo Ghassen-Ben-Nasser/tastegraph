@@ -12,6 +12,8 @@ import pytest
 from tastegraph_api.main import create_app
 from tastegraph_api.settings import Settings
 
+METRICS_AUTH = {"Authorization": "Bearer test-metrics-token"}  # conftest METRICS_TOKEN
+
 pytestmark = pytest.mark.anyio
 
 PROBLEM_KEYS = {"type", "title", "status"}
@@ -117,7 +119,7 @@ async def test_rate_limit_returns_429_problem_with_retry_after(make_client: Any)
     assert limited.headers["access-control-allow-origin"] == "http://localhost:3000"
     # probes and metrics are never limited
     assert (await api.http.get("/v1/health")).status_code == 200
-    metrics = await api.http.get("/metrics")
+    metrics = await api.http.get("/metrics", headers=METRICS_AUTH)
     assert metrics.status_code == 200
     assert "tastegraph_rate_limited_total 1.0" in metrics.text
 
@@ -127,7 +129,7 @@ async def test_metrics_expose_route_and_strategy_histograms(api: Any) -> None:
     sel = (await api.http.get(f"/v1/sessions/{sid}/next?mode=swipe", headers=auth)).json()
     await api.swipe(sid, auth, sel["items"][0]["item"]["id"])
     await api.http.get(f"/v1/sessions/{sid}/recommendations", headers=auth)
-    text = (await api.http.get("/metrics")).text
+    text = (await api.http.get("/metrics", headers=METRICS_AUTH)).text
     assert (
         'tastegraph_http_request_duration_seconds_bucket{le="0.12",method="GET",'
         'route="/v1/sessions/{session_id}/next",status="200"}' in text

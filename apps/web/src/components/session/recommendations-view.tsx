@@ -37,6 +37,9 @@ export function RecommendationsView({ sessionId }: { sessionId: string }) {
   // Arriving from the deck (a client-side route change) leaves focus on <body>, so the next Tab
   // would land in the footer. Once the first page has rendered, focus the heading instead.
   const onReady = useCallback(() => heading.current?.focus({ preventScroll: false }), []);
+  // Review N2: the count follows the reactions given on this page (a verdict change on a card
+  // is one more logged reaction too, as on the server).
+  const onReaction = useCallback(() => setReactions((r) => (r === null ? r : r + 1)), []);
 
   const nav = (
     <div className="flex items-center gap-4">
@@ -84,6 +87,7 @@ export function RecommendationsView({ sessionId }: { sessionId: string }) {
             api={session.api}
             goneAction={<GoneAction sessionId={sessionId} />}
             onReady={onReady}
+            onReaction={onReaction}
           />
         )}
       </main>

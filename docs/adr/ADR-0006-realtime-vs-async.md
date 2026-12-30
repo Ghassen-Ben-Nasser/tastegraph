@@ -155,8 +155,68 @@ Both runs are well inside the 120 ms / 300 ms budgets, with 0 errors. In a satur
 - **Negative:**
   - The API process is stateful in memory (the `CatalogView`), so it needs a long-lived process, not per-request serverless (ADR-0009).
   - Re-embedding needs the version-flip procedure above instead of an in-place update.
-  - CPU-heavy requests block an event-loop worker for about 10 ms. Strategy calls run in a threadpool (`anyio.to_thread`), or the workers are sized so one slow request can't starve health checks. Owner: backend agent.
+  - CPU-heavy requests block an event-loop worker for about 10 ms. Strategy calls run in a threadpool (`anyio.to_thread`), or the workers are sized so one slow request can't starve health checks. Owner: backend agent. Done in Phase 5 (amendment below, review SEC-P4-01).
 - **Follow-ups:** Phase 2 replaces this synthetic benchmark with the real strategy implementations (`packages/eval` latency metric) and records the API p50/p95 per endpoint and per strategy in `docs/perf.md`.
+
+## Amendment 2026-12-30 (Phase 5, api): strategy work off the event loop (SEC-P4-01)
+
+Before this change, `profile`, `explanation`, Lab diagnostics, edits, replays and the first
+replay of a cold session ran their numpy work on the event loop. A client looping on one
+session's `GET …/profile` therefore stalled every other request of that worker. Changes
+(`services/api/src/tastegraph_api/compute.py`, `service.py`, `insights.py`, `middleware.py`):
+
+- **Thread pool with admission control.** Every strategy call runs in a per-process
+  `ComputePool`: init, select, update, recommend, profile, diagnostics, load and replay.
+  - Size: `TASTEGRAPH_STRATEGY_WORKERS`, default 4. It admits at most workers +
+    `TASTEGRAPH_STRATEGY_QUEUE` (default 16) calls; the next one gets 503 `unavailable` with
+    `Retry-After: 1`.
+  - The request's contextvars (logging fields) are copied into the worker. numpy releases the
+    GIL inside BLAS, which is why threads help here.
+  - The Lab compare keeps its own pool (`LAB_WORKERS`), and the catalog assembly at load runs in
+    `asyncio.to_thread`.
+- **One request per session at a time.** A per-process lock is taken for every session
+  endpoint. Requests of one session queue behind each other, so a hammered session uses at most
+  one worker. Past `TASTEGRAPH_SESSION_MAX_WAITERS` (16) waiting requests on one session, the
+  answer is 429 with `Retry-After: 1`.
+- **Work caps.**
+  - `mode=grid` allows `k ≤ 12`, and `GridEvent.shown_ids` / `picked_ids` allow at most 12
+    (was 48).
+  - A session holds at most `TASTEGRAPH_MAX_SESSION_EVIDENCE` (default 500) interactions. That
+    bounds every replay and every posterior, on top of the 2,000-row log cap.
+- **Cost-aware rate limit.** A request that replays a log is charged one extra token per 200
+  replayed events after it ran. The bucket may go negative, down to minus the burst.
+
+**Measured.**
+- Script: `services/api/scripts/loop_blocking.py`, run against `uv run python -m tastegraph_api`
+  on this M3 Pro.
+- Setup: one uvicorn worker, BLAS pinned to one thread, rate limiting off, `bayes_bt`, and a
+  synthetic `dev_seed` catalog of 4,447 × 768-d items.
+- Load: 3 client threads loop on `GET …/profile` of one heavy session. The main thread probes
+  `/v1/health` and a second session's `GET …/next` (its pending selection) every 20 ms, for 20 s.
+- The 1-minute load average was 1.9 to 4.8 during the runs.
+- "Before" is the api and ml source of `13d3c88`, run the same way.
+
+All values are p50 / p95 / max in ms. Every response was 200.
+
+| heavy session | build | `/v1/health` | bystander `GET …/next` | heavy `GET …/profile` |
+|---|---|---|---|---|
+| 500 swipes | before (`13d3c88`) | 2.18 / 19.6 / 31.03 | 18.05 / 45.64 / 59.78 | 14.65 / 39.17 / 56.86 |
+| 500 swipes | after | 0.57 / 6.22 / 34.05 | 5.96 / 9.43 / 38.38 | 18.79 / 43.9 / 64.73 |
+| 500 swipes (repeat) | after | 0.58 / 8.69 / 36.99 | 5.98 / 8.91 / 33.96 | 18.53 / 43.56 / 71.57 |
+| 1,500 swipes (1,900 asked; the old 2,000-row log cap stopped it) | before | 4.92 / 27.16 / 41.5 | 29.53 / 62.51 / 75.76 | 35.93 / 69.38 / 91.56 |
+| 93 grids of k = 48 | before | 47.42 / 76.98 / 97.45 | 52.78 / 125.25 / 214.13 | 119.82 / 144.12 / 205.69 |
+| 93 grids of k = 12 + 407 swipes (the new cap) | after | 0.84 / 15.17 / 35.19 | 7.8 / 13.98 / 44.77 | 41.52 / 70.65 / 116.98 |
+
+Notes on the table:
+- In the after build, a k = 48 grid is refused with 422, and the heaviest session the caps allow
+  is the last row.
+- The idle `/v1/health` p50 was 0.31 to 0.47 ms in every run.
+- The remaining tail (a 34 to 37 ms max) is most likely GIL contention between the event loop
+  and the strategy threads. This was not measured separately.
+- The unit-level regression test is
+  `test_phase5_fixes.py::test_sec_p4_01_a_hammered_session_does_not_block_the_event_loop`. It
+  uses a strategy double that sleeps for 150 ms per profile or recommend call. It fails with the profile computed
+  inline and passes with the pool.
 
 ## References
 

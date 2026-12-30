@@ -436,6 +436,92 @@ Tables: `docs/eval/tuning/RESULTS.md`. Facet numbers come from
   `hybrid` +0.042 [+0.004, +0.081] and `multifacet` +0.046 [+0.012, +0.082]. A future tuning
   round could pick that up with its own pre-registered rule.
 
+## Amendment 2026-12-30 (Phase 5): review fixes in `packages/ml`, tuning grid pointer
+
+This amendment was written before any Phase 5 tuning or evaluation run. No default value
+changes here. The defaults that Phase 5 may change are chosen by the rules pre-registered in
+ADR-0007 ("Amendment 2026-12-30 (Phase 5)").
+
+- **UX4-04: B shows its single taste honestly.**
+  - **The decision.** `bayes_bt` ranks with one posterior direction, and its profile keeps one
+    facet (`f0`).
+  - **New in the profile and diagnostics.** After positives in two or more k-medoids clusters
+    (`CatalogView.cluster_labels`), `profile().notes` adds "one overall taste: your likes span
+    *k* catalog clusters, and this model keeps a single taste direction, so they are averaged
+    into one; the multi-facet model keeps separate looks". `diagnostics()` (and hybrid's,
+    through `posterior_diagnostics`) reports `liked_clusters`.
+  - **Rejected alternative.** Clustered profile facets over a single-vector ranker would show
+    facets that a mute or boost cannot act on. A coverage cap in `recommend()` would change B's
+    ranking. That would need a new persisted parameter (`BayesParams` decodes its keys
+    strictly) and a new pre-registration.
+  - **Effect.** No ranking changes, so no evaluation number moves. The UI copy that shows the
+    note belongs to the web owner.
+- **COR-06: Rocchio wildcards carry no facet id.** `rocchio_mmr.recommend` used to tag its
+  explore slots with `facet_id = "f0"`, so a muted `f0` still looked active on every
+  wildcard. Explore slots now have `facet_id = None`, as in `bayes_bt`. The harness excludes
+  wildcards from a faceted strategy's facet groups (MLR-10). A's facet recovery is therefore
+  measured on its exploit slots only from Phase 5 on.
+- **COR-04: one served-diversity constant.** `tastegraph_ml.defaults.DEFAULT_DIVERSITY = 0.3`
+  is exported from `tastegraph_ml` and is the harness's `measure_diversity`. This change is
+  additive. The API route default and the web client still carry their own literal 0.3, and
+  their owners should switch to the constant.
+- **P4-ML-03 / P4-ML-04: the tuning grid.** The grid now covers A's `gamma`, `prior_mass` and
+  `pair_weight_total`, and the evidence weights. It covers B's, C's and hybrid's
+  `prior_var_w` in {1, 4, 16}, the hybrid weight `w` in {0.25, 0.5, 0.75} (re-mixed from the
+  bundle) and every strategy's own exploration. Rules E, A, P, S / W, C, H and R of the ADR-0007
+  Phase 5 amendment choose from it.
+- **P4-ML-10: docstrings.** The strategy docstrings now name what was tuned (C's merge /
+  prune and penalty, and the shared exploration default) and what is still *(Proposed)*. They
+  no longer say "pending" or "tuned in Phase 2".
+
+### Tuning-split ablations, fifth run (2026-12-30, Phase 5, catalog `pv2-af83dde02a35`)
+
+These runs follow the ADR-0007 Phase 5 pre-registration (section SHA-256 `96275934…`, written
+before any Phase 5 run), on the revised 3,465-item catalog. The rules were applied by
+`tastegraph_eval.phase5_rules` (`packages/eval/src/tastegraph_eval/phase5_rules.py`). Its output is
+`docs/eval/tuning/rules_first_pass.json` (first pass) and `docs/eval/tuning/rules.json`
+(the re-run that counts). Both runs were `make eval-tuning` with `--allow-dirty`, because agents
+may not commit in Phase 5. Both ran at git `13d3c88` plus the uncommitted Phase 5 tree, with code
+hash `fe5dff08a865`. Each had 10,440 tasks, 27,000 sessions and 0 errors.
+
+- **First pass:** run key `901d62f5fd00`, `total=839.8s`.
+  - **Rule L failed.** `tune_base`'s G1 `unimodal` swipe like-rate was 0.0955, below the
+    [0.10, 0.60] band. The other three checks passed: G1 multimodal 0.220, G2 unimodal 0.235,
+    G2 multimodal 0.223.
+  - The rule's remedy was applied: `g1_tau` 0.5 → 0.4 in both `tuning.toml` and `full.toml`.
+    Then the whole study was re-run once.
+- **Re-run:** run key `5ae05c0d1434`, `total=944.1s`, config sha256 prefix `33e6d7aefc96`.
+  - Rule L passes: G1 unimodal 0.115, G1 multimodal 0.256, G2 unimodal 0.235, G2 multimodal
+    0.223.
+  - `g1_tau` touches only G1. All 5,220 G2 tasks have identical session rows in both passes,
+    apart from the latency timings.
+  - Every rule below reads the re-run.
+
+All Δ values are G2 NDCG@24 at budget 23, paired against `tune_base`, with the 95% user CI
+over 90 users (30 per type × 3 types, 2 replicates). At that n, a CI half-width is about 0.03 to
+0.05, so only large effects can qualify. `tune_base` G2 NDCG@24 is: `bayes_bt` 0.295, `multifacet`
+0.275, `hybrid` 0.270, `rocchio_mmr` 0.265. G2 multimodal facet recovery is 0.325 / 0.406 /
+0.400 / 0.239 in the same order.
+
+| Rule | Outcome | Deciding numbers |
+|---|---|---|
+| E (exploration) | **shared default stays 0.3**. Tuned per strategy: A 0.3, B 0.3, C **0.1**, hybrid **0.1** | At 0.1: B +0.036 [−0.002, +0.076] (fails (a)); C +0.035 [+0.0004, +0.069]; hybrid +0.037 [+0.003, +0.070]. Both pass (b) and (c): ILD 0.377 / 0.378 vs 0.398 / 0.404. A at 0.1 / 0.5 / 0.9: −0.004 / +0.000 / −0.005, none qualifies. 0.5 and 0.9 do not qualify for any strategy |
+| A (A's own) | nothing adopted | Best G2 Δ: `prior_mass` 0.5 +0.021 [−0.010, +0.055]; `pair_weight_total` 0.5 +0.015 [−0.010, +0.041]; weights ×2 +0.015 [−0.011, +0.043]; `gamma` 0.5 +0.010 [−0.022, +0.044]. None has a lower bound above 0 |
+| P (prior variance) | nothing adopted | `prior_var_w` 1 cuts G2 ECE for B 0.080 → 0.027, C 0.095 → 0.043, hybrid 0.112 → 0.055. But it is not non-inferior on NDCG: B −0.006 [−0.040, +0.028], C −0.010 [−0.042, +0.022], hybrid −0.005 [−0.039, +0.027]. 16 is worse on both counts. B's calibration stays a reported limitation |
+| S / W (space) | hybrid at w 0.5 stays | SigLIP 2 alone: B G2 +0.012 [−0.038, +0.061], G1 +0.004 [−0.022, +0.031]; hybrid G2 +0.023 [−0.020, +0.066], G1 +0.024 [−0.003, +0.051]. Its lower bounds are below −0.01. w 0.75 vs 0.5: B +0.002, hybrid +0.014, neither improves. w 0.25 is worse (hybrid −0.073 [−0.114, −0.033]). DINOv2 alone (reported only): −0.056 to −0.076 for every strategy |
+| C (C's segmentation, QA3-X06) | nothing adopted | `facet_prune_off` raises multimodal recovery 0.406 → 0.533 (+0.128) but G2 Δ is −0.017 [−0.044, +0.012] (fails non-inferiority). `birth_q0.85`: +0.044, below the +0.05 bar. `merge_q0.75`, `like_share_0.5` and `facet_penalty_1.75` lower recovery. `merge_q0.99` changes nothing (+0.000) |
+| H (hybrid's own) | nothing adopted | `facet_blend` 0: +0.007 [−0.002, +0.016]. `facet_selection` false: +0.009 [−0.024, +0.043], recovery 0.467 vs 0.400 |
+| R (PCA, grid, weights) | nothing adopted | No G2 Δ has a lower bound above 0. The best is B `grid_unary` +0.005 [−0.004, +0.016] |
+
+**Consequences.**
+
+- No default in `tastegraph_ml` changes. `DEFAULT_EXPLORATION` stays 0.3.
+- `full.toml` gains the pre-registered secondary run `own_exploration`, with `multifacet` and
+  `hybrid` at their tuned 0.1. It is reported next to `main`.
+- A's tuned exploration equals the shared default, so it gets no `rocchio_own_exploration` run.
+- Interactions between settings are not tested. Since nothing is adopted, `main` measures the
+  served configuration unchanged.
+
 ## References
 
 - Bradley, R. A. & Terry, M. E. (1952). *Rank analysis of incomplete block designs: I. The method of paired comparisons.* Biometrika 39(3/4), 324–345.

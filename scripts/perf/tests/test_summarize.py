@@ -77,3 +77,19 @@ def test_render_reads_a_run_directory(tmp_path: Path, capsys: pytest.CaptureFixt
     assert out["resources"]["api_cpu_pct"] == {"mean": 20.0, "max": 30.0, "n": 2}
     assert "GET …/recommendations?n=24" in capsys.readouterr().out
     assert math.isnan(summarize.within({"+Inf": 0.0, "0.12": 0.0}, 0.12))
+
+
+def test_perf_stack_can_scrape_metrics() -> None:
+    """Phase 5 (SEC-P4-03 follow-up): /metrics is 404 without a bearer token, so the load-test
+    override must set one and the documented scrapes must send it; otherwise summarize.py gets a
+    404 body instead of the before / after histograms."""
+    root = Path(__file__).resolve().parents[3]
+    override = (root / "scripts" / "perf" / "docker-compose.perf.yml").read_text()
+    assert "TASTEGRAPH_METRICS_TOKEN: ${PERF_METRICS_TOKEN:-" in override
+    default = override.split("TASTEGRAPH_METRICS_TOKEN: ${PERF_METRICS_TOKEN:-", 1)[1].split("}")[0]
+    assert default, "the perf override must default to a non-empty metrics token"
+    doc = (root / "docs" / "perf.md").read_text()
+    scrapes = [ln for ln in doc.splitlines() if "/metrics >" in ln]
+    assert len(scrapes) == 2
+    assert all('-H "$T"' in ln for ln in scrapes)
+    assert f"PERF_METRICS_TOKEN:-{default}" in doc

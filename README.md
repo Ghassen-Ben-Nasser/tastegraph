@@ -35,8 +35,25 @@ make test          # pytest + vitest
 make lint          # ruff + eslint
 make typecheck     # mypy --strict + tsc
 make up            # local stack via docker compose
-make seed          # TODO Phase 1
-make eval          # TODO Phase 2
+make seed          # download ABO if missing, run the pipeline, load Postgres + media
+make eval          # full evaluation (docs/eval); make eval-smoke for the small-N harness check
+```
+
+## CI
+
+`.github/workflows/ci.yml` runs every gate on each push and pull request: ruff, mypy, pytest
+with the 85% coverage gate and the DB / S3 integration tests (pgvector service, MinIO), the
+eval smoke test (twice, deterministic, committed report fresh), vitest + `next build`,
+Playwright against the mock API (Linux visual baselines) and against the docker compose stack
+seeded with a synthetic catalog, a dependency audit and a compose config check. Every job is a
+make target you can run locally; [`docs/RUNBOOK.md`](docs/RUNBOOK.md) maps each job to its
+command and covers the local stack's operations.
+
+```bash
+make eval-smoke-check   # CI job eval-smoke
+make e2e-linux          # CI job e2e-mock (pinned Playwright image)
+make e2e-stack          # CI job e2e-stack (compose stack + synthetic seed, then teardown)
+make audit              # CI job audit
 ```
 
 ## Decisions

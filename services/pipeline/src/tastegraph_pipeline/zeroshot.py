@@ -21,6 +21,14 @@ prompts, so a class with more prompts got more mass):
    docs/data/pipeline_report.md).
 4. ``p_scene = sigmoid(L_room_scene - L_product)``: the lifestyle / room-photo score used by the
    UX-09 photo tag (see :mod:`tastegraph_pipeline.dedupe`).
+5. **Brand marks in the photo** (Phase 5 catalog revision, QA3-X01; prompt set v4). Two
+   margins over the product kind, kept apart from ``p_non_product`` (the kinds are not in
+   :data:`PROMPTS`, so the non-product filter and its threshold are unchanged):
+   ``badge_margin = L_badge_strip - L_product`` (a row of warranty / certification seals
+   printed under the piece, typical of one marketplace seller's furniture shots) and
+   ``logo_margin = L_logo_overlay - L_product`` (a brand logo, watermark or promotional text
+   added to the image). The dedupe stage drops an item above either threshold; the
+   thresholds come from contact sheets (docs/data/pipeline_report.md, Phase 5 run).
 """
 
 from __future__ import annotations
@@ -32,7 +40,7 @@ import numpy as np
 if TYPE_CHECKING:
     from tastegraph_pipeline.embedders import Embedder
 
-PROMPT_SET_VERSION = "zeroshot-prompts/v3"
+PROMPT_SET_VERSION = "zeroshot-prompts/v4"
 SCORING_VERSION = "class-mean-logit/v2"
 PRODUCT_KIND = "product"
 SCENE_KIND = "room_scene"
@@ -64,6 +72,34 @@ PROMPTS: dict[str, list[str]] = {
     ],
     "material_swatch": ["a close-up photo of a fabric swatch or material texture"],
 }
+
+
+BRAND_MARK_PROMPTS: dict[str, list[str]] = {
+    "badge_strip": [
+        "a furniture product photo with small certification badges and icons printed along "
+        "the bottom"
+    ],
+    "logo_overlay": [
+        "a product photo with a badge, a logo or promotional text added on top",
+    ],
+}
+"""Brand-mark kinds (step 5). One prompt each: the contact sheets compared several
+paraphrases and these two separated the marked photos best."""
+BRAND_MARK_FIELDS = {"badge_strip": "badge_margin", "logo_overlay": "logo_margin"}
+
+
+def brand_mark_margins(
+    image_vecs: np.ndarray, text_vecs: np.ndarray, scale: float, kinds: list[str]
+) -> dict[str, np.ndarray]:
+    """``{badge_margin, logo_margin}``: each brand-mark kind's mean prompt logit minus the
+    product kind's (``kinds[j]`` is prompt j's kind; it must include ``product``)."""
+    names, kl = kind_logits(image_vecs, text_vecs, scale, kinds)
+    prod = kl[:, names.index(PRODUCT_KIND)]
+    return {
+        field: kl[:, names.index(kind)] - prod
+        for kind, field in BRAND_MARK_FIELDS.items()
+        if kind in names
+    }
 
 
 def kind_logits(
@@ -102,13 +138,19 @@ def zero_shot_scores(
     names, kl = kind_logits(image_vecs, text, scale, [k for k, _ in labels])
     sc = scores_from_kind_logits(names, kl)
     p_non, p_scene, top = sc["p_non_product"], sc["p_scene"], sc["top_kind"]
+    mark_labels = [(PRODUCT_KIND, p) for p in PROMPTS[PRODUCT_KIND]] + [
+        (kind, p) for kind, ps in BRAND_MARK_PROMPTS.items() for p in ps
+    ]
+    mark_text = embedder.embed_texts([p for _, p in mark_labels])
+    marks = brand_mark_margins(image_vecs, mark_text, scale, [k for k, _ in mark_labels])
     rows = [
         {
-            "p_non_product": round(float(p), 5),
-            "p_scene": round(float(q), 5),
-            "top_kind": names[int(t)],
+            "p_non_product": round(float(p_non[n]), 5),
+            "p_scene": round(float(p_scene[n]), 5),
+            "top_kind": names[int(top[n])],
+            **{field: round(float(v[n]), 4) for field, v in marks.items()},
         }
-        for p, q, t in zip(p_non, p_scene, top, strict=True)
+        for n in range(len(p_non))
     ]
     summary = {
         "prompt_set": PROMPT_SET_VERSION,
@@ -121,6 +163,8 @@ def zero_shot_scores(
         "p_scene_quantiles": quantiles(p_scene),
         "p_scene_histogram": histogram(p_scene),
         "top_kind_counts": {names[i]: int((top == i).sum()) for i in range(len(names))},
+        "brand_mark_prompts": BRAND_MARK_PROMPTS,
+        **{f"{field}_quantiles": margin_quantiles(v) for field, v in marks.items()},
     }
     return rows, summary
 
@@ -130,6 +174,11 @@ def quantiles(values: np.ndarray) -> dict[str, float]:
         str(q): round(float(np.percentile(values, q)), 4)
         for q in (1, 5, 10, 25, 50, 75, 90, 95, 99)
     }
+
+
+def margin_quantiles(values: np.ndarray) -> dict[str, float]:
+    """Quantiles of a logit margin (unbounded, so :func:`histogram` does not apply)."""
+    return {str(q): round(float(np.percentile(values, q)), 3) for q in (50, 90, 95, 99, 99.5, 99.9)}
 
 
 def histogram(values: np.ndarray, bins: int = 10) -> list[dict[str, float | int]]:

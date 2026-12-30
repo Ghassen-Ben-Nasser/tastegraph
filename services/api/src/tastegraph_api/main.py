@@ -166,11 +166,15 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             if runtime is None:
                 await rt.shutdown()
 
+    # Review SEC-P4-03: the interactive docs pages (Swagger UI / Redoc load scripts from a CDN)
+    # are opt-in; the machine-readable /openapi.json stays public (the contract is in the repo).
     app = FastAPI(
         title="Tastegraph API",
         version=__version__,
         lifespan=lifespan,
         separate_input_output_schemas=False,
+        docs_url="/docs" if settings.expose_docs else None,
+        redoc_url="/redoc" if settings.expose_docs else None,
     )
     app.state.runtime = rt
     install_problem_handlers(app)

@@ -55,7 +55,7 @@ def test_settings_parse_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.cors_origin_list == ["http://a.test", "http://b.test"]
     assert settings.stage_target_map == {"swipe": 8, "pair": 12, "grid": 2}
     assert settings.embedding_space_map == {"siglip2-base": "m/one"}
-    assert settings.default_strategy == "bayes_bt"
+    assert settings.default_strategy == "hybrid"  # Phase 5 served default (ADR-0007)
 
 
 def test_compose_default_strategy_matches_settings() -> None:

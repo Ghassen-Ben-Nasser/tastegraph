@@ -21,3 +21,11 @@ export const ABO_HOME_URL = "https://amazon-berkeley-objects.s3.us-east-1.amazon
 export const CC_BY_URL = "https://creativecommons.org/licenses/by/4.0/";
 /** Set once the repository is public; the footer links DATA_LICENSE.md there. */
 export const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL ? trimSlash(process.env.NEXT_PUBLIC_REPO_URL) : null;
+
+/**
+ * The diversity (MMR weight) the product serves recommendations at: the API's default for
+ * `GET /recommendations` (OpenAPI `diversity` default 0.3), which the web never overrides, and the
+ * Lab's compare value. The Evaluation page states the report's measurement diversity against it
+ * (review COR-04).
+ */
+export const SERVED_DIVERSITY = 0.3;

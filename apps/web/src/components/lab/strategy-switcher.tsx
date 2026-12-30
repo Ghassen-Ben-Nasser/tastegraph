@@ -14,6 +14,27 @@ export interface StrategySwitcherProps {
 }
 
 /**
+ * Facet edits (mute, boost) are kept per facet id and fold into whichever model has that id
+ * (review COR-06): A (Rocchio) and B (Bayes) share their single facet `f0`; C (Multi-facet) and
+ * Hybrid share their founder-hash ids; Random and Popularity have no facets.
+ */
+const FACET_FAMILY: Partial<Record<StrategyName, string>> = {
+  rocchio_mmr: "single",
+  bayes_bt: "single",
+  multifacet: "multi",
+  hybrid: "multi",
+};
+
+/** What happens to facet edits on a switch from `from` to `to` (COR-06: they can carry over). */
+export function facetEditsNote(from: StrategyName, to: StrategyName): string {
+  const a = FACET_FAMILY[from];
+  const b = FACET_FAMILY[to];
+  if (a && a === b)
+    return `Facet edits (boost, mute) carry over: ${strategyMeta(to).name} uses the same facets as ${strategyMeta(from).name}.`;
+  return "Facet edits (boost, mute) are kept, but they only take effect in a model with the same facets (A and B share one; C and Hybrid share theirs), so here they have no effect.";
+}
+
+/**
  * Segmented strategy control (radio group, arrow keys move). Choosing another strategy asks to
  * confirm in place, because switching replays the whole log into the new model (DESIGN.md 9.8).
  */
@@ -72,7 +93,8 @@ export function StrategySwitcher({ active, available, busy = false, onSwitch }: 
       {proposed && (
         <div role="alertdialog" aria-labelledby={switchQId} className="flex flex-wrap items-center gap-3 rounded-control bg-lab-raised p-3 text-lab text-lab-ink">
           <p id={switchQId} className="mr-auto max-w-[52ch]">
-            Switch to {strategyMeta(proposed).name}? Your reactions are kept and replayed into the new model. Facet edits (boost, mute) belong to the current model&apos;s facets, so they do not carry over.
+            Switch to {strategyMeta(proposed).name}? Your reactions are kept and replayed into the new model.{" "}
+            <span data-testid="switch-edits-note">{facetEditsNote(active, proposed)}</span>
           </p>
           <button
             type="button"

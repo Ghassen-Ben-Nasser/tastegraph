@@ -24,6 +24,22 @@ Conventions:
   full-catalog AUC), `pairwise_accuracy_ranked_only` (pairs with both items ranked) and
   `pairwise_tie_fraction`. Since version 2 every strategy of a task is scored on the **same**
   held-out pairs (items unseen by all of them).
+- Phase 5 additions (additive, version 2 kept): curves `<metric>|div=<d>` (the same list
+  metrics at each `config.secondary_diversity` value; the unsuffixed metrics are at
+  `config.measure_diversity`, the served 0.3), `catadj_precision@K` (within-category
+  precision lift), `category_oracle:ndcg@K` / `category_oracle:precision@K` and
+  `liked_category:ndcg@K` / `liked_category:precision@K` (category-only references; see
+  docs/eval/README.md "Category references").
+- Phase 5 config keys (under `config`, all optional for older reports): `measure_diversity`
+  (diversity of every checkpoint list, the served 0.3), `secondary_diversity` (the `|div=<d>`
+  curves), `headline_budget` (the budget `cells[].metrics`, gates, ablations and per-type
+  comparisons are read at; 23 in Phase 5), `comparison_budgets` (budgets of the pooled
+  comparison rows; empty = every budget), `category_reference` (bool), `like_rate_bands`
+  (`{family: [low, high]}`), `users.evaluation_salt`. The web Evaluation page reads
+  `config.measure_diversity` and `config.headline_budget`
+  (`apps/web/src/lib/eval-report.ts`). Without `headline_budget` it uses the last budget.
+  Without `measure_diversity` it labels the lists as scored at diversity 0, which is what
+  reports before Phase 5 did.
 - Families: `g1_attributes`, `g2_heldout`, `g3_inspace`. G3 is an **upper bound**
   (`upper_bound: true`) and must never appear in headline tables.
 - User types: `unimodal`, `multimodal`, `text_persona`, `noisy_05`, `noisy_10`, `noisy_20`,
@@ -59,6 +75,7 @@ Conventions:
 | `latency` | `{run: {strategy: {call: Latency}}}` | Per-call wall time. Calls are `init_state`, `select_next` (all modes), `select_next:<mode>`, `update`, `recommend` and `profile` |
 | `users` | [UserDiag] | Simulated-user diagnostics per (run, family, user_type) |
 | `gates` | [Gate] | Pre-registered quality gates and their outcomes |
+| `like_rate_checks` | [LikeRateCheck] | Realized swipe like-rate per (run, family, user type) against `config.like_rate_bands` (ADR-0007 like-rate calibration); empty without bands |
 | `errors`, `n_errors` | list, int | Sessions that raised (up to 50 listed). They are never silently dropped |
 | `charts` | [string] | SVG file names written next to the report |
 
@@ -69,7 +86,8 @@ Conventions:
 | `run`, `space`, `reduced_dim`, `exploration` | Run settings. `reduced_dim: null` means as served (the bundle's PCA) |
 | `strategy`, `family`, `user_type`, `upper_bound` | Identity of the cell |
 | `n_users`, `n_sessions` | Users, and users × replicates |
-| `metrics` | `{metric: estimate}` at the final budget |
+| `metrics_budget` | The budget `metrics` are read at: `config.headline_budget`, else the last budget |
+| `metrics` | `{metric: estimate}` at `metrics_budget` (the final budget for configs without `headline_budget`) |
 | `curves` | `{metric: [{budget, mean, ci_low, ci_high, n}]}`, one point per checkpoint in `config.schedule.budgets`. Curve CIs use at most 1,000 resamples |
 | `interactions_to_threshold` | `{"precision@10>=0.6": {reached_fraction, interactions_censored_mean, censored_at}, ...}`. These are measured on the budget grid; users who never reach the threshold count as `censored_at` in the censored mean |
 | `facet_recovery` | `null`, or for users with at least 2 hidden modes: `n_users`, `recovered_fraction` (estimate), `matched_precision` (estimate), `strategy_facets_mean` |
@@ -83,15 +101,22 @@ Conventions:
 
 `run`, `strategy`, `baseline`, `family`, `user_type`, `metric`, `budget` and `upper_bound`,
 plus the paired estimate fields (`mean`, `ci_low`, `ci_high`, `n`, `wilcoxon_p`, `wins`,
-`losses`, `ties`; cluster CI fields for `user_type: "all"`). Per-type rows also carry
-`holm_p_types` (Holm-adjusted over the user types of one run / strategy / baseline / family /
-metric) and `types_in_family`.
+`losses`, `ties`) and the cluster CI fields (since Phase 5 on every row, per-type rows
+included; review P4-ML-07). Per-type rows also carry `holm_p_types` (Holm-adjusted over the
+user types of one run / strategy / baseline / family / metric) and `types_in_family`.
+
+- **Budgets** (review P4-ML-01): per-type rows exist at the headline budget only; pooled
+  (`all`) rows exist at every budget of `config.comparison_budgets` (empty = every budget).
+  Headline-budget rows come first, so a reader that ignores `budget` finds the headline row.
+- **Category references** (review P4-ML-02): `baseline` `category_oracle` or `liked_category`
+  is the reference computed on the *same* sessions as the strategy (metrics `ndcg@24` and
+  `precision@10`), not another strategy.
 
 ## Ablation
 
-`run`, `reference`, `strategy`, `family`, `user_type`, `metric`, `replicates` (the common
-replicate indices), plus the paired estimate fields of `run - reference` on the users and
-replicates both runs have.
+`run`, `reference`, `strategy`, `family`, `user_type`, `metric`, `budget` (the headline
+budget), `replicates` (the common replicate indices), plus the paired estimate fields of
+`run - reference` on the users and replicates both runs have.
 
 ## Latency
 
@@ -101,8 +126,14 @@ the report that is not deterministic (together with `generated_at` and `timings`
 ## UserDiag
 
 `run`, `family`, `user_type`, `n_users`, `relevant_size: {min, median, max}`,
-`random_item_like_probability_mean` (the mean over users of the like probability `p` over the
+`relevant_top_category_share_median` (median share of a user's relevant set in its most common
+category; P4-ML-02), `random_item_like_probability_mean` (the mean over users of the like probability `p` over the
 whole catalog at `t = 0`), `realized_swipe_like_rate_mean` and `g1_resamples_total` (G1 only).
+
+## LikeRateCheck
+
+`run`, `family`, `user_type`, `low`, `high` (the band), `realized_swipe_like_rate_mean` and
+`status` (`pass` inside the band, `fail` outside, `skipped` without a realized rate).
 
 ## Gate
 
@@ -118,5 +149,7 @@ The gate's config (`name`, `strategy`, `baseline`, `metric`, `run`, `family`, `u
 
 Rules:
 
-- `diff_ci_low_gt_0`: passes when the lower CI bound of `strategy - baseline` is above 0.
+- `diff_ci_low_gt_0`: passes when the lower CI bound of `strategy - baseline` is above 0, read
+  from the comparison row at the gate's `budget` (default: the headline budget). `baseline`
+  may be a category reference (`liked_category`, `category_oracle`).
 - `mean_ge` / `mean_le`: compare the cell mean with `threshold`.

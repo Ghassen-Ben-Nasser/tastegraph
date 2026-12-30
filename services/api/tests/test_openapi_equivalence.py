@@ -13,7 +13,12 @@ implemented paths.
   generated document, and ``T | None`` (``anyOf [T, null]``) equals the draft's
   ``type: [T, 'null']`` and a one-value ``enum`` equals ``const``.
 
-Types, formats, numeric bounds and descriptions are not compared.
+* the validation bounds (``minimum`` / ``maximum`` / ``exclusive*``, ``minLength`` /
+  ``maxLength``, ``pattern``, ``minItems`` / ``maxItems``) of every property, array and query /
+  header / path parameter are equal after resolving ``$ref`` (review COR-07: the TypeScript
+  client is generated from the draft, so a bound that only the server knows is a silent drift).
+
+Types, formats and descriptions are not compared.
 """
 
 from __future__ import annotations
@@ -52,6 +57,26 @@ IMPLEMENTED: tuple[tuple[str, str], ...] = (
 )
 
 PRIMITIVE_ALIASES = {"ItemId", "FacetId", "DwellMs"}
+BOUND_KEYS = (
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "minLength",
+    "maxLength",
+    "pattern",
+    "minItems",
+    "maxItems",
+)
+
+
+def _bounds(node: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
+    """The node's bounds; numbers compared as floats (YAML ``0`` == generated ``0.0``)."""
+    return tuple(
+        (k, float(node[k]) if isinstance(node[k], int | float) else node[k])
+        for k in BOUND_KEYS
+        if k in node
+    )
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +112,7 @@ def shape(doc: dict[str, Any], node: Any, depth: int = 0) -> Any:  # noqa: PLR09
     assert depth < 30, "schema too deep / cyclic"
     node = _resolve(doc, node)
     if not isinstance(node, dict):
-        return ("scalar",)
+        return ("scalar", ())
     if "allOf" in node:
         merged: dict[str, Any] = {"properties": {}, "required": []}
         for raw in node["allOf"]:
@@ -121,8 +146,8 @@ def shape(doc: dict[str, Any], node: Any, depth: int = 0) -> Any:  # noqa: PLR09
             tuple(sorted(node.get("required", []))),
         )
     if node.get("type") == "array" or "items" in node:
-        return ("array", shape(doc, node.get("items", {}), depth + 1))
-    return ("scalar",)
+        return ("array", shape(doc, node.get("items", {}), depth + 1), _bounds(node))
+    return ("scalar", _bounds(node))
 
 
 def _reachable(doc: dict[str, Any], roots: list[Any]) -> set[str]:
@@ -148,13 +173,14 @@ def _reachable(doc: dict[str, Any], roots: list[Any]) -> set[str]:
     return seen
 
 
-def _params(doc: dict[str, Any], path: str, method: str) -> set[tuple[str, str, bool]]:
+def _params(doc: dict[str, Any], path: str, method: str) -> set[tuple[str, str, bool, Any]]:
     item = doc["paths"][path]
     params = [*item.get("parameters", []), *item[method].get("parameters", [])]
     out = set()
     for raw in params:
         p = _resolve(doc, raw)
-        out.add((p["name"].lower(), p["in"], bool(p.get("required", False))))
+        name = (p["name"].lower(), p["in"], bool(p.get("required", False)))
+        out.add((*name, str(shape(doc, p.get("schema", {})))))
     return out
 
 

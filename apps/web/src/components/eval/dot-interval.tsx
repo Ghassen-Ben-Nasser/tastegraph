@@ -29,6 +29,7 @@ export function DotIntervalChart({
   reference,
   valueText,
   format = formatNumber,
+  signed = false,
 }: {
   rows: DotRow[];
   caption: string;
@@ -39,6 +40,11 @@ export function DotIntervalChart({
   valueText?: (v: Estimate) => string;
   /** Number format for ticks and values (the Evaluation page uses fixed 3 decimals). */
   format?: (n: number) => string;
+  /**
+   * A signed axis for paired differences (P4-ML-05): the domain spans the data on both sides of
+   * 0, and 0 is drawn as the reference ("no difference").
+   */
+  signed?: boolean;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const W = 640;
@@ -50,16 +56,33 @@ export function DotIntervalChart({
   // A reference far off the data's scale would crush every dot to the left; it is named instead.
   const showRef = reference !== undefined && reference.value <= dataMax * 4;
   const max = domainMax ?? Math.max(dataMax, showRef ? reference.value : 0) * 1.08;
-  const x = (v: number) => left + (Math.max(0, v) / max) * (W - left - right);
+  const dataMin = Math.min(0, ...rows.map((r) => r.value.ciLow ?? r.value.mean));
+  const signedMax = Math.max(0, ...rows.map((r) => r.value.ciHigh ?? r.value.mean));
+  const span = Math.max(1e-9, signedMax - dataMin);
+  const sLo = dataMin - span * 0.08;
+  const sHi = signedMax + span * 0.08;
+  const x = signed
+    ? (v: number) => left + ((v - sLo) / (sHi - sLo)) * (W - left - right)
+    : (v: number) => left + (Math.max(0, v) / max) * (W - left - right);
+  const ticks = signed ? [...new Set([dataMin, 0, signedMax])] : [0, 0.5, 1].map((t) => t * max);
   if (rows.length === 0) return <p className="text-lab text-lab-ink-2">Not in this report.</p>;
   return (
     <figure className="flex flex-col gap-2" data-testid="dot-interval">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={caption}>
-        {[0, 0.5, 1].map((t) => (
+        {ticks.map((t) => (
           <g key={t}>
-            <line x1={x(t * max)} x2={x(t * max)} y1={0} y2={H - 20} stroke="#6b7b77" strokeOpacity={0.4} />
-            <text x={x(t * max)} y={H - 6} textAnchor="middle" fontSize={11} fill="#a5b2ae">
-              {format(t * max)}
+            <line
+              x1={x(t)}
+              x2={x(t)}
+              y1={0}
+              y2={H - 20}
+              stroke={signed && t === 0 ? "#e4eae7" : "#6b7b77"}
+              strokeOpacity={signed && t === 0 ? 0.7 : 0.4}
+              data-zero={signed && t === 0 ? "" : undefined}
+            />
+            <text x={x(t)} y={H - 6} textAnchor="middle" fontSize={11} fill="#a5b2ae">
+              {signed && t > 0 ? "+" : signed && t < 0 ? "−" : ""}
+              {signed ? format(Math.abs(t)) : format(t)}
               {unit}
             </text>
           </g>

@@ -9,8 +9,8 @@ export type ConfidenceStep = 1 | 2 | 3;
 
 /**
  * The words never claim more than the evidence: a facet built from fewer than
- * `SUPPORT_CAPS.fairly` picks stays an "Early guess", and one built from fewer than
- * `SUPPORT_CAPS.confident` picks is at most "Fairly sure", whatever the model's confidence says.
+ * `SUPPORT_CAPS.fairly` supporting interactions stays an "Early guess", and one built from fewer than
+ * `SUPPORT_CAPS.confident` is at most "Fairly sure", whatever the model's confidence says.
  */
 export const SUPPORT_CAPS = { fairly: 3, confident: 8 } as const;
 
@@ -27,9 +27,13 @@ export function confidenceWords(confidence: number, support: number): string {
   return WORDS[confidenceStep(confidence, support)];
 }
 
-/** "based on 9 picks" — the supporting count always travels with the words. */
+/**
+ * "based on 9 interactions" — the supporting count always travels with the words. The API's
+ * `supporting_interactions` counts every interaction, dislikes and pair losers included, so the
+ * word is "interactions", not "picks" (UX4-05).
+ */
 export function supportWords(count: number): string {
-  return `based on ${count} ${count === 1 ? "pick" : "picks"}`;
+  return `based on ${count} ${count === 1 ? "interaction" : "interactions"}`;
 }
 
 /** Exploration value in words, for the slider's `aria-valuetext`. */

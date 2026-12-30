@@ -37,6 +37,8 @@ PORT = int(os.environ.get("TG_API_TEST_PG_PORT", "55530"))
 IMAGE = "pgvector/pgvector:pg16"
 CATALOG_N = 60
 SYNTHETIC_SPACES = "siglip2-base=synthetic/random-unit"
+METRICS_TOKEN = "test-metrics-token"  # noqa: S105 - test-only value
+METRICS_AUTH = {"Authorization": f"Bearer {METRICS_TOKEN}"}
 
 
 def _docker_ok() -> bool:
@@ -134,6 +136,38 @@ def database_url() -> Iterator[str]:
 
 
 @pytest.fixture
+async def fresh_database(database_url: str) -> AsyncIterator[Callable[..., Any]]:
+    """Factory: ``await fresh_database()`` -> URL of a new, migrated, seeded database.
+
+    For tests that change the catalog (version flips, deactivated items), so the shared
+    session database stays untouched. Each database is dropped at the end of the test.
+    """
+    admin = create_engine(database_url).execution_options(isolation_level="AUTOCOMMIT")
+    created: list[str] = []
+    base = database_url.rsplit("/", 1)[0]
+
+    async def make(n: int = CATALOG_N) -> str:
+        name = f"tg_p5_{uuid.uuid4().hex[:12]}"
+        async with admin.connect() as conn:
+            await conn.exec_driver_sql(f'CREATE DATABASE "{name}"')
+        created.append(name)
+        url = f"{base}/{name}"
+        await asyncio.to_thread(_migrate, url)
+        engine = create_engine(url)
+        try:
+            await seed_catalog(engine, synthetic_catalog(n=n))
+        finally:
+            await engine.dispose()
+        return url
+
+    yield make
+    async with admin.connect() as conn:
+        for name in created:
+            await conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    await admin.dispose()
+
+
+@pytest.fixture
 def anyio_backend() -> str:
     """Run async tests on asyncio only (asyncpg)."""
     return "asyncio"
@@ -158,6 +192,10 @@ def make_settings(database_url: str, tmp_path: Path) -> Callable[..., Settings]:
             "log_json": True,
             "db_pool_size": 5,
             "db_max_overflow": 5,
+            "metrics_token": METRICS_TOKEN,
+            # Most tests post evidence on arbitrary catalog ids; the served checks for swipe /
+            # feed (SEC-P4-02) have their own tests, which turn them on.
+            "strict_served_check": False,
         }
         values.update(overrides)
         return Settings(**values)

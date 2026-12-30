@@ -107,6 +107,7 @@ describe("QA3 / P3-INT-07: the Hybrid explainer says what v2 does", () => {
     const text = strategyMeta("hybrid").explainer;
     expect(text).not.toMatch(/strongest/i);
     expect(text).toContain("blended half and half");
-    expect(text).toContain("B is the default");
+    expect(text).toContain("Hybrid is the default by the rule fixed before the Phase 5 evaluation");
+    expect(text).not.toContain("B is the default");
   });
 });

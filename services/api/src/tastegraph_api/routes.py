@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import hmac
 import json
 import re
 import uuid
@@ -22,6 +23,7 @@ from tastegraph_api import schemas as s
 from tastegraph_api.catalog_store import build_image
 from tastegraph_api.problems import PROBLEM_CONTENT_TYPE, ProblemError
 from tastegraph_api.runtime import Runtime
+from tastegraph_ml.defaults import DEFAULT_DIVERSITY
 
 __all__ = ["ops", "v1"]
 
@@ -39,7 +41,8 @@ _PROBLEM_TEXT = {
     409: "State version conflict or Idempotency-Key in flight.",
     422: "Request failed validation, or an Idempotency-Key was reused with a different body.",
     429: "Too many requests.",
-    503: "Dependency unavailable (database, catalog not loaded).",
+    503: "Unavailable: database or catalog not loaded, the session state cannot be rebuilt, "
+    "or the server is busy (then with `Retry-After`).",
 }
 
 
@@ -73,7 +76,12 @@ Token = Annotated[str | None, Depends(bearer_token)]
 # exist (404), not a validation error, which keeps these operations' documented responses equal
 # to the draft (no 422).
 SessionIdPath = Annotated[str, Path(json_schema_extra={"format": "uuid"})]
-ItemIdPath = Annotated[str, Path()]
+# Documented with the ``ItemId`` bounds of the draft (review COR-07) but validated by hand
+# (``_item_id``): an id that cannot exist is a 404, not a 422.
+ItemIdPath = Annotated[
+    str,
+    Path(json_schema_extra={"minLength": 1, "maxLength": 64, "pattern": r"^[A-Za-z0-9_-]+$"}),
+]
 _ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 NO_VALIDATION_ERROR_OPS = frozenset(
     {"getSession", "getProfile", "getItem", "getExplanation", "getLabState", "getEvalReport"}
@@ -180,7 +188,7 @@ async def create_session(
     operation_id="getSession",
     summary="Resume / inspect a session.",
     response_model=s.Session,
-    responses=problems(401, 404, 429),
+    responses=problems(401, 404, 429, 503),
 )
 async def get_session(rt: RT, session_id: SessionIdPath, token: Token) -> s.Session:
     """Session summary with stats and onboarding progress."""
@@ -193,7 +201,7 @@ async def get_session(rt: RT, session_id: SessionIdPath, token: Token) -> s.Sess
     operation_id="getNextItems",
     summary="Get the next items to show for an interaction mode.",
     response_model=s.Selection,
-    responses=problems(401, 404, 409, 422, 429),
+    responses=problems(401, 404, 409, 422, 429, 503),
 )
 async def get_next_items(
     rt: RT,
@@ -206,7 +214,7 @@ async def get_next_items(
             ge=1,
             le=48,
             description="Defaults: swipe 3, pair 1, grid 9, feed 12. For `pair`, `k` counts "
-            "pairs and must be at most 3 (422 otherwise).",
+            "pairs and must be at most 3; for `grid`, at most 12 cells (422 otherwise).",
         ),
     ] = None,
 ) -> s.Selection:
@@ -227,7 +235,7 @@ async def get_next_items(
             "model": s.EventAccepted,
             "headers": {"Idempotency-Replayed": {"schema": {"type": "string", "enum": ["true"]}}},
         },
-        **problems(400, 401, 404, 409, 422, 429),
+        **problems(400, 401, 404, 409, 422, 429, 503),
     },
 )
 async def post_event(
@@ -265,7 +273,7 @@ async def post_event(
     operation_id="getProfile",
     summary="Get the learned, inspectable taste profile.",
     response_model=s.TasteProfile,
-    responses=problems(401, 404, 429),
+    responses=problems(401, 404, 429, 503),
 )
 async def get_profile(rt: RT, session_id: SessionIdPath, token: Token) -> s.TasteProfile:
     """``profile(state)`` with item payloads and map regions."""
@@ -283,7 +291,7 @@ async def get_profile(rt: RT, session_id: SessionIdPath, token: Token) -> s.Tast
             "description": "Edits applied (or idempotently replayed — see `Idempotency-Replayed`).",
             "headers": {"Idempotency-Replayed": {"schema": {"type": "string", "enum": ["true"]}}},
         },
-        **problems(400, 401, 404, 409, 422, 429),
+        **problems(400, 401, 404, 409, 422, 429, 503),
     },
 )
 async def edit_profile(
@@ -308,7 +316,7 @@ async def edit_profile(
     operation_id="getRecommendations",
     summary="Ranked recommendations from the full catalog with diversity re-ranking.",
     response_model=s.Recommendations,
-    responses=problems(401, 404, 409, 422, 429),
+    responses=problems(401, 404, 409, 422, 429, 503),
 )
 async def get_recommendations(
     rt: RT,
@@ -318,7 +326,7 @@ async def get_recommendations(
     diversity: Annotated[
         float,
         Query(ge=0, le=1, description="0 = pure relevance, 1 = maximum diversity."),
-    ] = 0.3,
+    ] = DEFAULT_DIVERSITY,
 ) -> s.Recommendations:
     """``recommend(state, n, diversity)``, logged as a `served` event and memoised."""
     return await rt.service.recommendations(_session_id(session_id), token, n, diversity)
@@ -330,7 +338,7 @@ async def get_recommendations(
     operation_id="getExplanation",
     summary="Why is this item recommended? (nearest liked neighbours + facet)",
     response_model=s.Explanation,
-    responses=problems(401, 404, 429),
+    responses=problems(401, 404, 429, 503),
 )
 async def get_explanation(
     rt: RT, session_id: SessionIdPath, item_id: ItemIdPath, token: Token
@@ -345,7 +353,7 @@ async def get_explanation(
     operation_id="getLabState",
     summary="Evaluator view — strategy internals, last selection reasoning, latencies.",
     response_model=s.LabState,
-    responses=problems(401, 404, 429),
+    responses=problems(401, 404, 429, 503),
 )
 async def get_lab_state(rt: RT, session_id: SessionIdPath, token: Token) -> s.LabState:
     """``Strategy.diagnostics``, last selection and per-call latencies of the active strategy."""
@@ -585,9 +593,26 @@ async def ready(rt: RT) -> JSONResponse:
     tags=["ops"],
     operation_id="metrics",
     summary="Prometheus metrics (latency histograms per endpoint and per strategy).",
+    description=(
+        "Needs `Authorization: Bearer <TASTEGRAPH_METRICS_TOKEN>`; without a configured token, "
+        "or with a wrong one, 404 (review SEC-P4-03)."
+    ),
     response_class=PlainTextResponse,
     responses={200: {"content": {"text/plain": {"schema": {"type": "string"}}}}},
 )
-async def metrics(rt: RT) -> Response:
-    """Prometheus text exposition."""
+async def metrics(rt: RT, request: Request) -> Response:
+    """Prometheus text exposition, behind ``TASTEGRAPH_METRICS_TOKEN`` (review SEC-P4-03).
+
+    Without the configured bearer token (or when none is configured) the endpoint answers 404,
+    so it does not reveal that it exists.
+    """
+    expected = rt.settings.metrics_token
+    header = request.headers.get("authorization", "")
+    scheme, _, given = header.partition(" ")
+    if (
+        expected is None
+        or scheme.lower() != "bearer"
+        or not hmac.compare_digest(given.strip().encode(), expected.get_secret_value().encode())
+    ):
+        raise ProblemError(404, "not-found", "Not found")
     return Response(rt.metrics.render(), media_type=CONTENT_TYPE_LATEST)

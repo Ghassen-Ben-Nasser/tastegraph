@@ -8,8 +8,9 @@
 # The other workspace members contribute their pyproject.toml only, which uv needs to read the
 # workspace lockfile.
 
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.18
+# Pinned by tag and multi-arch index digest (review SEC-P4-05; `docker buildx imagetools inspect`).
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.18@sha256:3adc3706091ce7c2fe595e669628caedd6d951551b92b258b7e7dbe06d9440bc
 
 FROM ${UV_IMAGE} AS uv
 

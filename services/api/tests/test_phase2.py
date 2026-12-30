@@ -501,18 +501,25 @@ async def test_unloadable_stored_target_state_is_replayed(api: Any) -> None:
     await assert_state_is_replay(api, sid, "rocchio_mmr")
 
 
-async def test_concurrent_switches_and_events_keep_the_log_replayable(api: Any) -> None:
+async def test_concurrent_switches_and_events_keep_the_log_replayable(make_client: Any) -> None:
+    # Two apps on one database (two worker processes): requests of one session are serialised
+    # within a process (SEC-P4-01 session lock), so the database-level races need two.
+    api = await make_client(session_max_waiters=64)
+    other = await make_client(session_max_waiters=64)
     sid, auth = await api.new_session()
     ids = list(view_of(api).item_ids)
 
-    async def switch(name: str) -> int:
-        resp = await api.http.put(
+    async def switch(client: Any, name: str) -> int:
+        resp = await client.http.put(
             f"/v1/sessions/{sid}/strategy", json={"strategy": name}, headers=auth
         )
         return int(resp.status_code)
 
-    jobs = [api.swipe(sid, auth, item) for item in ids[:8]]
-    jobs += [switch(n) for n in ("rocchio_mmr", "random", "rocchio_mmr", "random")]
+    jobs = [(api if i % 2 else other).swipe(sid, auth, item) for i, item in enumerate(ids[:8])]
+    jobs += [
+        switch(api if i % 2 else other, n)
+        for i, n in enumerate(("rocchio_mmr", "random", "rocchio_mmr", "random"))
+    ]
     results = await asyncio.gather(*jobs)
     codes = [r if isinstance(r, int) else r.status_code for r in results]
     assert all(c in {200, 201, 409} for c in codes), codes

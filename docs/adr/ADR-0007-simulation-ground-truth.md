@@ -128,7 +128,7 @@ the family:
 | G2 / G3 (dense) | per-user z-score | per-user 85th percentile *(Proposed)* | 0.5 z-units *(Proposed)* | 15% of items lie above τ by construction. The realised rate under `T` is measured and reported per family (**TBD, Phase 2**). |
 
 The percentile threshold is used only for the dense families. In G1 a percentile τ would mark
-~15% of items as liked when only ~0.5% (30 of 6,440) need to match a mode, so most "likes" would
+~15% of items as liked when only ~0.5% (30 of 6,440; 0.7% of the 4,447-item bundle) need to match a mode, so most "likes" would
 be noise.
 
 - **Swipe:** like with probability `p_i`, otherwise dislike. *Skip* happens with probability
@@ -158,7 +158,7 @@ be noise.
   30 items; otherwise it is resampled, and resampling counts are reported. The relevant-set size
   `|R|` varies per user and is reported as a distribution (**TBD, Phase 2**).
 - **Relevant set, G2 / G3:** the top **5%** of the catalog by `u` *(Proposed)*, which is ~322
-  items at 6,440.
+  items at 6,440 (222 at the 4,447-item Phase 3 bundle; P4-ML-10).
 - **NDCG@10 gains, G1:** graded by matched weight: 3 for a full mode match (`u = 1`), 1 for a
   partial match (`0.5 ≤ u < 1`), 0 otherwise.
 - **NDCG@10 gains, G2 / G3:** 3 / 2 / 1 for the top 1% / 2.5% / 5%.
@@ -260,7 +260,7 @@ python3 -I scripts/survey/stone_material_leak.py data/raw/abo/listings/metadata
 | Stone & Beam material leak (dropped as missing) | 459 pool items; across ABO, 750 of the 757 listings with `material == "stone"` |
 
 The following were **TBD (Phase 2)** and are now measured in "Results" below, except
-like-rate calibration on tuning users (**TBD, Phase 3**):
+like-rate calibration on tuning users (**not run in Phase 3; rule L of the Phase 5 amendment**):
 
 - the per-family realized like-rate of a random item, and the G1 relevant-set size distribution;
 - like-rate calibration on tuning users;
@@ -473,6 +473,321 @@ through `PUT …/strategy`.
 **Also reported in the fifth run, outside the rule:** the ADR-0007 threat-3 imputation
 sensitivity run (missing attributes imputed instead of treated as no match, G1 only), and every
 per-type comparison.
+
+### Amendment 2026-12-30 (Phase 5): pre-registration of the Phase 5 tuning and evaluation runs
+
+Written on 2026-12-30, **before** any Phase 5 run, tuning or evaluation, and before the revised
+catalog (QA3-X01 / QA3-X02 / UX4-01) exists. No Phase 5 number has been seen. It governs the
+Phase 5 `make eval-tuning` run (`packages/eval/configs/tuning.toml`) and the Phase 5 `make eval`
+run (`packages/eval/configs/full.toml`), both on the revised catalog. It answers the Phase 4
+review findings COR-04 / P4-ML-06, P4-ML-01, P4-ML-02, P4-ML-03, P4-ML-04, P4-ML-07, P4-ML-09
+and P3-INT-06. Nothing below may change after the Phase 5 tuning run starts. A later change
+needs a new dated amendment, and the result under this one is still reported.
+
+**Commit protocol (P4-ML-09).**
+
+1. This amendment, both configs and the harness code are committed on their own, before the
+   tuning run. The commit message carries the SHA-256 of this section.
+2. The tuning run starts from that commit with a clean working tree. `tastegraph-eval run` now
+   refuses a non-preliminary config on a dirty tree unless `--allow-dirty` is passed.
+3. The defaults that the rules below select are committed on their own, before the evaluation
+   run, together with the tuning report that selected them. Then the evaluation run starts
+   from that commit with a clean tree.
+4. A re-run of either config at its commit gives the same rows byte for byte (MLR-07). In
+   Phase 5, every tuning run pins its exploration with a `set_exploration` event, so all runs
+   key their RNG the same way, and no run is compared with a result from other code.
+
+#### 1. Measurement changes (both configs)
+
+- **Schedule = the product (P4-ML-01, P2-COR-06).** 10 swipes, 12 pairs, **1** grid, then 17
+  feed cards (40 interactions). The API's `stage_targets` are `swipe=10,pair=12,grid=1`.
+  Checkpoints are at 5, 10, 15, 20, 23, 30 and 40.
+- **Headline budget = 23 (P4-ML-01).** Why 23:
+  - The product opens its recommendations page after Stage 3. That is after exactly
+    10 + 12 + 1 = 23 answers, for every user who reaches recommendations.
+  - Feed answers after that are optional, and with no real users their number is unknown.
+  - 40 described a schedule the product does not serve (4 grids).
+
+  Cell `metrics`, every gate, every ablation, every per-type comparison and both decision rules
+  below are read at 23. The other budgets are reported, never hidden:
+  - Pooled (`all`) paired comparisons at every budget give the learning curve of every
+    difference. RESULTS.md prints it as "Learning curve of the paired differences", which
+    shows where A (rocchio_mmr) leads early.
+  - Budget 20 is the brief's "P@10 at 20 interactions".
+  - Budget 40 is the end of the schedule.
+  - The tuning config reports pooled comparisons at 10, 23 and 40.
+- **Served diversity (COR-04 / P4-ML-06).**
+  - Every checkpoint list is `recommend(state, 24, 0.3)`.
+    `tastegraph_ml.defaults.DEFAULT_DIVERSITY` is the one constant behind the API route
+    default, the web client and `measure_diversity`.
+  - The diversity-0 list is kept as a secondary curve, `<metric>|div=0`.
+  - Facet recovery and pairwise accuracy still use `recommend(state, 500, 0)`, because they
+    score the ranking, not the page.
+  - Latency `recommend` samples are taken at 0.3.
+- **Category confound (P4-ML-02).** Every checkpoint also records three references:
+  - the within-category precision lift `catadj_precision@K`;
+  - the **category oracle**: the expected NDCG / precision of the best ranking that uses only
+    an item's category and the hidden relevance;
+  - the **liked-category ranker**: unseen items ranked by how often this session's answers were
+    positive about their category.
+
+  Every strategy is compared with both references on the same sessions (`comparisons` rows with
+  `baseline` `category_oracle` / `liked_category`). Each user's relevant-set concentration in
+  one category is reported (`relevant_top_category_share_median`).
+
+  **The G2 construction is not changed.** This ADR bans a super-category as a G1 mode's *only*
+  constraint. A G2 taste is a visual direction, not a category constraint, so the ban does not
+  apply. The concentration is now a measured threat (threat 9 below), not a banned
+  construction. A cross-category seed variant would redefine the population, so it is not
+  adopted.
+- **Statistics (P4-ML-07).**
+  - Every comparison and ablation row, per-type rows included, carries the taste-group cluster
+    CI.
+  - `dense_kmeans_k` goes from 24 to **48**, so G2 has up to 24 evaluation seed clusters (12
+    before) and G3 up to 24. Clusters under 3 items are dropped.
+  - The multi-membership group key for multimodal users is not implemented, so a multimodal
+    user still counts in its first mode's group. The cluster CIs of multimodal rows are
+    therefore still somewhat anti-conservative. The reports must say so.
+- **Fresh evaluation users (P3-INT-06).**
+  - `users.evaluation_salt = 5` is appended to every evaluation user's seed spawn key.
+  - Tuning users are unchanged.
+  - The evaluation taste pool is unchanged: the G1 parity split, the odd k-means seed clusters
+    and the 20 evaluation persona prompts.
+- **Unchanged.**
+  - The response model and every *(Proposed)* response default (except under rule L).
+  - The relevance definitions, the bootstrap settings, users per type (100 evaluation, 30
+    tuning) and replicates (5 / 2).
+  - The 9 Phase 2 gates. They are now read at budget 23.
+
+**Threat 9 (added): category confound.** In a furniture catalog, visual k-means clusters and
+CLIP text personas are partly product categories. A G2 taste is therefore partly "likes lamps",
+which a category label alone can learn. G2 numbers are read against the category references
+above. A strategy whose lead disappears against the liked-category ranker has learned category,
+not taste.
+
+#### 2. Tuning grid (tuning split only, `tuning.toml`)
+
+Every run except `tune_base` changes one setting and is compared, on the same users and
+replicates, with `tune_base`. `tune_base` is the served configuration: the hybrid space, the
+bundle PCA, `grid_pairwise` on, C's prune on, exploration 0.3. The re-mixed `w` runs are
+compared with `space_hybrid_w0.5`. Users are G1 + G2 tuning users of types unimodal,
+multimodal and noisy_20, 30 per type, with 2 replicates.
+
+| Strategy | Settings varied (one at a time) |
+|---|---|
+| A `rocchio_mmr` (P4-ML-03: never tuned before) | exploration 0.1 / 0.5 / 0.9; `gamma` 0.1 / 0.5 (default 0.25); `prior_mass` 0.5 / 2 (1); `pair_weight_total` 0.5 / 2 (1); evidence weights ×2; space siglip2 / dinov2 / hybrid w 0.25 / 0.5 / 0.75 |
+| B `bayes_bt` | exploration 0.1 / 0.5 / 0.9; `prior_var_w` 1 / 16 (4); PCA 32 / 128 (64); `grid_pairwise` off; evidence weights ×2; same spaces |
+| C `multifacet` | exploration; `prior_var_w`; PCA; `grid_pairwise`; weights ×2; spaces; merge / prune off; `merge_quantile` 0.75 / 0.99 (0.95); `min_like_share` 0.5 (0); `birth_quantile` 0.85; `facet_penalty` 1.75 (0) |
+| hybrid v2 | everything B and C get (its B and C parameter blocks move together); `facet_blend` 0 (0.5); `facet_selection` false (true) |
+
+A gets 7 runs on its own hyperparameters (the evidence weights included) and B gets 6.
+Both also get the 3 exploration runs and the 5 space runs, so A has 15 runs and B has 14
+(P4-ML-03). C has 20, because its segmentation parameters are also in the grid (rule C).
+
+#### 3. Rules for the defaults (tuning report, budget 23, applied mechanically)
+
+Notation: Δ is the `ablations` row `run − reference` with `user_type = all` at budget 23.
+"Improves" means the Δ paired 95% CI lower bound is above 0. "Non-inferior" means it is above
+−0.01, the Phase 3 margin. Facet recovery is the `multimodal_type_only.mean` of
+`tastegraph-eval analyze` on the tuning checkpoint, measured at session end. Each rule compares
+its candidates with `tune_base` alone. Interactions between adopted changes are not tested;
+the evaluation run measures their combination, and the reports must say so.
+
+- **Rule L: like-rate calibration (ADR-0007, P4-ML-04).** For each family, `tune_base`'s
+  realized swipe like-rate (`like_rate_checks`) must lie in **[0.10, 0.60]** for the
+  `unimodal` and `multimodal` types.
+  - *Why this band:* below 0.10, a 10-swipe Stage 1 yields about one like, which is too little
+    positive evidence for any learner. Above 0.60, a like carries little information. The band
+    is a design choice, not a measurement.
+  - *If a family is outside the band:* move its threshold one step toward the band. That is
+    `dense_tau_percentile` ±5 for G2 / G3 and `g1_tau` ±0.1 for G1. Then re-run the whole
+    tuning study once, and apply the other rules to the re-run.
+  - *If it is still outside:* keep the original response defaults and report the miss as a
+    limitation.
+- **Rule E: exploration, per strategy (P4-ML-03).** For strategy *s* and candidate
+  *e* ∈ {0.1, 0.5, 0.9}, *e* qualifies when all three hold:
+  - (a) G2 NDCG@24 improves;
+  - (b) G2 multimodal facet recovery is at least the 0.3 value minus 0.05 (C and hybrid only);
+  - (c) G2 ILD@24 (`cells`, user type `all`) is at least 0.9 times the 0.3 value.
+
+  *s*'s tuned exploration is the qualifying *e* with the largest mean Δ, or 0.3 if none
+  qualifies.
+  - **The shared served default** (`tastegraph_ml.ledger.DEFAULT_EXPLORATION`, one product
+    slider) is the *e* that qualifies for **both** `bayes_bt` and `hybrid` with the largest Δ
+    averaged over the two, or else stays 0.3. This is the Phase 3 rule.
+  - Every strategy is evaluated in `main` at the shared default, because that is what the
+    product serves.
+  - A strategy whose own tuned exploration differs from it (A, for example) also gets a
+    secondary evaluation run at its own value (`rocchio_own_exploration` in `full.toml`; only
+    the exploration value is filled in). That run is reported next to `main`, so A's
+    fair-baseline number is published too.
+- **Rule A: A's own hyperparameters (P4-ML-03).** Separately for `gamma`, `prior_mass`,
+  `pair_weight_total` and the evidence weights, the candidate that improves G2 NDCG@24 and is
+  non-inferior on G1 NDCG@24 becomes A's default. If two candidates qualify, the larger G2 mean
+  Δ wins.
+- **Rule P: prior variance (P4-ML-04).** For each of `bayes_bt`, `multifacet` and `hybrid`, a
+  candidate `prior_var_w` qualifies when two things hold:
+  - G2 NDCG@24 is non-inferior;
+  - the strategy's G2 predictive ECE (`predictive_calibration.ece`, user type `all`) is at
+    least 0.02 below `tune_base`'s (point estimates).
+
+  The qualifying candidate with the lowest ECE becomes the default. This is ADR-0004's first
+  remedy for B's over-confidence. If none qualifies, B's calibration stays a reported
+  limitation.
+- **Rule S / W: served space and hybrid weight (P4-ML-04).**
+  - SigLIP 2 replaces the hybrid as the served space if `space_siglip2` is non-inferior on G2
+    **and** G1 NDCG@24 for **both** `bayes_bt` and `hybrid`. That is equal quality at half the
+    dimension (768-d against 1,536-d). DINOv2 alone is reported, not a candidate.
+  - Otherwise the hybrid stays. Its `w` becomes 0.25 or 0.75 if that re-mix improves G2
+    NDCG@24 for both `bayes_bt` and `hybrid` against `space_hybrid_w0.5`, and is non-inferior
+    on G1. If both qualify, the larger averaged Δ wins.
+  - A change is applied by the pipeline / API owners (served space, or `HYBRID_W` and a
+    re-embed of the hybrid space). If it cannot be applied before the evaluation run, `main`
+    stays on the hybrid at 0.5, and the outcome is recorded as a pending product change.
+- **Rule C: C's segmentation (QA3-X06, the cheap pre-registered variants).** Among
+  `facet_prune_off`, `merge_q0.75`, `merge_q0.99`, `like_share_0.5`, `birth_q0.85` and
+  `facet_penalty_1.75`, a variant qualifies when two things hold:
+  - G2 multimodal facet recovery for `multifacet` rises by at least 0.05 over `tune_base`;
+  - `multifacet`'s G2 NDCG@24 is non-inferior.
+
+  The variant with the largest recovery gain is adopted for `multifacet`, and the same
+  parameter change for hybrid's C block. Otherwise C's defaults stay, and QA3-X06 stays a
+  reported limitation.
+- **Rule H: hybrid's own parameters.** `facet_blend = 0` or `facet_selection = false` is
+  adopted if it improves hybrid's G2 NDCG@24 and keeps G2 multimodal recovery at least
+  `tune_base`'s minus 0.05.
+- **Rule R: the remaining single settings.** PCA 32 / 128, `grid_unary` and `weights_x2` are
+  adopted per strategy if they improve G2 NDCG@24 and are non-inferior on G1 NDCG@24.
+
+**Fixed design choices, not tuned (P4-ML-04).**
+
+- **DINOv2 pooling** (CLS against mean-patch) is not tested. It needs a re-embedding of the
+  catalog, and the bundle holds only the CLS embeddings. The CLS token stays as a fixed design
+  choice. ADR-0002's "fixed by ablation" wording for pooling needs the same correction from its
+  owner.
+- **Also fixed:** the Thompson temperatures, the explore-share bounds, the EIG nodes and
+  shortlists, C's `birth_quantile` outside rule C, A's `alpha` / `beta` / MMR lambdas, and the
+  popularity baseline's parameters.
+- These stay *(Proposed)* and are named as such in the strategy docstrings.
+
+#### 4. Served-default decision rule (Phase 5 evaluation run)
+
+This is the Phase 3 rule, re-read at the new headline budget. It is applied mechanically to the
+Phase 5 `make eval` report, run `main`. `hybrid` is the served default **iff both** hold:
+
+1. **Non-inferior ranking.** The `comparisons` row `strategy = hybrid`, `baseline = bayes_bt`,
+   `family = g2_heldout`, `user_type = all`, `metric = ndcg@24`, **`budget = 23`** has a paired
+   95% CI lower bound **> −0.01**. That CI is the user-level percentile bootstrap (10,000
+   resamples, seed 7). The cluster CI is reported but does not enter the rule.
+2. **Facet recovery at least B's.** hybrid's G2 `multimodal`-type mean recovered-mode fraction
+   (`analysis.json`, run `main`, measured at session end) is **≥** `bayes_bt`'s, compared as
+   point estimates.
+
+Otherwise `bayes_bt` is the served default. Two results are reported next to the rule, without
+entering it:
+
+- the same comparison at budgets 10, 20 and 40, from the learning-curve table;
+- whether the chosen default passes its liked-category gate.
+
+#### 5. Gates (Phase 5 evaluation run)
+
+All gates are read at budget 23, with the rule `diff_ci_low_gt_0`. They form one Holm family.
+A failing gate is reported and is never re-tuned.
+
+- The 9 Phase 2 gates, unchanged: A beats random; B and C beat random and popularity; hybrid
+  beats random and popularity on G2 and G1; all on NDCG@24.
+- **New (P4-ML-02):** `bayes_bt`, `hybrid` and `rocchio_mmr` each beat the **liked-category**
+  ranker on G2 NDCG@24, paired on the same sessions.
+
+#### 6. Product decision recorded with this amendment (UX4-04)
+
+`bayes_bt` keeps one taste direction, and its profile says so honestly:
+
+- after likes in two or more catalog clusters, `profile().notes` carries "one overall taste:
+  your likes span *k* catalog clusters …";
+- `diagnostics()` reports `liked_clusters`.
+
+B's recommendations do not change, so no number moves. The rejected alternative was B
+reporting clustered facets while ranking with one vector, which would make a facet mute or
+boost a no-op (ADR-0004 amendment 2026-12-30, Phase 5). The web copy that shows this is the web
+owner's.
+
+## Note (Phase 5 re-review, 2026-12-30): measured lists versus served pages (review NEW-02)
+
+Not an amendment of the protocol; a statement of scope. The harness measures every metric on
+`Strategy.recommend` (at the served diversity 0.3, review COR-04). The API's served page
+builder (`services/api/src/tastegraph_api/serving.py`) then applies rules the harness does not
+model: the inactive mask, the family cap (at most 2 of one product family per 24 ranks, UX4-01)
+and category coverage (every 12 ranks shared across the liked categories, at most 6 of one
+category, UX4-04 / N1; ADR-0005 Phase 5 re-review amendment). The reported NDCG@24 and ILD@24
+are therefore measured before these rules. How often the rules fire and how much they change
+the metrics is not measured (TBD). The Evaluation page and ANALYSIS.md (caveat 9) say so.
+Modelling them in the harness is a Phase 6 option that would need its own pre-registration.
+
+## Results (seventh full run, 2026-12-30, Phase 5)
+
+Governed by the Phase 5 amendment above. Its lines 477–713 hash to
+`962759344904734b06debdf6ecf0011217b83c9083b132f24a05c466152e522a`, recomputed before the first
+Phase 5 run. The file's mtime was 09:47:41 CET; the first run started at 10:52:42 CET. Every
+edit since is below line 713.
+
+- **Setup.**
+  - Bundle `pv2-af83dde02a35` (3,465 items, the Phase 5 catalog revision).
+  - Code: git `13d3c88` plus the uncommitted Phase 5 tree, code hash `fe5dff08a865` for every
+    run, never changed mid-run.
+- **Protocol deviation.** Agents may not commit in Phase 5, so commit-protocol steps 1–3 were
+  not possible. Every run used `--allow-dirty` (`git_dirty: true`) and is identified by its
+  code hash and run key. Re-running the rows from a commit (step 4) is still open.
+- **Tuning** (`make eval-tuning`, tuning users). Each pass had 10,440 tasks, 27,000 sessions
+  and 0 errors.
+  - **First pass** (`901d62f5fd00`, `total=839.8s`): rule L failed. `tune_base`'s G1 `unimodal`
+    swipe like-rate was 0.0955, below 0.10. So `g1_tau` 0.5 → 0.4 in both configs, and the
+    study was re-run once.
+  - **Re-run** (`5ae05c0d1434`, `total=944.1s`): all like-rate checks pass (G1 unimodal 0.115).
+  - **Rules E, A, P, S / W, C, H and R adopt nothing.** The shared exploration default stays
+    0.3: `bayes_bt` at 0.1 gives +0.036 [−0.002, +0.076].
+  - `multifacet` and `hybrid` qualify at 0.1, so `full.toml` got the secondary run
+    `own_exploration`. A's own value is 0.3, so there is no `rocchio_own_exploration` run.
+  - Details are in ADR-0004, "Tuning-split ablations, fifth run", and
+    `docs/eval/tuning/rules.json`.
+- **Evaluation** (`make eval` with `--allow-dirty`): 19,000 tasks, 76,000 sessions, 0 errors,
+  `total=2574.5s`, run key `bc91abbd2044`. Fresh evaluation users (salt 5); G2 has 44 taste
+  groups.
+- **Gates: 12 of 12 pass at budget 23,** Holm p < 1e-4 for each.
+  - The smallest margin is `hybrid` > `popularity` on G1: +0.046 [0.039, 0.052].
+  - Over the liked-category ranker on G2: `bayes_bt` +0.113, `hybrid` +0.111,
+    `rocchio_mmr` +0.104.
+- **Ranking at 23 (G2 NDCG@24):** `bayes_bt` 0.232, `hybrid` 0.230, `multifacet` 0.224,
+  `rocchio_mmr` 0.206, `popularity` 0.135, `random` 0.028. G1: B, C and hybrid 0.118, A
+  0.111.
+  - Pooled `bayes_bt − rocchio_mmr` by budget: −0.002 at 5, +0.017 at 10, −0.001 at 15,
+    −0.007 at 20, +0.026 at 23, +0.067 at 30, +0.127 at 40.
+  - A is level with B or ahead at 15–20, and on G1 it is ahead at 10–20.
+- **Decision (section 4, applied mechanically):**
+  - **(1) holds:** `hybrid − bayes_bt` (G2, all types, NDCG@24, budget 23) is −0.0017
+    [**−0.0088**, +0.0054], n 900. The lower bound is above −0.01.
+  - **(2) holds:** G2 `multimodal` facet recovery is hybrid 0.387, B 0.325.
+  - **`hybrid` is the served default** (`services/api` settings and the compose fallback).
+    `bayes_bt` stays in the Lab. Exploration stays 0.3.
+  - **Reported, not deciding:**
+    - the cluster CI [−0.014, +0.010] (44 groups);
+    - the same comparison at 10: −0.011 [−0.017, −0.005];
+    - at 20: −0.008 [−0.013, −0.002];
+    - at 40: −0.017 [−0.026, −0.008];
+    - hybrid passes its liked-category gate.
+- **Category (threat 9):**
+  - The category oracle scores 0.328 on G2; B is −0.096 below it at 23 and +0.016 above it at
+    40.
+  - G2 `catadj_precision@10`: B 0.155, hybrid 0.158.
+  - The median G2 unimodal user has 72% of their relevant set in one category.
+- **Facets:** 453 of 500 G2 `multimodal` C sessions end with fewer facets than modes
+  (QA3-X06 stays a limitation). Rule C's prune-off variant raised tuning recovery by +0.128,
+  but failed NDCG non-inferiority.
+- **Secondary run** `own_exploration` (exploration 0.1): G2 NDCG@24 is C 0.246, hybrid 0.252.
+  It is descriptive and not paired with `main`.
+- **Commentary** is in [docs/eval/ANALYSIS.md](../eval/ANALYSIS.md). Comparisons with the
+  sixth run below are descriptive only: the catalog, schedule, budget, diversity, users and
+  `g1_tau` all changed.
 
 ## Results (sixth full run, 2026-12-30, Phase 3 gate)
 

@@ -29,7 +29,7 @@ def _pair(cosine: float) -> np.ndarray:
 
 def test_threshold_value_is_the_contact_sheet_choice() -> None:
     assert COSINE_STRICT == 0.96
-    assert dedupe.CODE_VERSION.startswith("dedupe/v4+")
+    assert dedupe.CODE_VERSION.startswith("dedupe/v5+")
 
 
 @pytest.mark.parametrize(

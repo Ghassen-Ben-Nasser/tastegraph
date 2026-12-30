@@ -1,8 +1,10 @@
 import { ABO_HOME_URL, CC_BY_URL, REPO_URL } from "@/lib/config";
+import { TAP_AREA } from "@/lib/utils";
 
 import { ShortcutSheetButton } from "./shortcut-sheet";
 
-const link = "underline decoration-1 underline-offset-2 hover:text-ink";
+// Inline links in running text: the tap area grows, the line does not (QA3-X15).
+const link = `underline decoration-1 underline-offset-2 hover:text-ink ${TAP_AREA}`;
 
 /** Attribution on every page (DESIGN.md 15; links per DATA_LICENSE.md). */
 export function SiteFooter() {

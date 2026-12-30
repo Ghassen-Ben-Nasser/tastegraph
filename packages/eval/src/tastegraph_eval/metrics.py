@@ -19,7 +19,12 @@ __all__ = [
     "FacetRecovery",
     "calibration",
     "catalog_coverage",
+    "category_adjusted_precision_at_k",
+    "category_codes",
+    "category_means",
     "dcg_at_k",
+    "expected_tiered_ndcg_precision",
+    "expected_tiered_values",
     "facet_precision_matrix",
     "facet_recovery",
     "interactions_to_threshold",
@@ -133,6 +138,95 @@ def pairwise_accuracy_detail(
         "tie_fraction": float(ties.mean()),
         "ranked_only": ranked_only,
     }
+
+
+# ----------------------------------------------------------- category confound (P4-ML-02)
+
+
+def category_codes(categories: Sequence[str]) -> NDArray[np.int64]:
+    """Integer code per item (codes follow the sorted category names)."""
+    _, inverse = np.unique(np.asarray(list(categories), dtype=object), return_inverse=True)
+    return np.asarray(inverse, dtype=np.int64).reshape(-1)
+
+
+def category_means(
+    codes: NDArray[np.int64], values: F64, available: NDArray[np.bool_] | None = None
+) -> F64:
+    """Per-category mean of ``values`` over ``available`` items (0 for a category with none).
+
+    Indexed by category code: ``out[c] = mean(values[i] for available i with codes[i] == c)``.
+    """
+    n_cat = int(codes.max()) + 1 if codes.size else 0
+    mask = np.ones(codes.shape[0], dtype=np.bool_) if available is None else available
+    total = np.bincount(codes[mask], weights=values[mask], minlength=n_cat)
+    count = np.bincount(codes[mask], minlength=n_cat).astype(np.float64)
+    return np.divide(total, count, out=np.zeros(n_cat, dtype=np.float64), where=count > 0)
+
+
+def category_adjusted_precision_at_k(
+    ranked: Sequence[int],
+    relevant: NDArray[np.bool_],
+    codes: NDArray[np.int64],
+    k: int,
+    available: NDArray[np.bool_] | None = None,
+) -> float:
+    """Within-category precision lift: ``(1/k) sum_{r<k} [rel(i_r) - q(cat(i_r))]``.
+
+    ``q(c)`` is the fraction of relevant items among the ``available`` items of category ``c``
+    (the precision of a uniformly random pick from that category). 0 means the list is no
+    better than choosing its categories and then picking at random inside them; the excess is
+    what the strategy learned *beyond* category. Missing slots count 0 (as in
+    :func:`precision_at_k`).
+    """
+    q = category_means(codes, relevant.astype(np.float64), available)
+    top = np.asarray(list(ranked)[:k], dtype=np.int64)
+    if top.size == 0:
+        return 0.0
+    lift = relevant[top].astype(np.float64) - q[codes[top]]
+    return float(lift.sum()) / k
+
+
+def expected_tiered_values(score: F64, values: F64, available: NDArray[np.bool_], k: int) -> F64:
+    """Expected ``values`` at ranks ``0..k-1`` when ``available`` items are ranked by ``score``.
+
+    Items are sorted by descending ``score``; items with equal scores (a tier) are in uniformly
+    random order, so every rank inside a tier has the tier's mean value in expectation. Returns
+    at most ``min(k, available.sum())`` entries.
+    """
+    rows = np.flatnonzero(available)
+    if rows.size == 0 or k <= 0:
+        return np.zeros(0, dtype=np.float64)
+    s = score[rows]
+    v = values[rows]
+    tiers, inverse = np.unique(-s, return_inverse=True)  # ascending -score = descending score
+    inverse = inverse.reshape(-1)
+    sizes = np.bincount(inverse, minlength=tiers.size)
+    means = np.bincount(inverse, weights=v, minlength=tiers.size) / sizes
+    out = np.repeat(means, sizes)[:k]
+    return np.asarray(out, dtype=np.float64)
+
+
+def expected_tiered_ndcg_precision(
+    *,
+    score_gain: F64,
+    score_rel: F64,
+    gains: F64,
+    relevant: NDArray[np.bool_],
+    available: NDArray[np.bool_],
+    k: int,
+) -> tuple[float, float]:
+    """Expected ``(NDCG@k, P@k)`` of two tiered rankings of the ``available`` items.
+
+    NDCG uses the ranking by ``score_gain`` and precision the ranking by ``score_rel`` (each
+    the best ranking of its kind for its metric). The ideal DCG is over ``available`` items, as
+    in :func:`ndcg_at_k`; ``E[NDCG] = E[DCG] / IDCG`` because the ideal is fixed.
+    """
+    eg = expected_tiered_values(score_gain, gains, available, k)
+    ideal = np.sort(gains[available])[::-1][:k]
+    idcg = float(np.sum(ideal / np.log2(np.arange(ideal.size) + 2.0)))
+    edcg = float(np.sum(eg / np.log2(np.arange(eg.size) + 2.0)))
+    er = expected_tiered_values(score_rel, relevant.astype(np.float64), available, k)
+    return (edcg / idcg if idcg > 0 else 0.0), float(er.sum()) / k
 
 
 def facet_precision_matrix(

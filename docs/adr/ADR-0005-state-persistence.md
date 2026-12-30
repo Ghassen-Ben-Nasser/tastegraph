@@ -273,6 +273,176 @@ are unchanged.
   - A full replay of 1,981 rows: 115.59 ms p50 (3 samples).
   - `POST …/lab` over 4 strategies with a 7-row catch-up each: 48.89 / 69.01 ms.
 
+## Amendment 2026-12-30 (Phase 5, api): version flips, inactive items, served checks
+
+Review findings COR-01, COR-02, COR-03 (api part), SEC-P4-02, UX4-01 (serving part) and COR-07.
+Code: `catalog_store.py`, `serving.py` (new), `service.py`, `insights.py`. Tests:
+`services/api/tests/test_phase5_fixes.py`. No migration, event kind or Strategy-protocol change.
+
+- **A version flip needs no restart (COR-01).**
+  - Hot reload: once loaded, `CatalogStore` reads a signature at most every
+    `TASTEGRAPH_CATALOG_REFRESH_S` seconds (default 30), in a background task that a request
+    starts. The signature is the active projections of the configured models plus an md5 of the
+    active item ids. If it changed, every space is reloaded and swapped in atomically. A space
+    that fails keeps its old catalog. 0 turns the check off.
+  - Migration: a session whose `embedding_model_version` is not loaded is served from its
+    model's loaded version. Its state is rebuilt by replaying its log there, and the session row
+    moves to the new version (`UPDATE sessions ... WHERE embedding_model_version = :old`). Pending
+    selections and memoised pages of the old version are dropped. The log is never rewritten.
+  - Tolerant replay (`replay_log`): an event on an item that the new version lacks, and an undo
+    that targets such an event, are replaced in the replay by a no-op `ServedEvent(k=0)`. This
+    is the public protocol only: a `ServedEvent` updates nothing but re-keys the RNG, so the seq
+    positions stay aligned.
+  - A stale replica: if the session's own version is still the active one in the database,
+    the process is the stale one. It starts a reload and answers 503 with `Retry-After: 1`
+    instead of moving the session back.
+  - Tests: `test_cor01_session_survives_a_version_flip_without_restart`,
+    `test_cor01_a_stale_replica_does_not_migrate_a_session_back`,
+    `test_cor01_items_missing_from_the_new_version_are_dropped_from_the_replay`,
+    `test_cor01_refresh_is_a_no_op_while_nothing_changed`.
+- **Inactive items replay but are never served (COR-02).**
+  - The loader no longer filters `items.is_active`. `LoadedCatalog.inactive` and `servable()`
+    mask the inactive items.
+  - Every served list is filtered: selections are refilled when the mask cuts them (a pair is
+    dropped if either side is inactive), recommendation pages are refilled, and onboarding
+    medoids and map points are masked. Memoised selections and pages that name an item
+    deactivated since are recomputed.
+  - `GET /v1/sessions/{id}`, `GET …/profile`, `GET …/explanation` and `GET …/lab` now decode
+    the state like the write paths. A state that cannot be rebuilt answers 503 on every
+    endpoint. A rebuilt snapshot is written back once ("repair", no `state_version` bump: it is
+    the same logical state).
+  - Tests: `test_cor02_deactivated_items_replay_but_are_never_served`,
+    `test_cor02_hot_deactivation_drops_inactive_items_from_memoised_pages`,
+    `test_cor02_get_session_reports_an_unrebuildable_state_like_the_other_endpoints`,
+    `test_cor02_read_requests_repair_the_snapshot_once`.
+- **The Lab's active entry is the served page (COR-03, api part).** `POST …/lab` returns the
+  memoised recommendation page itself for the active strategy, and computes overlap against it,
+  when the memo matches the request: same strategy, same `n`, same quantised diversity, and all
+  items servable. Otherwise it computes the page with the same page builder as
+  `GET …/recommendations`. `diversity` is quantised to 0.01 on both paths (the rounded value is
+  echoed back), so float noise cannot split them.
+  - The web client must still await the recommendations call before it calls compare (web
+    owner), or a compare that comes first computes its own page.
+  - Test: `test_cor03_lab_active_entry_is_the_served_page[7|8|9]`.
+- **Served checks for swipe and feed (SEC-P4-02).** With `TASTEGRAPH_STRICT_SERVED_CHECK`
+  (default true):
+  - a `swipe` must answer a card of a served swipe selection that has no live swipe yet;
+  - a `feed` event must name an item of a served recommendation page.
+
+  Otherwise the API answers 422 `not-served`. An undone swipe can be answered again. Tests:
+  `test_sec_p4_02_swipes_must_answer_a_served_card_once`,
+  `test_sec_p4_02_feed_events_must_answer_a_recommended_item`.
+- **Family cap on served pages (UX4-01, serving part; partly QA3-X02).**
+  - `serving.recommend_page` keeps at most 2 items of one design family per 24 ranks. The
+    family key is the lowercased brand plus the title, with a trailing " - variant" removed and
+    punctuation folded.
+  - Capped items are deferred and reconsidered first once a later window allows them. If the
+    catalog runs out, the page is filled with deferred items rather than served short.
+  - The first call asks the strategy for exactly `n`. Longer calls (at most 3) are made only
+    when the cap or the mask cut the page.
+  - Onboarding medoids skip families of more than 10 items.
+  - The cap is serving-side only. The offline evaluation calls `Strategy.recommend` directly,
+    so its metrics are measured before the cap: the served page can differ from the measured
+    list (review NEW-02; ADR-0007 Phase 5 re-review note).
+  - Tests: the `test_ux4_01_*` group.
+- **Draft bounds checked (COR-07).** `test_openapi_equivalence.py` now compares
+  `minLength` / `maxLength` / `minimum` / `maximum` / `maxItems` / `pattern` of every
+  parameter and schema property. The drift it found is fixed in the draft:
+  - `PostEventRequest.selection_id` maxLength 128;
+  - `UndoEdit.target_seq` maximum 2^53 - 1;
+  - the `item_id` path bounds.
+
+## Amendment 2026-12-30 (Phase 5 re-review, api): coverage on served pages, auth before the lock
+
+Additive serving behaviour; no change to the Strategy protocol, the event kinds, the
+migrations or the OpenAPI document.
+
+- **Category coverage on recommendation pages (UX4-04, N1).** `serving.recommend_page`
+  (the `GET …/recommendations` page and every Lab entry) now shares the first ranks across the
+  categories the user liked:
+  - `liked_groups(state)`: per category, the number of positive reactions (liked, saved,
+    pair won, grid picked; latest reaction per item, from the state's ledger) minus 0.5 per
+    pass on an item of that category. Categories with a weight of at least 2 take part;
+    coverage is active only when two or more do.
+  - Every block of 12 ranks gives each such category `floor(12 × weight / total)` slots (at
+    least 1, at most 6, the heaviest 12 categories), filled with that category's best-ranked
+    items; the rest of the block is filled in rank order; no category holds more than 6 per
+    block unless the block would otherwise run short. The family cap still holds, inactive
+    items are still never served, and items keep the strategy's order inside a block, with its
+    own score and reasoning.
+  - With coverage active the strategy is asked once for `max(240, 10 n)` items (capped at the
+    catalog). Without it (likes in at most one category), the page is built exactly as before:
+    one call with the requested size.
+  - Why passes count: after 7 passes on recommended chairs, a strategy's direction can flip to
+    another category and empty the categories the onboarding likes were in (N1). The pass
+    weight lowers the passed category's share; the other liked categories keep theirs.
+  - Measured on the real bundle with `services/api/scripts/coverage_check.py` (hybrid space,
+    two synthetic sessions, the same strategy state with coverage off and on). Lights + rugs
+    (3 lamp likes, a won rug pair, "both" on a rug and a lamp, 2 lamp grid picks), first 12:
+    hybrid 9 lighting / 0 rugs → 8 lighting / 3 rugs; B 9 lighting / 1 rug → 9 lighting /
+    3 rugs. Wood likes in five categories, then passes on the first chairs served (4 appeared):
+    B's first 12 went from 6 tables, 2 shelving, 2 media consoles, 2 cabinets, 0 beds to
+    3 each of table, shelving, cabinet and bed. Page build with coverage took 8.2 to 21.2 ms
+    (one sample each, on a shared machine).
+  - The offline evaluation does not apply this rule (nor the family cap): its metrics are
+    measured on `Strategy.recommend` (ADR-0007 Phase 5 re-review note, review NEW-02).
+  - Tests: `services/api/tests/test_phase5_round2.py` (`test_ux4_04_*`, `test_n1_*`,
+    `test_coverage_*`).
+- **Authentication before the session lock (NEW-01).** Every session endpoint now checks the
+  bearer token on its own short connection before it takes the per-session lock
+  (`SessionService.hold`). Requests with a wrong or missing token answer 401 without queueing
+  on the owner's lock, so they cannot use up its 16 waiter slots and cause a 429 for the token
+  holder. `_ctx` still checks the token inside the transaction. Cost: one indexed primary-key
+  read per request. Test: `test_new01_wrong_token_requests_cannot_exhaust_the_owners_lock`.
+- **Display titles and family keys (N5, N6, API side).** `ItemSummary.title` (and the image
+  alt text) drop a leading SKU number of 5 or more digits and unbalanced brackets
+  (`catalog_store.display_title`); family keys and ranking still use the stored title. The
+  serving family key also drops audience words ("kids", "children", "baby", …), so
+  "12-inch Kids' Wall Clock" joins the "12-inch Wall Clock" family for the serving cap. The
+  catalog-side parts (pipeline title cleaning, the dedupe family cap) are deferred to the next
+  catalog revision because they change the bundle and so the evaluation.
+
+## Amendment 2026-12-30 (Phase 5 verification, P5V-01): facet edits on top of coverage
+
+Additive serving behaviour; no change to the Strategy protocol, the event kinds, the
+migrations or the OpenAPI document.
+
+- **Problem.** With coverage on, each liked category's slots were fixed by its like count. A
+  facet that lines up with a category could not grow when the user boosted it (Profile
+  "Boost ×2"). Muting a facet left its category's guaranteed slots in place, and coverage
+  refilled them from items outside the facet.
+- **Rule** (`serving.facet_boosts`, read from the strategy's own `profile()`; built only when
+  the log holds a `mute_facet` or `boost_facet` event):
+  - **Boost.** Coverage stays on. Each liked category's weight and per-block cap are
+    multiplied by the mean boost of the facets behind its 12 best-ranked items (`facet_id`
+    of the strategy's `Scored` items; boosts relative to the least-boosted facet; an item
+    without a facet counts 1.0). The cap is at most a whole block. A boosted look can take more
+    than 6 of 12, and the other liked categories keep at least one slot per block.
+  - **Mute.** While any facet is muted, coverage is off. The page is the strategy's ranking
+    with the family cap and the inactive mask only, and the strategy already leaves the muted
+    facet out.
+  - Unmuting, undoing the edits, or boosting every facet alike gives plain coverage again. An
+    edit naming a facet the strategy does not know changes nothing here either.
+- **Rejected: coverage off for any edit.** This was the first fix. Against the full-catalog
+  stack, `profile-recs.spec.ts` "boosting a facet …" still failed 2 of 6 runs (`--repeat-each=3`,
+  no retries): share 0.125 → 0.125. A probe against the same stack showed why. With three facets,
+  coverage had given the smallest one 4 of 24; the boosted ranking alone gave it 3 (0.167 →
+  0.125). Turning coverage off removes the slots coverage had added, so a boost could lower its
+  facet's share. Offline it did not grow in 5 of 97 sessions (below).
+- **Measured** on bundle `pv2-af83dde02a35`, hybrid space, 24-item pages; the facet with the
+  smallest share is boosted ×2.
+  - Sessions seeded like the e2e helper: 12 likes in each of two categories and 12 passes in a
+    third, as feed verdicts on served pages, 6 category pairs × 16 seeds.
+    With the rule, share grew in 97 of 97 sessions (hybrid 32, multifacet 65).
+    Coverage off: 92 of 97 (4 same, 1 fell).
+  - The verifier's set-up: 12 lamp likes, 12 rug likes, 12 table passes in catalog order,
+    seeds 0 to 7; 4 of 8 gave two facets per strategy. Share grew in 4 of 4 with the rule
+    (`multifacet` and `hybrid`) and in 1 of 4 with the pre-fix coverage. Muting the lamp-heavy
+    facet left 0 lamps on the page with the rule. With the pre-fix coverage the 4 sessions
+    showed 4 lamps in all under `multifacet` and 10 under `hybrid`.
+  - A boosted page took a median of 24.3 ms (40 samples, shared machine).
+- Tests: `services/api/tests/test_phase5_verify.py` (`test_p5v01_*`).
+
 ## References
 
 - pgvector README: HNSW, `vector_cosine_ops`, "Indexing … expression indexing with partial indexes" for multiple dimensions in one column, the 2,000-dimension HNSW limit for `vector`. https://github.com/pgvector/pgvector

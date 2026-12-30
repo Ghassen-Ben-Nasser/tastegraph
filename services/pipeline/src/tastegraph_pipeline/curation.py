@@ -18,6 +18,18 @@ the frozen Phase 0 survey rule set, so the survey numbers do not move):
   title (the last product noun before a "with / for ..." clause) and, when it names a
   different fine category of the **same** super-category, uses that instead. Super-categories
   (and so the ADR-0001 caps) never change. Remaps are counted in the ingest manifest.
+* **Furniture / design-decor allowlist** (:func:`off_brief_reason`, Phase 5 catalog revision,
+  QA3-X01; scope decision in docs/DECISIONS_LOG.md "Phase 5 catalog revision"). The served
+  catalog is furniture, lighting, rugs and the design decor a designer styles a room with
+  (mirrors, wall art, vases, planters, clocks, candle holders, decorative baskets and
+  objects). Out: fine categories that are an accessory or a textile (picture / photo frames,
+  jewellery storage, artificial plants, throw pillows: textiles, like the curtains and
+  bedding ADR-0001 already rejects), plus title rules for utility goods that the type groups
+  and the keyword router let through (laundry, bath / shower, kitchen, storage containers,
+  camping, device mounts, utility lights, blank boards, pet goods, mats, alarm clocks). A
+  title rule matches anywhere in the lower-cased title and only fires when the title head
+  names no furniture noun (:data:`FURNITURE_GUARD`; "Sofa with Storage Basket" stays). Rules
+  marked unguarded fire regardless (a shower caddy "shelf" is still a shower caddy).
 """
 
 from __future__ import annotations
@@ -182,6 +194,142 @@ def override_category(category: str, super_category: str, title: str) -> str:
     return head
 
 
+OFF_BRIEF_CATEGORIES: dict[str, str] = {
+    "frame": "frame_accessory",
+    "storage": "jewelry_storage",
+    "plant": "artificial_plant",
+    "pillow": "textile_pillow",
+}
+"""Fine categories outside the furniture / design-decor scope (rule name per category).
+``storage`` is the fine category of ``JEWELRY_STORAGE`` (every member is a jewellery box,
+tree or tray); ``frame`` is picture / photo frames (the photo is the user's, and the shots
+carry printed brand inserts: "umi.", "eono"); a title whose head names a mirror stays."""
+
+FURNITURE_GUARD = re.compile(
+    r"\b(?:(arm)?chairs?|sofas?|couch(es)?|loveseats?|sectionals?|tables?|desks?|beds?|"
+    r"headboards?|dressers?|cabinets?|armoires?|wardrobes?|bookcases?|bookshel(f|ves)|"
+    r"stools?|benches|bench|ottomans?|consoles?|sideboards?|credenzas?|vanity|vanities|"
+    r"nightstands?|lamps?|chandeliers?|sconces?|pendants?|mirrors?|bistro|dining sets?)\b"
+)
+"""Furniture nouns that keep a listing when its title head names one (the guard of the
+off-brief title rules)."""
+
+OFF_BRIEF_RULES: tuple[tuple[str, str, bool], ...] = (
+    # (rule, regex on the lower-cased full title, guarded by FURNITURE_GUARD)
+    (
+        "frame_accessory",
+        r"\b(picture|photo|poster|collage|document|certificate|diploma) frames?\b|"
+        r"\bgallery (wall )?frames?\b|\binstax\b",
+        True,
+    ),
+    ("jewelry_makeup", r"\bjewel(le)?ry\b|\bmake-?up\b|\bcosmetics?\b|\bwatch box", True),
+    (
+        "bath_shower",
+        r"\b(shower|suction|shaving|toilet|soap|bath ?(rugs?|mats?)|bathroom (rack|shelf|"
+        r"shelves|tray|caddy|organi[sz]er)s?)\b",
+        False,
+    ),
+    (
+        "laundry_closet",
+        r"\b(laundry|ironing|drying racks?|clothes (rails?|airers?|drying)|rail clips?|"
+        r"(clothes|shirt|dress|velvet|coat|suit|trouser) hangers?|closet organi[sz]ers?|"
+        r"shoe organi[sz]ers?|(fabric|foldable|folding|portable) (closet|shelf|shelves|"
+        r"wardrobes?|organi[sz]ers?)|hanging (closet|wardrobe)|"
+        r"(heavy duty|steel|rolling|double rod)\b.*\bgarment|garment ra(ck|il)s? "
+        r"(on|with) (wheels|casters))",
+        False,
+    ),
+    (
+        "kitchen_utility",
+        r"\b(spice (racks?|organi[sz]ers?|jars?)|table ?mats?|placemats?)\b",
+        False,
+    ),
+    (
+        "storage_container",
+        r"^(?!.*\b(rattan|seagrass|wicker|woven|jute|braided|bamboo|wood(en)?|teak)\b).*"
+        r"\b(storage (bins?|box(es)?|bags?|baskets?|cubes?|organi[sz]ers?)|"
+        r"(shelf|wardrobe) organi[sz]ers?|fabric (storage|bins?)|"
+        r"space saver bags?|cd|dvd|binders?|wallets?|totes?|shopping (carts?|bags?|trolley)|"
+        r"insulated|coolers?|plastic)\b",
+        True,
+    ),
+    (
+        "camping_portable",
+        r"\b(camping|canopy chairs?|beach (and pool )?(lounge )?chairs?|pool lounge|"
+        r"(anti|zero)[- ]gravity|carry bag|folding garden)\b",
+        False,
+    ),
+    (
+        "device_mount",
+        r"\b(sit[- ]stand desktop|desktop converter|desk converter|universal mount|"
+        r"tv (wall )?mounts?|monitor arms?|key cabinet|lock box|security lock)\b",
+        False,
+    ),
+    (
+        "utility_light",
+        r"\b(dusk[- ]to[- ]dawn|high ?bay|ufo|led linear|work lights?|shop lights?|"
+        r"garage lights?|grill lights?|path lights?|solar)\b",
+        False,
+    ),
+    (
+        "blank_board",
+        r"\bblank\b|\b(chalk|white|cork|memo|bulletin) ?boards?\b",
+        True,
+    ),
+    ("pet_goods", r"\bpets?\b|\b(dog|cat) (beds?|bowls?|houses?|trees?|feeders?)\b", False),
+    (
+        "mat",
+        r"\b(sleep(ing)? mats?|training\b.*\bmats?|yoga mats?|door ?mats?|"
+        r"anti[- ]fatigue)\b",
+        False,
+    ),
+    ("alarm_clock", r"\b(alarm clocks?|digital (alarm )?clocks?)\b", False),
+    (
+        "bag_cart_bed_base",
+        r"\b((storage|garment|zipper(ed)?) bags?|shopping (baskets?|carts?|bags?|trolleys?)|"
+        r"(rolling|utility) carts?|box springs?|mattress foundations?|adjustable bed bases?)\b",
+        False,
+    ),
+)
+"""Off-brief title rules; first match wins. Chosen from the zero-shot logo / badge contact
+sheets of the served catalog (docs/data/pipeline_report.md, Phase 5 run): every rule names
+goods that appeared there (laundry boxes, spice racks, CD wallets, space-saver bags,
+shopping trolleys, camping chairs, a sit-stand desktop, a key cabinet, UFO high-bay lights,
+"Premium Roll Up Space Saver Bags", a training sleep mat, a PVC table mat, an alarm clock)."""
+_OFF_BRIEF_RX = tuple((name, re.compile(rx), guard) for name, rx, guard in OFF_BRIEF_RULES)
+
+
+FRAMED_ART = re.compile(
+    r"\b(art|print|reprint|photo of|photograph of|map|mosaic|sketch|painting|patent|"
+    r"blossoms?|botanical|canvas)\b|\bin \w+ frame\b",
+    re.IGNORECASE,
+)
+"""A ``frame`` listing whose ABO ``item_name`` names a picture is framed wall art (the keyword
+router files anything with "frame" under ``frame``: "Rivet Vintage Book Art Paris 11 x 14,
+Black Frame", "Modern Photo of Rocky Cliffs by Sea in Silver Frame"); it moves to
+``wall_art`` before the allowlist drops the remaining (empty) frames."""
+
+
+def framed_art_category(category: str, item_name: str) -> str:
+    """``wall_art`` for a framed picture filed under ``frame``, else ``category``."""
+    return "wall_art" if category == "frame" and FRAMED_ART.search(item_name) else category
+
+
+def off_brief_reason(category: str, title: str) -> str | None:
+    """The allowlist rule that keeps this listing out of the served catalog, or ``None``."""
+    head = title_head(title)
+    if category in OFF_BRIEF_CATEGORIES and not _MIRROR.search(head):
+        return OFF_BRIEF_CATEGORIES[category]
+    low = title.lower()
+    for name, rx, guarded in _OFF_BRIEF_RX:
+        if rx.search(low) and not (guarded and FURNITURE_GUARD.search(head)):
+            return name
+    return None
+
+
+_MIRROR = re.compile(r"\bmirrors?\b")
+
+
 def curate(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Apply both rules to normalized ingest rows (``product_type``, ``title``, ``category``,
     ``super_category``); return the kept rows (category possibly overridden, the original in
@@ -189,6 +337,8 @@ def curate(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, 
     excluded: collections.Counter[str] = collections.Counter()
     excluded_by_type: collections.Counter[str] = collections.Counter()
     remaps: collections.Counter[str] = collections.Counter()
+    off_brief: collections.Counter[str] = collections.Counter()
+    off_brief_by_category: collections.Counter[str] = collections.Counter()
     kept: list[dict[str, Any]] = []
     for row in rows:
         why = exclusion_reason(str(row["product_type"]), str(row["title"]))
@@ -197,9 +347,15 @@ def curate(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, 
             excluded_by_type[str(row["product_type"])] += 1
             continue
         new = override_category(str(row["category"]), str(row["super_category"]), str(row["title"]))
+        new = framed_art_category(new, str(row.get("item_name") or row["title"]))
         if new != row["category"]:
             remaps[f"{row['category']}->{new}"] += 1
             row = {**row, "category": new, "category_source": row["category"]}  # noqa: PLW2901
+        out = off_brief_reason(str(row["category"]), str(row["title"]))
+        if out is not None:
+            off_brief[out] += 1
+            off_brief_by_category[str(row["category"])] += 1
+            continue
         kept.append(row)
     return kept, {
         "excluded": sum(excluded.values()),
@@ -207,4 +363,7 @@ def curate(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, 
         "excluded_by_product_type": dict(excluded_by_type.most_common()),
         "category_overrides": sum(remaps.values()),
         "category_overrides_by_pair": dict(remaps.most_common()),
+        "off_brief_excluded": sum(off_brief.values()),
+        "off_brief_by_rule": dict(off_brief.most_common()),
+        "off_brief_by_category": dict(off_brief_by_category.most_common()),
     }

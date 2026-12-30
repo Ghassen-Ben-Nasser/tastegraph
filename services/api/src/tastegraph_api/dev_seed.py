@@ -19,7 +19,7 @@ import asyncio
 import json
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from tastegraph_api.db.engine import create_engine
 from tastegraph_api.db.vector import format_vector
@@ -27,7 +27,7 @@ from tastegraph_api.settings import Settings
 from tastegraph_ml import CatalogView
 from tastegraph_ml.testing import synthetic_catalog
 
-__all__ = ["SYNTHETIC_MODEL", "reset_catalog", "seed_catalog"]
+__all__ = ["SYNTHETIC_MODEL", "reset_catalog", "seed_catalog", "seed_embedding_version"]
 
 SYNTHETIC_MODEL = "synthetic/random-unit"
 """``embeddings.model`` written by :func:`tastegraph_ml.testing.synthetic_catalog`."""
@@ -91,60 +91,90 @@ async def seed_catalog(engine: AsyncEngine, catalog: CatalogView) -> None:
                 for item_id in ids
             ],
         )
-        model, version = catalog.embedding_model, catalog.embedding_model_version
+        await _insert_version(conn, catalog)
+
+
+async def seed_embedding_version(
+    engine: AsyncEngine, catalog: CatalogView, *, activate: bool = True
+) -> None:
+    """Add another embedding version of already-seeded items (a re-embedding backfill).
+
+    Writes ``catalog``'s embeddings and its ``pca`` / ``umap2d`` / ``kmedoids`` projections for
+    ``(catalog.embedding_model, catalog.embedding_model_version)``. With ``activate`` the
+    other versions' projections of the same model are deactivated in the same transaction:
+    exactly the pipeline's "flip the active version" step (ADR-0006).
+    """
+    async with engine.begin() as conn:
+        if activate:
+            await conn.execute(
+                text(
+                    "UPDATE projections SET is_active = false "
+                    "WHERE model = :model AND model_version <> :mv AND is_active"
+                ),
+                {"model": catalog.embedding_model, "mv": catalog.embedding_model_version},
+            )
+        await _insert_version(conn, catalog, active=activate)
+
+
+async def _insert_version(
+    conn: AsyncConnection, catalog: CatalogView, *, active: bool = True
+) -> None:
+    ids = catalog.item_ids
+    model, version = catalog.embedding_model, catalog.embedding_model_version
+    await conn.execute(
+        text(
+            "INSERT INTO embeddings (item_id, model, model_version, dim, vec) "
+            "VALUES (:item_id, :model, :mv, :dim, CAST(:vec AS vector))"
+        ),
+        [
+            {
+                "item_id": item_id,
+                "model": model,
+                "mv": version,
+                "dim": catalog.dim,
+                "vec": format_vector(catalog.embeddings[i].tolist()),
+            }
+            for i, item_id in enumerate(ids)
+        ],
+    )
+    medoids = set(catalog.medoid_indices.tolist())
+    for kind, coords in (
+        ("pca", catalog.reduced),
+        ("umap2d", catalog.umap_xy),
+        ("kmedoids", None),
+    ):
+        pid = (
+            await conn.execute(
+                text(
+                    "INSERT INTO projections (model, model_version, kind, version, n_items, "
+                    "is_active) VALUES (:model, :mv, :kind, :version, :n, :active) RETURNING id"
+                ),
+                {
+                    "model": model,
+                    "mv": version,
+                    "kind": kind,
+                    "version": catalog.projection_version,
+                    "n": catalog.size,
+                    "active": active,
+                },
+            )
+        ).scalar_one()
         await conn.execute(
             text(
-                "INSERT INTO embeddings (item_id, model, model_version, dim, vec) "
-                "VALUES (:item_id, :model, :mv, :dim, CAST(:vec AS vector))"
+                "INSERT INTO projection_points (projection_id, item_id, coords, cluster, "
+                "is_medoid) VALUES (:pid, :item_id, :coords, :cluster, :medoid)"
             ),
             [
                 {
+                    "pid": pid,
                     "item_id": item_id,
-                    "model": model,
-                    "mv": version,
-                    "dim": catalog.dim,
-                    "vec": format_vector(catalog.embeddings[i].tolist()),
+                    "coords": None if coords is None else coords[i].tolist(),
+                    "cluster": int(catalog.cluster_labels[i]) if coords is None else None,
+                    "medoid": coords is None and i in medoids,
                 }
                 for i, item_id in enumerate(ids)
             ],
         )
-        medoids = set(catalog.medoid_indices.tolist())
-        for kind, coords in (
-            ("pca", catalog.reduced),
-            ("umap2d", catalog.umap_xy),
-            ("kmedoids", None),
-        ):
-            pid = (
-                await conn.execute(
-                    text(
-                        "INSERT INTO projections (model, model_version, kind, version, n_items, "
-                        "is_active) VALUES (:model, :mv, :kind, :version, :n, true) RETURNING id"
-                    ),
-                    {
-                        "model": model,
-                        "mv": version,
-                        "kind": kind,
-                        "version": catalog.projection_version,
-                        "n": catalog.size,
-                    },
-                )
-            ).scalar_one()
-            await conn.execute(
-                text(
-                    "INSERT INTO projection_points (projection_id, item_id, coords, cluster, "
-                    "is_medoid) VALUES (:pid, :item_id, :coords, :cluster, :medoid)"
-                ),
-                [
-                    {
-                        "pid": pid,
-                        "item_id": item_id,
-                        "coords": None if coords is None else coords[i].tolist(),
-                        "cluster": int(catalog.cluster_labels[i]) if coords is None else None,
-                        "medoid": coords is None and i in medoids,
-                    }
-                    for i, item_id in enumerate(ids)
-                ],
-            )
 
 
 async def _main(args: argparse.Namespace) -> None:

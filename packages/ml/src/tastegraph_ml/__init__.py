@@ -5,6 +5,7 @@ helpers and the strategy registry. See ``docs/adr/ADR-0004-posterior-method.md``
 """
 
 from tastegraph_ml.catalog import CatalogView
+from tastegraph_ml.defaults import DEFAULT_DIVERSITY, DEFAULT_EXPLORATION
 from tastegraph_ml.errors import (
     CatalogMismatchError,
     CatalogValidationError,
@@ -69,6 +70,8 @@ from tastegraph_ml.types import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "DEFAULT_DIVERSITY",
+    "DEFAULT_EXPLORATION",
     "EVENT_KINDS",
     "SCORE_PART_PREFIX",
     "STRATEGY_NAMES",
