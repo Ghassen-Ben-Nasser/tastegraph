@@ -33,7 +33,7 @@ primary_region = "iad"   # placeholder region: same as Vercel's default function
   TASTEGRAPH_CLIENT_IP_HEADER = "fly-client-ip"
   TASTEGRAPH_TRUSTED_PROXY_HOPS = "2"
   # Exact origins, comma-separated: the Vercel production domain (and a custom domain if any).
-  TASTEGRAPH_CORS_ORIGINS = "https://tastegraph-delta.vercel.app"
+  TASTEGRAPH_CORS_ORIGINS = "https://tastegraph.gbncoretech.com,https://tastegraph-delta.vercel.app"
   TASTEGRAPH_MEDIA_BACKEND = "s3"
   # The R2 bucket's public URL, no trailing slash: an R2 custom domain (docs/DEPLOY.md §4.1;
   # r2.dev is rate-limited and meant for development). Its origin must equal the web's
