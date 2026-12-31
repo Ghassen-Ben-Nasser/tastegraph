@@ -9,6 +9,8 @@ import pytest
 
 from tastegraph_pipeline.blobstore import (
     IMMUTABLE_CACHE_CONTROL,
+    MEDIA_DIR_MODE,
+    MEDIA_FILE_MODE,
     LocalFSStore,
     S3Store,
     store_from_env,
@@ -32,6 +34,34 @@ def test_local_store(tmp_path: pathlib.Path) -> None:
     assert s.public_url(key) == "http://localhost:8000/media/img/0123456789abcdef/256.webp"
     s.put(key, b"data2", "image/webp")  # overwrite is atomic and allowed
     assert (tmp_path / key).read_bytes() == b"data2"
+
+
+def test_local_store_files_are_world_readable(tmp_path: pathlib.Path) -> None:
+    """The API serving /media may run as another user (uid 10001 in the api image, reading a
+    bind mount on a Linux host), so a put must not leave mkstemp's 0600 mode behind, whatever
+    the umask."""
+    s = LocalFSStore(tmp_path)
+    key = "img/0123456789abcdef/256.avif"
+    old_umask = os.umask(0o077)
+    try:
+        s.put(key, b"data", "image/avif")
+    finally:
+        os.umask(old_umask)
+    assert (tmp_path / key).stat().st_mode & 0o777 == MEDIA_FILE_MODE == 0o644
+    # The folders the put created must be traversable by that other user as well.
+    for d in (tmp_path / "img", tmp_path / "img/0123456789abcdef"):
+        assert d.stat().st_mode & 0o777 == MEDIA_DIR_MODE == 0o755
+
+
+def test_local_store_creates_a_missing_root_traversable(tmp_path: pathlib.Path) -> None:
+    root = tmp_path / "media"
+    old_umask = os.umask(0o077)
+    try:
+        LocalFSStore(root).put("img/ab/1.avif", b"x", "image/avif")
+    finally:
+        os.umask(old_umask)
+    for d in (root, root / "img", root / "img/ab"):
+        assert d.stat().st_mode & 0o777 == MEDIA_DIR_MODE
 
 
 class FakeClientError(Exception):

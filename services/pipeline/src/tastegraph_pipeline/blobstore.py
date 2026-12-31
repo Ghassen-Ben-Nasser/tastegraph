@@ -12,6 +12,7 @@ Selected by :func:`store_from_env` from ``TASTEGRAPH_MEDIA_BACKEND`` (``local`` 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -20,6 +21,9 @@ from typing import Any, Protocol
 
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 PUBLIC_PREFIX = "img/"
+# World-readable, like the public-read S3 objects: whoever serves /media must be able to read it.
+MEDIA_FILE_MODE = 0o644
+MEDIA_DIR_MODE = 0o755
 
 
 class BlobStore(Protocol):
@@ -50,8 +54,18 @@ class LocalFSStore:
         self, key: str, data: bytes, content_type: str, cache_control: str = IMMUTABLE_CACHE_CONTROL
     ) -> None:
         dest = self._path(key)
+        # mkdir honours the umask (0700 under 077), and the API must traverse these folders too.
+        created = [d for d in (dest.parent, *dest.parent.parents) if not d.exists()]
         dest.parent.mkdir(parents=True, exist_ok=True)
+        for d in created:
+            with contextlib.suppress(PermissionError):  # made meanwhile by another user
+                os.chmod(d, MEDIA_DIR_MODE)
         fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=".tmp-")
+        # mkstemp creates the file 0600. The media is public (served at /media, public-read on
+        # S3), and the API that serves it may run as another user: the api image runs as uid
+        # 10001, so on a Linux host a bind-mounted 0600 file owned by the seeding user is
+        # unreadable (PermissionError -> 500 -> every <img> falls back to "Image unavailable").
+        os.fchmod(fd, MEDIA_FILE_MODE)
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
         os.replace(tmp, dest)
