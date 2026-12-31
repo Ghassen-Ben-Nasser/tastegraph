@@ -36,7 +36,8 @@ export interface PlinthProps {
 /**
  * A white square tile with the object standing on it: the photo's own white background merges
  * into the plinth. LQIP blur-up first, full image fades in over `quick`; instant swap when
- * motion is reduced. Broken images keep the plinth and say so in words.
+ * motion is reduced. Broken images keep the plinth, an "image off" icon and the title; assistive
+ * tech hears "Image unavailable: <title>".
  */
 export function Plinth({
   item,
@@ -67,15 +68,26 @@ export function Plinth({
       data-testid="plinth"
     >
       <div
-        className={cn("absolute inset-[8%]", objectClassName)}
+        // A dimming class (e.g. a disliked rec) is for the photo; it would push the placeholder's
+        // caption below AA contrast, so the placeholder is drawn undimmed.
+        className={cn("absolute inset-[8%]", !failed && objectClassName)}
         data-testid="plinth-object"
         style={maxObjectPx ? { inset: `max(8%, calc((100% - ${maxObjectPx}px) / 2))` } : undefined}
       >
         {failed ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink-3">
+          // The only visible words are the title, so a wrapping control named "Prefer: <title>"
+          // still contains its visible label (WCAG 2.5.3); "Image unavailable" goes into the
+          // accessible name (and the hover tooltip) instead. Decorative uses stay hidden.
+          <div
+            role={decorative ? undefined : "img"}
+            aria-label={decorative ? undefined : `Image unavailable: ${item.title}`}
+            aria-hidden={decorative || undefined}
+            title={decorative ? undefined : "Image unavailable"}
+            className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink"
+            data-testid="plinth-unavailable"
+          >
             <ImageOff aria-hidden="true" className="size-5" strokeWidth={1.5} />
-            <span className="text-caption">Image unavailable</span>
-            {!decorative && <span className="line-clamp-2 text-caption text-ink-2">{item.title}</span>}
+            {!decorative && <span className="line-clamp-2 text-caption">{item.title}</span>}
           </div>
         ) : (
           <>

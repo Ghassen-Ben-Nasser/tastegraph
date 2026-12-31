@@ -61,6 +61,29 @@ test("Stage 3 with picks, and its interstitial", async ({ page, request }, info)
   await expectNoSeriousAxe(page, info, "interstitial-3");
 });
 
+test("broken images: the 'Image unavailable' placeholder on pairs, the grid and reacted recommendations", async ({ page, request }, info) => {
+  // Every image request fails (the inline LQIP data URLs never reach the network), so each
+  // plinth falls back to its placeholder inside the labelled pair buttons, grid tiles and cards.
+  await page.route("**/*", (route) =>
+    route.request().resourceType() === "image" ? route.fulfill({ status: 404, body: "" }) : route.fallback(),
+  );
+  const pair = await seedOneShortOf(request, "pair");
+  await adopt(page, pair);
+  await page.goto(`/s/${pair.id}/compare`);
+  await expect(tid(page, "pair").getByTestId("plinth-unavailable")).toHaveCount(2);
+  await expectNoSeriousAxe(page, info, "pair-broken-images");
+
+  const s = await seedSession(request, { grid: true });
+  await adopt(page, s);
+  await page.goto(`/s/${s.id}/recommendations`);
+  const cards = tid(page, "rec-card");
+  await expect(cards.nth(3).getByTestId("plinth-unavailable")).toBeVisible();
+  await cards.nth(0).getByRole("button", { name: "Like" }).click();
+  await cards.nth(2).getByRole("button", { name: /not for me/i }).click();
+  await expect(cards.nth(2).getByTestId("verdict-chip")).toHaveText(/Not for me/);
+  await expectNoSeriousAxe(page, info, "recommendations-broken-images");
+});
+
 test("recommendations: list, reacted cards, refresh nudge, why popover", async ({ page, request }, info) => {
   const s = await seedSession(request, { grid: true });
   await adopt(page, s);
