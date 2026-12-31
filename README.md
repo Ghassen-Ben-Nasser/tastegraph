@@ -1,5 +1,7 @@
 # Tastegraph
 
+[![CI](https://github.com/Ghassen-Ben-Nasser/tastegraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Ghassen-Ben-Nasser/tastegraph/actions/workflows/ci.yml)
+
 Tastegraph learns a designer's furniture taste from how they react to images. They swipe on
 pieces, choose between pairs and pick favourites from a grid. There are no style categories, no
 questionnaire and no hand-written rules. From those reactions it builds a taste profile the
