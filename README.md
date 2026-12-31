@@ -348,4 +348,4 @@ Product images and metadata come from the
 affiliated with the dataset's publishers. Attribution, model licenses and font licenses are in
 [`DATA_LICENSE.md`](DATA_LICENSE.md).
 
-Source code: MIT, see [`LICENSE`](LICENSE).
+Source code: all rights reserved, published for evaluation only; see [`LICENSE`](LICENSE). Contact me to license it.
