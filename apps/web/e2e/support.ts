@@ -42,10 +42,29 @@ export function sessionIdOf(page: Page): string {
   return m[1]!;
 }
 
+/**
+ * Let entrance motion settle so colours are measured at rest. A fixed pause is not enough
+ * against a real network (a late fetch re-keys the recs strip and replays its fade), so also
+ * wait, up to 3 s, until no element inside <main> is part-way through an opacity fade.
+ */
+export async function settleMotion(page: Page): Promise<void> {
+  await page.waitForTimeout(400);
+  await page
+    .waitForFunction(
+      () =>
+        ![...document.querySelectorAll("main *")].some((el) => {
+          const o = Number(getComputedStyle(el).opacity);
+          return o > 0.05 && o < 1;
+        }),
+      undefined,
+      { timeout: 3_000, polling: 100 },
+    )
+    .catch(() => undefined);
+}
+
 /** Serious and critical axe violations (WCAG 2.2 AA tags) on the page, or inside `include`. */
 export async function expectNoSeriousAxe(page: Page, info: TestInfo, name: string, include?: string) {
-  // Let entrance motion settle so colours are measured at rest.
-  await page.waitForTimeout(400);
+  await settleMotion(page);
   let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
   if (include) builder = builder.include(include);
   const result = await builder.analyze();

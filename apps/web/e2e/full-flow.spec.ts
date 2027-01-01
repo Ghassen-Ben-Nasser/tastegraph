@@ -3,7 +3,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-import { switchTo } from "./support";
+import { settleMotion, switchTo } from "./support";
 
 /**
  * Phase 2 gate: landing -> swipe 10 -> pairs -> grid -> recommendations -> profile edit (mute a
@@ -35,8 +35,7 @@ async function advanced(page: Page, id: string, before: string | null) {
 }
 
 async function axe(page: Page, info: TestInfo, name: string) {
-  // Let entrance motion settle so colours are measured at rest.
-  await page.waitForTimeout(400);
+  await settleMotion(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   const blocking = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   await info.attach(`axe-${name}`, { body: JSON.stringify(result.violations, null, 2), contentType: "application/json" });
