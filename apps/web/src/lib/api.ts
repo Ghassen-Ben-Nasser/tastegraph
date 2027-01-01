@@ -41,6 +41,9 @@ export type PairOutcome = PairEvent["outcome"];
 export type LabComparison = Schemas["LabComparison"];
 export type StrategyComparison = Schemas["StrategyComparison"];
 export type ClusterSummary = Schemas["ClusterSummary"];
+export type EarlyResultsChoice = Schemas["EarlyResultsChoice"];
+export type JourneyEventAccepted = Schemas["JourneyEventAccepted"];
+export type ExampleOrigin = Schemas["ExampleOrigin"];
 
 export type SwipeVerdict = SwipeEvent["verdict"];
 export type FeedVerdict = FeedEvent["verdict"];
@@ -247,6 +250,15 @@ export function createSessionApi(sessionId: string, token: string, baseUrl: stri
 
     getLab: () => unwrap(client.GET("/v1/sessions/{session_id}/lab", { params: { path } })),
 
+    /** Funnel event (journey_events): never touches the strategy state or the event log. */
+    logJourney: (choice: EarlyResultsChoice, clientTs: string = new Date().toISOString()) =>
+      unwrap(
+        client.POST("/v1/sessions/{session_id}/journey", {
+          params: { path },
+          body: { event: { kind: "early_results_choice", choice }, client_ts: clientTs },
+        }),
+      ),
+
     setStrategy: (strategy: StrategyName) =>
       unwrap(client.PUT("/v1/sessions/{session_id}/strategy", { params: { path }, body: { strategy } })).then(
         (value) => {
@@ -273,6 +285,9 @@ export function createPublicApi(baseUrl: string = API_URL) {
   const client = createTastegraphClient({ baseUrl });
   return {
     createSession: () => unwrap(client.POST("/v1/sessions", {})),
+    /** A fresh session of this visitor's own, pre-filled from the server's example fixture. */
+    createExampleSession: (origin: ExampleOrigin = "landing") =>
+      unwrap(client.POST("/v1/sessions/example", { body: { origin } })),
     getCatalogMap: () => unwrap(client.GET("/v1/catalog/map", {})),
     getItem: (itemId: string) => unwrap(client.GET("/v1/items/{item_id}", { params: { path: { item_id: itemId } } })),
     // The page's summary view: the same printed numbers, about a third of the gzipped bytes

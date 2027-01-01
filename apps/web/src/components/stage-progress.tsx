@@ -16,21 +16,28 @@ interface Segment {
  * Header rail: `1 Browse`, `2 Compare`, `3 Pick`, `Profile` (DESIGN.md 9.2). Stages and counts
  * come from the API's `progress`; nothing here hard-codes a target. Done segments are links only
  * when a route for them is passed in `hrefs`.
+ *
+ * `paused`: between stages, while the visitor still chooses whether to go on (the early-results
+ * screen): the stages before `current_stage` show as done and none as current (review UX-ER-05).
  */
 export function StageProgress({
   progress,
   hrefs = {},
+  paused = false,
 }: {
   progress: StageProgressData;
   hrefs?: Partial<Record<number, string>>;
+  paused?: boolean;
 }) {
   const current = progress.current_stage;
   const ordered = [...progress.stages].sort((a, b) => a.stage - b.stage);
+  const at = (stage: number): Segment["state"] =>
+    stage < current ? "done" : stage === current && !paused ? "current" : "future";
   const segments: Segment[] = [
     ...ordered.map((s) => ({
       stage: s.stage,
       label: STAGE_LABELS[s.mode],
-      state: (s.stage < current ? "done" : s.stage === current ? "current" : "future") as Segment["state"],
+      state: at(s.stage),
       href: hrefs[s.stage],
     })),
     {
@@ -40,9 +47,10 @@ export function StageProgress({
       href: hrefs[4],
     },
   ];
-  const active = ordered.find((s) => s.stage === current) ?? null;
-  const activeLabel = active ? STAGE_LABELS[active.mode] : "Profile";
-  const activeCount = countLabel(active);
+  const lastDone = [...ordered].reverse().find((s) => s.stage < current) ?? null;
+  const active = paused ? null : (ordered.find((s) => s.stage === current) ?? null);
+  const activeLabel = paused ? (lastDone ? STAGE_LABELS[lastDone.mode] : "Profile") : active ? STAGE_LABELS[active.mode] : "Profile";
+  const activeCount = paused ? (lastDone ? "done" : null) : countLabel(active);
 
   return (
     <nav aria-label="Progress" className="w-full">
@@ -84,7 +92,7 @@ export function StageProgress({
       </ol>
       {/* Mobile: "Browse, 6 of about 10" plus a 4-segment hairline bar */}
       <div className="flex flex-col gap-2 sm:hidden">
-        <p className="text-label font-medium text-ink" aria-current="step">
+        <p className="text-label font-medium text-ink" aria-current={paused ? undefined : "step"}>
           {activeLabel}
           {activeCount ? `, ${activeCount}` : ""}
         </p>

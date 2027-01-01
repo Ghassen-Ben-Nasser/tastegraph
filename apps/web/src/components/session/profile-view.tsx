@@ -19,6 +19,7 @@ import { useProfile } from "../profile/use-profile";
 import { SiteHeader } from "../site-header";
 import { EmptyState, ErrorPanel } from "../states/error-panel";
 import { Button, buttonVariants } from "../ui/button";
+import { ExampleNote, useIsExample } from "./example-note";
 import { SessionNav } from "./session-nav";
 import { StartButton } from "./start-button";
 import { useSessionApi } from "./use-session-api";
@@ -91,6 +92,7 @@ export function ProfileBody({
   const [map, setMap] = useState<CatalogMap | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const example = useIsExample(sessionId);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,11 +169,12 @@ export function ProfileBody({
     <div className="flex flex-col gap-12 lg:gap-16">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex max-w-[66ch] flex-col gap-3">
-          <ProfileTitle ref={heading} />
+          <ProfileTitle ref={heading} example={example} />
           <p className="text-body text-ink-2">
             Built from {profile.interaction_count} {profile.interaction_count === 1 ? "reaction" : "reactions"}. Edit
             anything below; recommendations follow.
           </p>
+          <ExampleNote sessionId={sessionId} />
         </div>
         <Button
           variant="outline"
@@ -271,10 +274,11 @@ export function ProfileBody({
   );
 }
 
-function ProfileTitle({ ref }: { ref: React.Ref<HTMLHeadingElement> }) {
+function ProfileTitle({ ref, example = false }: { ref: React.Ref<HTMLHeadingElement>; example?: boolean }) {
   return (
     <h1 ref={ref} tabIndex={-1} className="font-serif text-title font-normal text-ink focus:outline-none">
-      Your taste, so far
+      {/* An example clone is not the visitor's own taste (review UX-ER-07). */}
+      {example ? "An example taste profile" : "Your taste, so far"}
     </h1>
   );
 }

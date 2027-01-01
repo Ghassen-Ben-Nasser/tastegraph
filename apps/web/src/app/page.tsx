@@ -1,3 +1,4 @@
+import { ExampleLink } from "@/components/landing/example-link";
 import { LandingHeaderActions, ResumeLink } from "@/components/landing/resume-link";
 import { SalonHang } from "@/components/landing/salon-hang";
 import { StartButton } from "@/components/session/start-button";
@@ -25,11 +26,14 @@ export default function Home() {
               React to pieces of furniture. Tastegraph learns what you&apos;re drawn to from your choices alone,
               then shows you a map of your taste that you can edit.
             </p>
-            <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:gap-6">
+            {/* Links always sit below the CTA: the column narrows when the salon hang loads, and a
+                row that wrapped then would shift the layout (Lighthouse CLS). */}
+            <div className="mt-10 flex flex-col gap-4 sm:items-start sm:gap-6">
               <StartButton />
               {/* UX4-11: whole links wrap below the CTA instead of breaking over two lines. */}
               <div className="flex flex-wrap items-center gap-x-6 gap-y-4 sm:min-h-12" data-testid="landing-cta-links">
                 <ResumeLink className={TAP_AREA} />
+                <ExampleLink className={TAP_AREA} />
                 <a
                   href="#how-it-works"
                   className={cn(

@@ -39,6 +39,18 @@ export function createHandlers(backend: FakeBackend, baseUrl: string = API_URL) 
       return response.untyped(reply(failure ?? backend.createSession()));
     }),
 
+    http.post("/v1/sessions/example", async ({ request, response }) => {
+      const body = await request.json().catch(() => null);
+      const failure = record("POST", request, body);
+      return response.untyped(reply(failure ?? backend.createExampleSession(body)));
+    }),
+
+    http.post("/v1/sessions/{session_id}/journey", async ({ request, params, response }) => {
+      const body = await request.json();
+      const failure = record("POST", request, body);
+      return response.untyped(reply(failure ?? backend.postJourneyEvent(params.session_id, request.headers.get("Authorization"), body)));
+    }),
+
     http.get("/v1/sessions/{session_id}", ({ request, params, response }) => {
       const failure = record("GET", request, null);
       return response.untyped(reply(failure ?? backend.getSession(params.session_id, request.headers.get("Authorization"))));

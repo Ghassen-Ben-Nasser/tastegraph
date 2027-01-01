@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
-import { latestSession } from "@/lib/session-store";
+import { isExample, latestSession } from "@/lib/session-store";
 import { TAP_AREA, cn } from "@/lib/utils";
 
 const noop = () => () => {};
@@ -16,8 +16,19 @@ function useLatestSessionId(): string | null {
   );
 }
 
-/** Offered only when a resume token exists in this browser (DESIGN.md 9.1). */
-export function ResumeLink({ className, label = "Resume where you left off" }: { className?: string; label?: string }) {
+/**
+ * Offered only when a resume token exists in this browser (DESIGN.md 9.1). It opens the visitor's
+ * own latest session; with only an example clone stored it says so (`exampleLabel`).
+ */
+export function ResumeLink({
+  className,
+  label = "Resume where you left off",
+  exampleLabel = "Back to the example",
+}: {
+  className?: string;
+  label?: string;
+  exampleLabel?: string;
+}) {
   const id = useLatestSessionId();
   if (!id) return null;
   return (
@@ -25,7 +36,7 @@ export function ResumeLink({ className, label = "Resume where you left off" }: {
       href={`/s/${id}`}
       className={cn("rounded-control text-label font-medium whitespace-nowrap text-verdigris underline-offset-4 hover:underline", className)}
     >
-      {label}
+      {isExample(id) ? exampleLabel : label}
     </Link>
   );
 }
@@ -43,7 +54,7 @@ export function LandingHeaderActions() {
   const id = useLatestSessionId();
   return (
     <nav aria-label="Site" className="flex items-center gap-4" data-testid="landing-header-actions">
-      <ResumeLink label="Resume" className={TAP_AREA} />
+      <ResumeLink label="Resume" exampleLabel="Example" className={TAP_AREA} />
       {id && (
         <Link href={`/s/${id}/lab`} className={headerLink}>
           Lab

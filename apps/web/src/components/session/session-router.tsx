@@ -3,16 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ApiError } from "@/lib/api";
+import { ApiError, type StageProgressData } from "@/lib/api";
+import { earlyResultsPending } from "@/lib/early-results-store";
 import { forgetSession } from "@/lib/session-store";
 import { currentMode, stagePath } from "@/lib/stages";
 
 import { SkeletonPlinth } from "../plinth";
 import { SiteHeader } from "../site-header";
 import { ErrorPanel } from "../states/error-panel";
+import { earlyResultsStillDue } from "./journey-view";
 import { Button } from "../ui/button";
 import { StartButton } from "./start-button";
 import { useSessionApi } from "./use-session-api";
+
+/**
+ * Where a resume lands: the stage the API says is current, except that an unanswered
+ * early-results screen (after stage 1) is shown again first; it lives on /browse (review UX-ER-03).
+ */
+export function resumePath(sessionId: string, progress: StageProgressData): string {
+  if (earlyResultsPending(sessionId) && earlyResultsStillDue(progress)) return stagePath(sessionId, "swipe");
+  return stagePath(sessionId, currentMode(progress));
+}
 
 /** `/s/{id}`: resume at the stage the API says is current (`progress.current_stage`). */
 export function SessionRouter({ sessionId }: { sessionId: string }) {
@@ -26,7 +37,7 @@ export function SessionRouter({ sessionId }: { sessionId: string }) {
     let cancelled = false;
     session.api
       .getSession()
-      .then((s) => !cancelled && router.replace(stagePath(sessionId, currentMode(s.progress))))
+      .then((s) => !cancelled && router.replace(resumePath(sessionId, s.progress)))
       .catch((e: unknown) => {
         if (cancelled) return;
         const gone = e instanceof ApiError && e.sessionGone;

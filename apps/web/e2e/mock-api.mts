@@ -68,6 +68,9 @@ const server = createServer(async (req, res) => {
     const item = url.pathname.match(/^\/v1\/items\/([^/]+)$/);
     if (item && method === "GET") return send(res, backend.getItem(item[1]!));
     if (url.pathname === "/v1/sessions" && method === "POST") return send(res, backend.createSession());
+    if (url.pathname === "/v1/sessions/example" && method === "POST") {
+      return send(res, backend.createExampleSession((await readJson(req)) as Parameters<FakeBackend["createExampleSession"]>[0]));
+    }
 
     const m = url.pathname.match(/^\/v1\/sessions\/([^/]+)(\/.*)?$/);
     if (m) {
@@ -88,6 +91,10 @@ const server = createServer(async (req, res) => {
             ...(q.has("next_k") ? { next_k: Number(q.get("next_k")) } : {}),
           }),
         );
+      }
+      if (rest === "/journey" && method === "POST") {
+        const body = (await readJson(req)) as Parameters<FakeBackend["postJourneyEvent"]>[2];
+        return send(res, backend.postJourneyEvent(id, auth, body));
       }
       if (rest === "/profile" && method === "PATCH") {
         const body = (await readJson(req)) as Parameters<FakeBackend["editProfile"]>[3];

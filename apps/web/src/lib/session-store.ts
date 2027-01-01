@@ -39,9 +39,29 @@ function readAll(): StoredSession[] {
   }
 }
 
+/**
+ * Above MAX_SESSIONS, drop the oldest example clone first (never the one just saved, at index 0),
+ * so opening the example a few times never pushes the visitor's own session out (review UX-ER-02).
+ */
+function trim(sessions: StoredSession[]): StoredSession[] {
+  const kept = [...sessions];
+  const examples = new Set(exampleIds());
+  while (kept.length > MAX_SESSIONS) {
+    let drop = kept.length - 1;
+    for (let i = kept.length - 1; i > 0; i--) {
+      if (examples.has(kept[i]!.id)) {
+        drop = i;
+        break;
+      }
+    }
+    kept.splice(drop, 1);
+  }
+  return kept;
+}
+
 function writeAll(sessions: StoredSession[]): void {
   try {
-    storage()?.setItem(KEY, JSON.stringify(sessions.slice(0, MAX_SESSIONS)));
+    storage()?.setItem(KEY, JSON.stringify(trim(sessions)));
   } catch {
     // Quota exceeded or storage disabled: the session still works until the tab closes.
   }
@@ -61,11 +81,41 @@ export function touchSession(id: string, now: number = Date.now()): void {
   if (token) saveSession(id, token, now);
 }
 
+/**
+ * The session "Resume" opens: the visitor's own most recent one. An example clone is offered only
+ * when this browser has no session of its own (review UX-ER-02: peeking at the example must not
+ * take over Resume).
+ */
 export function latestSession(): StoredSession | null {
   const all = readAll().sort((a, b) => b.updatedAt - a.updatedAt);
-  return all[0] ?? null;
+  const examples = new Set(exampleIds());
+  return all.find((s) => !examples.has(s.id)) ?? all[0] ?? null;
 }
 
 export function forgetSession(id: string): void {
   writeAll(readAll().filter((s) => s.id !== id));
+}
+
+/** Sessions this browser cloned from the example (landing "See an example result"). */
+const EXAMPLE_KEY = "tastegraph.examples.v1";
+
+function exampleIds(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage()?.getItem(EXAMPLE_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markExample(id: string): void {
+  try {
+    storage()?.setItem(EXAMPLE_KEY, JSON.stringify([id, ...exampleIds().filter((x) => x !== id)].slice(0, MAX_SESSIONS)));
+  } catch {
+    // Storage full or disabled: the example still opens, without its note.
+  }
+}
+
+export function isExample(id: string): boolean {
+  return exampleIds().includes(id);
 }

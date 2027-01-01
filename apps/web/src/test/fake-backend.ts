@@ -122,6 +122,8 @@ export class FakeBackend {
   private lostResponses: { match: RegExp; times: number }[] = [];
   /** Every request seen, for assertions. */
   readonly log: { method: string; path: string; headers: Record<string, string>; body: unknown }[] = [];
+  /** `journey_events` rows (never part of a session's strategy log, as in the real API). */
+  readonly journey: { sessionId: string; kind: S["JourneyEventKind"]; payload: Record<string, unknown> }[] = [];
 
   constructor(options: FakeOptions = {}) {
     const base = (options.mediaBase ?? "http://localhost:8000").replace(/\/+$/, "");
@@ -447,6 +449,56 @@ export class FakeBackend {
     };
     this.sessions.set(s.id, s);
     return { status: 201, body: { session: this.sessionView(s), resume_token: s.token } };
+  }
+
+  /**
+   * `POST /v1/sessions/example`: a fresh session per call, filled like the real fixture (served +
+   * evidence rows): likes on chairs and lighting, passes on the rest, every stage target met, so
+   * the profile has two looks.
+   */
+  createExampleSession(body: S["CreateExampleSessionRequest"] | null = null): FakeReply<S["SessionCreated"]> {
+    const created = this.createSession();
+    if (created.status !== 201) return created;
+    const s = this.sessions.get((created.body as S["SessionCreated"]).session.id)!;
+    const liked = (i: number) => this.items[i]!.category === "chair" || this.items[i]!.category === "lighting";
+    const serve = (mode: S["InteractionMode"], ids: string[], k: number) =>
+      this.append(s, "served", { call: "select_next", mode, item_ids: ids, k, diversity: null });
+    let next = 0;
+    const take = () => this.items[next++ % this.items.length]!.id;
+    for (let n = 0; n < this.swipeTarget + 8; n++) {
+      const i = next;
+      const id = take();
+      serve("swipe", [id], 1);
+      this.append(s, "swipe", { kind: "swipe", item_id: id, verdict: liked(i) ? "like" : "dislike" });
+    }
+    for (let n = 0; n < this.pairTarget; n++) {
+      const left = take();
+      const right = take();
+      serve("pair", [left, right], 1);
+      this.append(s, "pair", { kind: "pair", left_id: left, right_id: right, outcome: "both" });
+    }
+    for (let n = 0; n < this.gridTarget; n++) {
+      const shown = Array.from({ length: 9 }, take);
+      serve("grid", shown, 9);
+      this.append(s, "grid", { kind: "grid", shown_ids: shown, picked_ids: shown.slice(0, 2) });
+    }
+    this.journey.push({
+      sessionId: s.id,
+      kind: "example_session_created",
+      payload: { kind: "example_session_created", origin: body?.origin ?? "landing", fixture: "fake", applied: 0, skipped: 0 },
+    });
+    return { status: 201, body: { session: this.sessionView(s), resume_token: s.token } };
+  }
+
+  /** `POST /v1/sessions/{id}/journey`: a funnel row; the session's log and state are untouched. */
+  postJourneyEvent(id: string, authorization: string | null, body: S["JourneyEventRequest"]): FakeReply<S["JourneyEventAccepted"]> {
+    const s = this.auth(id, authorization);
+    if ("status" in s) return s;
+    if (body?.event?.kind !== "early_results_choice" || !["refine", "skip"].includes(body.event.choice)) {
+      return problem(422, "validation", "Request validation failed");
+    }
+    this.journey.push({ sessionId: id, kind: body.event.kind, payload: { ...body.event } });
+    return { status: 201, body: { event_id: this.journey.length, kind: body.event.kind } };
   }
 
   getSession(id: string, authorization: string | null): FakeReply<S["Session"]> {
