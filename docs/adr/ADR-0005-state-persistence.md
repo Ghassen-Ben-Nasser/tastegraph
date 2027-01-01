@@ -443,6 +443,48 @@ migrations or the OpenAPI document.
   - A boosted page took a median of 24.3 ms (40 samples, shared machine).
 - Tests: `services/api/tests/test_phase5_verify.py` (`test_p5v01_*`).
 
+## Amendment 2026-12-31: example sessions and journey events (migration `0002_journey_events`)
+
+Context: visitors who stop after stage 1 never see a result. Two product changes need storage:
+an early-results screen after stage 1 whose choice ("refine" or "skip") is logged, and a landing
+link that opens a finished example session.
+
+- **Journey events live outside the strategy log.** The `events` log is replayed in full and
+  must stay gap-free (`seq == event_count + 1`), and its kinds must equal
+  `tastegraph_ml.EVENT_KINDS` (contract test). A UI choice is not evidence, so it goes in a new
+  append-only table `journey_events` (`id` identity, `session_id` FK with cascade, `ts`,
+  `client_ts`, `kind`, `payload` JSONB; `kind IN ('early_results_choice',
+  'example_session_created')` and `payload->>'kind' = kind`; an append-only trigger). Nothing
+  reads it to build state, so replay and strategy switches cannot change. The API role may
+  `SELECT, INSERT` only (`tastegraph_api.db.grants`, `infra/db/init/002_roles.sh`).
+  `POST /v1/sessions/{id}/journey` takes one choice per call, needs the session token and is
+  capped at 50 rows per session (`422 journey-event-limit`).
+- **Example sessions are fresh clones, never shared.** `POST /v1/sessions/example` creates a new
+  session for each visitor from a committed fixture (`tastegraph_api/example_fixture.json`: the
+  catalog bundle id, a seed, and 41 swipe/pair/grid reactions on active items). Each reaction is
+  written after a server-made `served` row that holds exactly its items, so the session passes
+  the served checks and its stored state equals a replay of its log, bit for bit (test). Keys:
+  `served:<uuid4 hex>:<seq>` for served rows and the new reserved prefix `example:<fixture id>:<seq>` for
+  the reactions, which clients cannot send. One visitor's edits cannot reach another's copy.
+- **Missing items.** Reactions on items that are no longer active are skipped and counted in the
+  journey row. If fewer than 80% remain, or none, the endpoint answers `503 example-unavailable`
+  and writes nothing; the landing link then suggests starting your own session. Regenerate the
+  fixture with `services/api/scripts/make_example_fixture.py --write` after a catalog rebuild
+  (`--check` prints the looks it gives).
+- **Rate limits.** The example endpoint draws from the session-creation bucket and a bucket of
+  its own (`TASTEGRAPH_EXAMPLE_RATE_PER_S` 0.1/s, burst 5), since it does about 80 writes in one
+  request. Every bucket is checked before any is charged, so a refused call costs nothing.
+- **Catalog version.** The fixture records the catalog it was made on. A clone on another
+  loaded version still works but logs a warning and counts
+  `tastegraph_example_catalog_mismatch_total` (same ids may cluster differently there).
+- **Journey cap.** `POST .../journey` checks the token, locks the session row
+  (`FOR NO KEY UPDATE`) and then counts, so the 50-row cap is exact under concurrent posts and a
+  session deleted meanwhile answers 401, not a failed FK insert.
+- **Measured** on bundle `pv2-af83dde02a35` (local full-catalog stack): 0 reactions skipped,
+  82 log rows; the default strategy `hybrid` gives 2 looks (sofas, linen upholstery; pendant
+  lights, brushed brass).
+- Tests: `services/api/tests/test_example_journey.py`.
+
 ## References
 
 - pgvector README: HNSW, `vector_cosine_ops`, "Indexing … expression indexing with partial indexes" for multiple dimensions in one column, the 2,000-dimension HNSW limit for `vector`. https://github.com/pgvector/pgvector

@@ -1059,3 +1059,34 @@ and tests per finding are in `docs/review/phase5-fixes.md`, section "Phase 5 ver
   TBD until the sustained-load check in DEPLOY.md §8 has run.
 - **Not re-run.** Docker Desktop was not answering and the shared disk was at 3.3 GiB free, so
   the prod stack was not brought up again after these changes (TBD).
+
+## 2026-12-31 — Early results after stage 1, example result on the landing page
+
+- **Why.** Evaluators stopped after the 10 swipes of stage 1 and never saw recommendations or a
+  profile.
+- **Early results.** The stage 1 → 2 pause now shows the top 6 recommendations (the same
+  `GET .../recommendations` and "Why this?"), the first look if one has formed, and two actions:
+  "Refine with quick comparisons" (stage 2, as before) and "Skip to my recommendations". The
+  recommendations page offers the open stage again ("Refine with quick comparisons" / "Refine
+  with a quick pick"), on mobile too. The later interstitials (2 → 3, 3 → done) are unchanged.
+- **Example result.** "See an example result →" on the landing page clones a pre-filled session
+  for each visitor (`POST /v1/sessions/example`) and opens its profile. Cloning per visitor was
+  chosen over a read-only shared session: every page then works as for any session, and nobody
+  can change what another visitor sees.
+- **Events.** Both actions are logged in a new `journey_events` table, not in the strategy
+  log, so replay, strategies and evaluation are untouched (ADR-0005 amendment 2026-12-31,
+  migration `0002_journey_events`). The deploy must run the migration before the new API serves.
+- **Not changed.** `packages/ml`, `packages/eval` and the strategies (`code_hash` fe5dff08a865).
+  Resuming a skipped session from the landing page still opens the current stage (Compare),
+  not the recommendations.
+- **Review follow-ups.** The early-results screen has no route of its own, so the browser
+  remembers it until the visitor picks Refine or Skip: a reload or a resume shows it again, and
+  /browse never serves swipes past the target meanwhile. On phones its two actions stick to the
+  bottom of the screen. The stage rail shows no current stage while the choice is open. An
+  example clone never takes over "Resume" from the visitor's own session, its profile is titled
+  "An example taste profile", and its note ("a sample set of reactions") shows on the
+  recommendations page too. The recommendations page drops "Keep browsing" while stage 2 or 3 is
+  open; its refine link is the way on. The journey-event cap is exact under concurrency (row lock
+  on the session), the example draws from its own small rate bucket (0.1/s, burst 5) and no
+  bucket is charged when another refuses, and the CI stack clones a fixture made on its
+  synthetic catalog (`TASTEGRAPH_EXAMPLE_FIXTURE`).

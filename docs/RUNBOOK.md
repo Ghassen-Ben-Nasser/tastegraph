@@ -318,6 +318,9 @@ weights (§1). The CI-sized fixture is `scripts/ci/seed_synthetic.py`:
   files and the same four spaces, with Gaussian vectors seeded by each image's SHA-256.
 - The thumbnails go to `data/derived/ci_seed/media`. `infra/docker-compose.ci.yml` mounts that
   directory in place of `data/media`, so a local run never mixes with a real seed.
+- `make e2e-stack-seed` then writes an example-session fixture made on that catalog
+  (`make_example_fixture.py --auto`) to `data/derived/ci_seed/example`, which the override
+  mounts and names in `TASTEGRAPH_EXAMPLE_FIXTURE`. It fails the job if fewer than two looks form.
 
 On the stack job, recommendations are therefore random by construction. The suite checks
 behaviour (journeys, persistence, resume, switching, accessibility, network failure), never
@@ -452,6 +455,46 @@ migration once as a release step:
 uv run alembic -c services/api/alembic.ini -x db_url=<owner URL> upgrade head
 ```
 
+`0002_journey_events` adds the `journey_events` table (early-results choices and example
+sessions; ADR-0005 amendment 2026-12-31). The grants step after it gives the API role
+`SELECT, INSERT` on it.
+
+### Example session fixture
+
+"See an example result" clones `services/api/src/tastegraph_api/example_fixture.json`. It names
+the catalog bundle it was built on. After a catalog rebuild, check it and, if needed, rebuild it
+against a seeded database:
+
+```bash
+TASTEGRAPH_DATABASE_URL=<url> uv run python services/api/scripts/make_example_fixture.py --check   # looks and skipped reactions
+TASTEGRAPH_DATABASE_URL=<url> uv run python services/api/scripts/make_example_fixture.py --write   # rewrite the fixture
+```
+
+If fewer than 80% of its reactions are on active items, the endpoint answers
+`503 example-unavailable` and the landing link suggests starting a session instead. If the
+loaded catalog version differs from the fixture's `catalog`, the API still clones it but logs
+`example fixture was made on another catalog` and counts
+`tastegraph_example_catalog_mismatch_total`: run `--check` against that catalog then.
+
+The e2e-stack job (`make e2e-stack-seed`) writes a fixture for its synthetic catalog with
+`make_example_fixture.py --write --auto --out <work>/example/example_fixture.json`; the CI
+compose override mounts it and sets `TASTEGRAPH_EXAMPLE_FIXTURE`.
+
+**Deploying the example and the journey events** (release checklist):
+
+1. Confirm the production API serves projection `pv2-af83dde02a35` (the fixture's `catalog`),
+   or run `make_example_fixture.py --check` against a database with the production catalog.
+   It must print two looks.
+2. Deploy the API first. Its release command (`tastegraph-migrate`) runs migration
+   `0002_journey_events` and re-applies the role grants for the new table.
+3. Smoke-test it: `POST /v1/sessions/example` answers 201 with 41 reactions, and
+   `POST /v1/sessions/<id>/journey` with that session's token answers 201.
+4. Only then deploy the web app. Shipped before the API, the landing link answers "Couldn't
+   open the example" and journey events are dropped (nothing else breaks).
+
+Funnel counts: a retried click can log the same choice twice, so count distinct sessions, e.g.
+`SELECT kind, payload->>'choice', count(DISTINCT session_id) FROM journey_events GROUP BY 1, 2`.
+
 ## 6. Troubleshooting
 
 Each row is a problem seen during this project, with its fix.
@@ -523,6 +566,7 @@ EOF
 | `TASTEGRAPH_LAB_WORKERS` | `2` | Threads of the Lab comparison pool. At most 2x this many comparisons are in flight; more are shed with 503 + Retry-After (review SEC-P2-01). |
 | `TASTEGRAPH_RETENTION_IDLE_DAYS` | `30` | `tastegraph-api-purge` deletes sessions idle for longer than this. |
 | `TASTEGRAPH_EVAL_REPORT_PATH` | unset | JSON served by `GET /v1/eval/report`. Unset: docs/eval/report.json of the source checkout. |
+| `TASTEGRAPH_EXAMPLE_FIXTURE` | unset | Fixture cloned by `POST /v1/sessions/example`. Unset: the committed example_fixture.json (made on the real catalog). The CI stack points it at a fixture made on its synthetic catalog. |
 | `TASTEGRAPH_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` |  |
 | `TASTEGRAPH_RATE_LIMIT_PER_S` | `20.0` |  |
 | `TASTEGRAPH_RATE_LIMIT_BURST` | `60` |  |
@@ -531,6 +575,8 @@ EOF
 | `TASTEGRAPH_SESSION_RATE_BURST` | `30` |  |
 | `TASTEGRAPH_LAB_RATE_PER_S` | `1.0` | Extra bucket for `POST .../lab` and `PUT .../strategy` (each replays up to max_session_events rows; review SEC-P2-01). |
 | `TASTEGRAPH_LAB_RATE_BURST` | `5` |  |
+| `TASTEGRAPH_EXAMPLE_RATE_PER_S` | `0.1` | Extra bucket for `POST /v1/sessions/example` (each clone writes ~80 log rows; on top of the session-creation bucket). |
+| `TASTEGRAPH_EXAMPLE_RATE_BURST` | `5` |  |
 | `TASTEGRAPH_TRUSTED_PROXY_HOPS` | `0` | Number of reverse proxies in front of the API that append to X-Forwarded-For. 0 = use the TCP peer. n = the n-th hop from the right, never a client-written one: 1 for one appending proxy whose own address is not appended (nginx, Render). Fly.io appends the app's own IP after the client's, so it needs 2 (fly.toml sets 2 as the fallback; review DS-P7-01). |
 | `TASTEGRAPH_CLIENT_IP_HEADER` | unset | Header the edge proxy sets to the client address (Fly.io: `fly-client-ip`, set in fly.toml). When set and present it is the rate-limit key; otherwise `TASTEGRAPH_TRUSTED_PROXY_HOPS` applies. Never set it when clients can reach the API without that proxy. docs/DEPLOY.md §8 checks it on the first deploy. |
 | `TASTEGRAPH_MAX_BODY_BYTES` | `65536` |  |
@@ -570,6 +616,7 @@ Notes on the rows without a description:
 | `POSTGRES_PORT`, `MINIO_PORT`, `MINIO_CONSOLE_PORT`, `API_PORT`, `WEB_PORT` | 5432, 9000, 9001, 8000, 3000 | published host ports |
 | `API_CPU_LIMIT`, `API_MEM_LIMIT`, `WEB_CPU_LIMIT`, `WEB_MEM_LIMIT` | 2, 2g, 1, 512m | container limits |
 | `CI_MEDIA_DIR` | required by the CI override | `infra/docker-compose.ci.yml` |
+| `CI_EXAMPLE_DIR` | required by the CI override (the synthetic example fixture) | `infra/docker-compose.ci.yml` |
 
 The dev compose file also passes `TASTEGRAPH_S3_*` to the api container. The API does not read
 them: it only builds URLs from `TASTEGRAPH_MEDIA_BASE_URL`, and uploads are the pipeline's job.

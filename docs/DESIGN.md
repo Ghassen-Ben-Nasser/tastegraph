@@ -387,6 +387,7 @@ The stages really are a sequence, so they are numbered. A horizontal rail in the
 
 - `role="navigation"` with `aria-label="Progress"`. Each segment is a link only when that stage is done (you can revisit the profile). The current one gets `aria-current="step"`.
 - Mobile: collapses to "Browse, 6 of about 10" plus a 4-segment hairline bar.
+- Paused: on the early-results screen (9.3) the visitor has not chosen to go on yet, so no segment is current: Browse shows as done, Compare as future, and the mobile line reads "Browse, done".
 
 ### 9.3 Stage 1: swipe deck
 
@@ -415,6 +416,7 @@ The stages really are a sequence, so they are numbered. A horizontal rail in the
 - The card is a `div role="group"` with `aria-roledescription="card"` and the item name as its label. Focus goes to the card on stage entry so arrow keys work at once.
 - Dwell time is captured from image `onLoad` to the reaction, and sent in the event.
 - Mobile: the card is full-width minus margins, and the buttons become a fixed bottom bar (3 equal-width targets, 56px tall, safe-area aware). Gestures are primary on touch.
+- Early results: when stage 1 ends, the deck gives way to "Good start. Here's what we have so far.": the top 6 recommendations with "Why this?", the first look if one has formed, then "Refine with quick comparisons" (primary) and "Skip to my recommendations" (outline). On mobile the two actions are a sticky bottom block (full width, safe-area aware) so they are on the first screen. The screen is remembered until answered: a reload of /browse or a resume shows it again instead of more swipes.
 
 ### 9.4 Stage 2: pair chooser
 
