@@ -45,19 +45,24 @@ export function sessionIdOf(page: Page): string {
 /**
  * Let entrance motion settle so colours are measured at rest. A fixed pause is not enough
  * against a real network (a late fetch re-keys the recs strip and replays its fade), so also
- * wait, up to 3 s, until no element inside <main> is part-way through an opacity fade.
+ * wait, up to 2 s, until no opacity inside <main> changes between two samples 100 ms apart.
+ * Elements that stay translucent on purpose do not hold it up.
  */
 export async function settleMotion(page: Page): Promise<void> {
   await page.waitForTimeout(400);
   await page
     .waitForFunction(
-      () =>
-        ![...document.querySelectorAll("main *")].some((el) => {
-          const o = Number(getComputedStyle(el).opacity);
-          return o > 0.05 && o < 1;
-        }),
+      () => {
+        const w = window as unknown as { __tgOpacity?: string };
+        const now = [...document.querySelectorAll("main *")]
+          .map((el) => getComputedStyle(el).opacity)
+          .join(",");
+        const still = w.__tgOpacity === now;
+        w.__tgOpacity = now;
+        return still;
+      },
       undefined,
-      { timeout: 3_000, polling: 100 },
+      { timeout: 2_000, polling: 100 },
     )
     .catch(() => undefined);
 }
