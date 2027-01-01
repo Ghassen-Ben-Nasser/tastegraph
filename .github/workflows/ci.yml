@@ -213,6 +213,7 @@ jobs:
       - if: failure()
         run: >-
           COMPOSE_PROJECT_NAME=tastegraph-e2e CI_MEDIA_DIR="$E2E_STACK_WORK/media"
+          CI_EXAMPLE_DIR="$E2E_STACK_WORK/example"
           docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml logs --tail 300
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -250,7 +251,7 @@ jobs:
       - run: make check-images
       - run: docker compose -f infra/docker-compose.yml config --quiet
       - run: >-
-          CI_MEDIA_DIR=/tmp/media
+          CI_MEDIA_DIR=/tmp/media CI_EXAMPLE_DIR=/tmp/example
           docker compose -f infra/docker-compose.yml -f infra/docker-compose.ci.yml config --quiet
       - run: docker compose -f infra/docker-compose.yml -f scripts/perf/docker-compose.perf.yml config --quiet
       # Production-mode stack (Phase 7): its secrets are required (`${VAR:?}`); dummy values

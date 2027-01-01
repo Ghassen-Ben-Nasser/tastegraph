@@ -10,7 +10,7 @@ in [`docs/RUNBOOK.md`](../docs/RUNBOOK.md). How the parts fit together is in
 |---|---|
 | `docker-compose.yml` | The local stack: Postgres 16 + pgvector, MinIO, API, web. `make up` runs `docker compose -f infra/docker-compose.yml up -d --build`. |
 | `docker-compose.prod.yml` | Production-mode stack, standalone (no dev mounts). Required secrets come from `.env.prod`. Migrations run in a one-shot `migrate` job. The API is DML-only, has 1 CPU / 1 GiB, and has no S3 credentials. Media is served by MinIO through the S3 backend. CORS is strict, docs are off, metrics need a token. `make up-prod / seed-prod / smoke-prod / down-prod`. |
-| `docker-compose.ci.yml` | Override for the CI and E2E stack: mounts the synthetic seed's media (`CI_MEDIA_DIR`) in place of `data/media`. Use it through `make e2e-stack`. |
+| `docker-compose.ci.yml` | Override for the CI and E2E stack: mounts the synthetic seed's media (`CI_MEDIA_DIR`) in place of `data/media`, and the example-session fixture made on that catalog (`CI_EXAMPLE_DIR`). Use it through `make e2e-stack`. |
 | `docker/api/Dockerfile` | API image: multi-stage uv build, runtime on `python:3.12-slim-bookworm`, user `app` (uid 10001), healthcheck on `/v1/health`. Installs only `tastegraph-api` and `tastegraph-ml`; the build fails if torch is importable. |
 | `docker/api/entrypoint.sh` | Runs `tastegraph-migrate` when `TASTEGRAPH_MIGRATE_ON_START=1`, then unsets `TASTEGRAPH_MIGRATION_DATABASE_URL` and execs the server. The command `tastegraph-migrate` itself is passed through untouched (Fly runs the ENTRYPOINT before `release_command`). |
 | `docker/api/migrate.sh` | `tastegraph-migrate` in the image: `alembic upgrade head` as the owner role when `TASTEGRAPH_MIGRATION_DATABASE_URL` is set, with retries. |

@@ -148,7 +148,7 @@ E2E_STACK_MINIO_PORT ?= 59000
 E2E_STACK_MINIO_CONSOLE_PORT ?= 59001
 E2E_STACK_API_PORT ?= 58000
 E2E_STACK_WEB_PORT ?= 53000
-E2E_STACK_ENV := COMPOSE_PROJECT_NAME=$(E2E_STACK_PROJECT) CI_MEDIA_DIR=$(E2E_STACK_WORK)/media \
+E2E_STACK_ENV := COMPOSE_PROJECT_NAME=$(E2E_STACK_PROJECT) CI_MEDIA_DIR=$(E2E_STACK_WORK)/media CI_EXAMPLE_DIR=$(E2E_STACK_WORK)/example \
 	POSTGRES_PORT=$(E2E_STACK_PG_PORT) MINIO_PORT=$(E2E_STACK_MINIO_PORT) MINIO_CONSOLE_PORT=$(E2E_STACK_MINIO_CONSOLE_PORT) \
 	API_PORT=$(E2E_STACK_API_PORT) WEB_PORT=$(E2E_STACK_WEB_PORT)
 # Extra `-f <file>` overrides for a local experiment (e.g. a different image); CI leaves it empty.
@@ -162,13 +162,17 @@ e2e-stack: ## CI job e2e-stack, locally: compose stack + synthetic seed + Playwr
 	$(MAKE) --no-print-directory e2e-stack-down
 
 e2e-stack-up: ## Build and start the E2E stack (waits for every healthcheck)
-	mkdir -p $(E2E_STACK_WORK)/media
+	mkdir -p $(E2E_STACK_WORK)/media $(E2E_STACK_WORK)/example
 	$(E2E_STACK_COMPOSE) up -d --build --wait --wait-timeout 300
 
 e2e-stack-seed: ## Load the synthetic catalog into the E2E stack, then wait for /v1/ready
 	TASTEGRAPH_DATABASE_URL=postgresql://tastegraph:tastegraph@localhost:$(E2E_STACK_PG_PORT)/tastegraph \
 		uv run python scripts/ci/seed_synthetic.py --work $(E2E_STACK_WORK) --media-dir $(E2E_STACK_WORK)/media \
 		--media-base-url http://localhost:$(E2E_STACK_API_PORT)/media
+	# The example session on the synthetic catalog (the committed fixture names real items).
+	TASTEGRAPH_DATABASE_URL=postgresql://tastegraph:tastegraph@localhost:$(E2E_STACK_PG_PORT)/tastegraph \
+		uv run python -I services/api/scripts/make_example_fixture.py --write --auto --check \
+		--out $(E2E_STACK_WORK)/example/example_fixture.json
 	uv run python scripts/ci/wait_ready.py http://localhost:$(E2E_STACK_API_PORT)/v1/ready --timeout 120
 
 e2e-stack-test: ## Playwright (desktop + mobile, one worker) against the E2E stack; visual baselines are e2e-linux's job

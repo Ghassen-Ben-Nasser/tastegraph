@@ -5,10 +5,15 @@
 # The E2E job seeds a synthetic catalog (scripts/ci/seed_synthetic.py: the real pipeline stages
 # on a generated ABO download, no 3.25 GB image archive, no model weights). Its thumbnails go to
 # CI_MEDIA_DIR, which replaces the data/media mount, so a local run never mixes synthetic media
-# with a real `make seed`. Use `make e2e-stack` rather than calling this by hand: it also picks a
-# compose project name and ports that do not collide with a running dev stack.
+# with a real `make seed`. `make e2e-stack-seed` also writes an example-session fixture made on
+# that catalog into CI_EXAMPLE_DIR (the committed one names real items; review QA-ER-01). Use
+# `make e2e-stack` rather than calling this by hand: it also picks a compose project name and
+# ports that do not collide with a running dev stack.
 services:
   api:
+    environment:
+      TASTEGRAPH_EXAMPLE_FIXTURE: /app/data/example/example_fixture.json
     volumes:
+      - ${CI_EXAMPLE_DIR:?set CI_EXAMPLE_DIR to the synthetic example fixture dir}:/app/data/example:ro
       - ${CI_MEDIA_DIR:?set CI_MEDIA_DIR to the synthetic seed media dir}:/app/data/media:ro
       - ../docs/eval:/app/docs/eval:ro
