@@ -197,6 +197,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         limiter=rt.limiter,
         session_limiter=rt.session_limiter,
         lab_limiter=rt.lab_limiter,
+        example_limiter=rt.example_limiter,
         metrics=rt.metrics,
         trusted_proxy_hops=settings.trusted_proxy_hops,
         client_ip_header=settings.client_ip_header,

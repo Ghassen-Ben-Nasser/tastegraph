@@ -50,7 +50,8 @@ WHERE to_regclass(format('public.%I', t)) IS NOT NULL \gexec
 SELECT format('GRANT %s ON TABLE %I TO %I', p, t, :'app_user')
 FROM (VALUES ('sessions', 'SELECT, INSERT, UPDATE, DELETE'),
              ('strategy_states', 'SELECT, INSERT, UPDATE'),
-             ('events', 'SELECT, INSERT')) AS g(t, p)
+             ('events', 'SELECT, INSERT'),
+             ('journey_events', 'SELECT, INSERT')) AS g(t, p)
 WHERE to_regclass(format('public.%I', t)) IS NOT NULL \gexec
 SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'app_user') \gexec
 SQL

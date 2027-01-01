@@ -183,6 +183,24 @@ async def create_session(
     return created
 
 
+@v1.post(
+    "/sessions/example",
+    tags=["sessions"],
+    operation_id="createExampleSession",
+    summary="Create a fresh, pre-filled example session for this visitor.",
+    status_code=201,
+    response_model=s.SessionCreated,
+    responses=problems(422, 429, 503),
+)
+async def create_example_session(
+    rt: RT, response: Response, body: s.CreateExampleSessionRequest | None = None
+) -> s.SessionCreated:
+    """A new session of the caller's own, filled from the committed example fixture."""
+    created = await rt.service.create_example_session(body or s.CreateExampleSessionRequest())
+    response.headers["Location"] = f"/v1/sessions/{created.session.id}"
+    return created
+
+
 @v1.get(
     "/sessions/{session_id}",
     tags=["sessions"],
@@ -266,6 +284,22 @@ async def post_event(
         response.status_code = 200
         response.headers["Idempotency-Replayed"] = "true"
     return accepted
+
+
+@v1.post(
+    "/sessions/{session_id}/journey",
+    tags=["interaction"],
+    operation_id="postJourneyEvent",
+    summary="Log a funnel event (no learner state changes).",
+    status_code=201,
+    response_model=s.JourneyEventAccepted,
+    responses=problems(401, 404, 422, 429, 503),
+)
+async def post_journey_event(
+    rt: RT, session_id: SessionIdPath, token: Token, body: s.JourneyEventRequest
+) -> s.JourneyEventAccepted:
+    """Append to ``journey_events`` (never replayed into a strategy state)."""
+    return await rt.service.log_journey(_session_id(session_id), token, body)
 
 
 @v1.get(

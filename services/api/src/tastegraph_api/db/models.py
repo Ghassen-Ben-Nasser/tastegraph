@@ -73,6 +73,12 @@ server-generated (``served:<request id>``) and ``request_hash`` hashes the reque
 EVENT_KINDS: tuple[str, ...] = INTERACTION_KINDS + EDIT_KINDS + SERVED_KINDS
 """Every ``events.kind``; equals ``tastegraph_ml.EVENT_KINDS`` (checked by the contract test)."""
 
+JOURNEY_KINDS: tuple[str, ...] = ("early_results_choice", "example_session_created")
+"""Kinds of ``journey_events``: product-funnel facts (what a visitor chose on the early-results
+screen, that an example session was cloned). They are **not** part of the strategy log: no
+``seq``, never passed to ``Strategy.update`` and never replayed, so they cannot change a
+strategy state (ADR-0005 amendment 2026-12-31)."""
+
 IMAGE_ROLES: tuple[str, ...] = ("main", "alternate")
 PROJECTION_KINDS: tuple[str, ...] = ("umap2d", "pca", "kmedoids")
 
@@ -314,4 +320,27 @@ class Event(Base):
         CheckConstraint("latency_ms IS NULL OR latency_ms >= 0", name="latency_nonnegative"),
         Index("ix_events_session_id_id", "session_id", "id"),
         Index("ix_events_ts", "ts"),
+    )
+
+
+class JourneyEvent(Base):
+    """Append-only funnel log row (``JOURNEY_KINDS``), outside the strategy log. UPDATE is
+    rejected by a DB trigger; rows go with their session (FK cascade, retention purge)."""
+
+    __tablename__ = "journey_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    ts: Mapped[datetime] = _timestamp()
+    client_ts: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(f"kind IN ({_sql_in(JOURNEY_KINDS)})", name="kind_valid"),
+        CheckConstraint("payload->>'kind' = kind", name="payload_kind"),
+        Index("ix_journey_events_session_id_id", "session_id", "id"),
+        Index("ix_journey_events_ts", "ts"),
     )

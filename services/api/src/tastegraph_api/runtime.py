@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tastegraph_api.catalog_store import CatalogStore
 from tastegraph_api.compute import ComputePool, SessionLocks
 from tastegraph_api.db.engine import create_engine
+from tastegraph_api.example import FIXTURE_PATH
 from tastegraph_api.insights import Insights
 from tastegraph_api.metrics import Metrics
 from tastegraph_api.ratelimit import TokenBucketLimiter
@@ -68,6 +69,7 @@ class Runtime:
             strict_served_check=self.settings.strict_served_check,
             pool=self.pool,
             locks=SessionLocks(self.settings.session_max_waiters),
+            example_fixture=self.settings.example_fixture or FIXTURE_PATH,
         )
         self._readiness: tuple[float, Readiness] | None = None
         self.insights = Insights(
@@ -83,6 +85,9 @@ class Runtime:
         )
         self.lab_limiter = TokenBucketLimiter(
             self.settings.lab_rate_per_s, self.settings.lab_rate_burst
+        )
+        self.example_limiter = TokenBucketLimiter(
+            self.settings.example_rate_per_s, self.settings.example_rate_burst
         )
 
     @classmethod

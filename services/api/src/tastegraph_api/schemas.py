@@ -35,11 +35,15 @@ from tastegraph_ml.defaults import DEFAULT_DIVERSITY
 __all__ = [
     "CatalogMap",
     "ClusterSummary",
+    "CreateExampleSessionRequest",
     "CreateSessionRequest",
+    "EarlyResultsChoice",
+    "EarlyResultsChoiceEvent",
     "EmbeddingModelName",
     "EmbeddingSpace",
     "EvalReport",
     "EventAccepted",
+    "ExampleOrigin",
     "Explanation",
     "Facet",
     "FeedEvent",
@@ -52,6 +56,9 @@ __all__ = [
     "ItemImage",
     "ItemReaction",
     "ItemSummary",
+    "JourneyEventAccepted",
+    "JourneyEventKind",
+    "JourneyEventRequest",
     "LabCompareRequest",
     "LabComparison",
     "LabState",
@@ -259,6 +266,64 @@ class SessionCreated(BaseModel):
         min_length=32,
         description="Shown once. Send as `Authorization: Bearer <token>` on session endpoints.",
     )
+
+
+class ExampleOrigin(StrEnum):
+    """Where a visitor asked for an example session (logged with ``example_session_created``)."""
+
+    LANDING = "landing"
+
+
+class CreateExampleSessionRequest(BaseModel):
+    """Body of ``POST /v1/sessions/example`` (optional)."""
+
+    model_config = _FORBID
+
+    origin: ExampleOrigin = Field(
+        default=ExampleOrigin.LANDING, description="The page the visitor came from."
+    )
+
+
+# ---------------------------------------------------------------------------------- journey
+
+
+class JourneyEventKind(StrEnum):
+    """Funnel events, logged apart from the strategy log (never replayed; ADR-0005)."""
+
+    EARLY_RESULTS_CHOICE = "early_results_choice"
+    EXAMPLE_SESSION_CREATED = "example_session_created"
+
+
+class EarlyResultsChoice(StrEnum):
+    """The action taken on the early-results screen after stage 1."""
+
+    REFINE = "refine"
+    SKIP = "skip"
+
+
+class EarlyResultsChoiceEvent(BaseModel):
+    """The visitor chose to refine with comparisons or to skip to recommendations."""
+
+    model_config = _FORBID
+
+    kind: Literal["early_results_choice"]
+    choice: EarlyResultsChoice
+
+
+class JourneyEventRequest(BaseModel):
+    """Body of ``POST /v1/sessions/{session_id}/journey``."""
+
+    model_config = _FORBID
+
+    event: EarlyResultsChoiceEvent
+    client_ts: datetime | None = Field(default=None, description="Client clock time.")
+
+
+class JourneyEventAccepted(BaseModel):
+    """A logged funnel event (no strategy state changed)."""
+
+    event_id: int = Field(ge=1)
+    kind: JourneyEventKind
 
 
 # ------------------------------------------------------------------------------------ items

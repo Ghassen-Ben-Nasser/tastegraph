@@ -30,6 +30,9 @@ export type ContractChecks = [
   Assert<Equals<(typeof LOG_EVENT_KINDS)[number], Schemas["LogEventKind"]>>,
   Assert<Equals<Schemas["SelectionSlot"], "coverage" | "uncertainty" | "exploit" | "explore">>,
   Assert<Equals<Schemas["InteractionMode"], "swipe" | "pair" | "grid" | "feed">>,
+  // journey_events kinds (tastegraph_api.db.models.JOURNEY_KINDS): never in the strategy log.
+  Assert<Equals<Schemas["JourneyEventKind"], "early_results_choice" | "example_session_created">>,
+  Assert<Equals<Extract<Schemas["JourneyEventKind"], Schemas["LogEventKind"]>, never>>,
   Assert<Equals<Schemas["EmbeddingModelName"], "siglip2-base" | "dinov2-base" | "hybrid">>,
   Assert<Equals<Schemas["ProfileEdit"]["kind"], Exclude<Schemas["LogEventKind"], Schemas["InteractionMode"] | "served">>>,
   Assert<Equals<Schemas["InteractionEvent"]["kind"], Schemas["InteractionMode"]>>,

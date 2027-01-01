@@ -38,9 +38,11 @@ DRAFT: dict[str, Any] = yaml.safe_load(
 
 IMPLEMENTED: tuple[tuple[str, str], ...] = (
     ("/v1/sessions", "post"),
+    ("/v1/sessions/example", "post"),
     ("/v1/sessions/{session_id}", "get"),
     ("/v1/sessions/{session_id}/next", "get"),
     ("/v1/sessions/{session_id}/events", "post"),
+    ("/v1/sessions/{session_id}/journey", "post"),
     ("/v1/sessions/{session_id}/profile", "get"),
     ("/v1/sessions/{session_id}/profile", "patch"),
     ("/v1/sessions/{session_id}/recommendations", "get"),

@@ -54,6 +54,17 @@ class Metrics:
             ("kind", "strategy"),
             registry=self.registry,
         )
+        self.journey_events_total = Counter(
+            "tastegraph_journey_events_total",
+            "Funnel events appended to journey_events (early-results choice, example sessions)",
+            ("kind",),
+            registry=self.registry,
+        )
+        self.example_catalog_mismatch = Counter(
+            "tastegraph_example_catalog_mismatch_total",
+            "Example sessions cloned from a fixture made on another catalog version (review R4)",
+            registry=self.registry,
+        )
         self.idempotent_replays = Counter(
             "tastegraph_idempotent_replays_total",
             "Requests answered from the idempotency record",

@@ -69,6 +69,48 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /v1/sessions/example:
+    post:
+      tags: [sessions]
+      operationId: createExampleSession
+      summary: Create a fresh, pre-filled example session for this visitor.
+      description: |
+        Added 2026-12-31 (ADR-0005 amendment "example sessions and journey events"; additive).
+        Behind the landing page's "See an example result". Every call creates a **new** session
+        of the caller's own (clone per visitor), so no visitor can change what another sees. The
+        session is filled from a committed, deterministic fixture (a fixed seed plus swipes,
+        pairs and a grid on catalog items) through the normal log: for each reaction a `served`
+        row (what the example showed) and the evidence row, both applied with
+        `Strategy.update`, so replaying the log reproduces the state bit-for-bit. Reactions on
+        items the loaded catalog cannot serve are skipped; if too few remain, the call fails
+        with `503 example-unavailable` and writes nothing. An `example_session_created` journey
+        event (with `origin`) is logged in the same transaction. Rate-limited like
+        `POST /v1/sessions`, plus a small bucket of its own (one call writes ~80 log rows); a
+        call any bucket refuses takes nothing from the others.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateExampleSessionRequest' }
+            examples:
+              default:
+                value: { origin: landing }
+      responses:
+        '201':
+          description: Example session created (same body as `POST /v1/sessions`).
+          headers:
+            Location:
+              schema: { type: string }
+              example: /v1/sessions/2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionCreated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /v1/sessions/{session_id}:
     parameters:
       - $ref: '#/components/parameters/SessionId'
@@ -221,6 +263,45 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/VersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /v1/sessions/{session_id}/journey:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [interaction]
+      operationId: postJourneyEvent
+      summary: Log a funnel event (no learner state changes).
+      description: |
+        Added 2026-12-31 (additive). Appends to `journey_events`, an append-only table beside the
+        strategy log: the row has no `seq`, is never passed to `Strategy.update` and is never
+        replayed, so it cannot change any strategy state. Clients may log
+        `early_results_choice` (refine with comparisons, or skip to recommendations, on the
+        screen after stage 1); `example_session_created` is written by the server only. At most
+        50 journey events per session (`422 journey-event-limit` beyond). No `Idempotency-Key`:
+        a duplicate only adds one more funnel row.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JourneyEventRequest' }
+            examples:
+              skip:
+                value:
+                  event: { kind: early_results_choice, choice: skip }
+                  client_ts: '2026-12-31T10:00:00Z'
+      responses:
+        '201':
+          description: Logged.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/X-Request-ID' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JourneyEventAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -858,6 +939,52 @@ components:
           minimum: 0
           maximum: 9007199254740991
           description: RNG seed; random if omitted. Stored so replays are deterministic.
+    ExampleOrigin:
+      type: string
+      description: Where a visitor asked for an example session (logged with `example_session_created`).
+      enum: [landing]
+    CreateExampleSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        origin:
+          $ref: '#/components/schemas/ExampleOrigin'
+          description: The page the visitor came from. Defaults to `landing`.
+    JourneyEventKind:
+      type: string
+      description: |
+        Every `journey_events.kind` (mirrors `tastegraph_api.db.models.JOURNEY_KINDS` and the DB
+        `kind_valid` CHECK). Funnel facts outside the strategy log: never replayed.
+        `early_results_choice` is posted by clients; `example_session_created` (payload
+        `origin`, `fixture`, `applied`, `skipped`) is written by `POST /v1/sessions/example`.
+      enum: [early_results_choice, example_session_created]
+    EarlyResultsChoice:
+      type: string
+      description: The action taken on the early-results screen after stage 1.
+      enum: [refine, skip]
+    EarlyResultsChoiceEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, choice]
+      properties:
+        kind: { const: early_results_choice }
+        choice: { $ref: '#/components/schemas/EarlyResultsChoice' }
+    JourneyEventRequest:
+      type: object
+      additionalProperties: false
+      required: [event]
+      properties:
+        event: { $ref: '#/components/schemas/EarlyResultsChoiceEvent' }
+        client_ts:
+          type: [string, 'null']
+          format: date-time
+          description: Client clock time.
+    JourneyEventAccepted:
+      type: object
+      required: [event_id, kind]
+      properties:
+        event_id: { type: integer, minimum: 1 }
+        kind: { $ref: '#/components/schemas/JourneyEventKind' }
     EmbeddingSpace:
       type: object
       required: [name, model, model_version, dim]

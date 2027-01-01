@@ -1,0 +1,280 @@
+{
+ "id": "living-room-2026-12-31",
+ "catalog": "pv2-af83dde02a35",
+ "seed": 20261231,
+ "reactions": [
+  {
+   "kind": "swipe",
+   "item_id": "B07B4DB68P",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07BWJCZJW",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07DTLWMPR",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HZ5RM1D",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07DBG898M",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07B4VGZ7W",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HK5MXZ3",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HGMCC7K",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07B4FZWGR",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B082VL45Z5",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07MBFD6H2",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HSF53Y3",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07B4ML473",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HKFY9HM",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07374M9ZT",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07124WMX5",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B0735V67RD",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HKGHSNW",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HZ7X963",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07KXZ22GQ",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07QB8JXWY",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07DT4GYNW",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B073NZGLR7",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07P6JWDGR",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07FG2R4GB",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07ML7N7L4",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07B4MCSF3",
+   "verdict": "like",
+   "dwell_ms": 1600
+  },
+  {
+   "kind": "swipe",
+   "item_id": "B07HSK7B24",
+   "verdict": "dislike",
+   "dwell_ms": 900
+  },
+  {
+   "kind": "pair",
+   "left_id": "B082TCF1YZ",
+   "right_id": "B075HRFFRL",
+   "outcome": "left",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B075Z1NM6N",
+   "right_id": "B07QC9XXQ8",
+   "outcome": "right",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B07QHYD4KD",
+   "right_id": "B07QGHVVHG",
+   "outcome": "both",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B07HKGHTGT",
+   "right_id": "B07B4YXNR3",
+   "outcome": "left",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B075QG3JWL",
+   "right_id": "B0831Y2YSC",
+   "outcome": "right",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B07DBB75YB",
+   "right_id": "B084W2RX9M",
+   "outcome": "left",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B073P46SGR",
+   "right_id": "B07DVSVDTB",
+   "outcome": "both",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B075YNTYVL",
+   "right_id": "B07HKF59T3",
+   "outcome": "right",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B072JG3WSN",
+   "right_id": "B07QGWX4XT",
+   "outcome": "left",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B07B4VYKNF",
+   "right_id": "B07QHL2D2V",
+   "outcome": "left",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B07QHKQMYL",
+   "right_id": "B07L87VDGF",
+   "outcome": "right",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "pair",
+   "left_id": "B07DBDZ56D",
+   "right_id": "B07HK3PTNH",
+   "outcome": "both",
+   "dwell_ms": 2100
+  },
+  {
+   "kind": "grid",
+   "shown_ids": [
+    "B07JW75VPC",
+    "B083YFS2FR",
+    "B07MBFDRTW",
+    "B075Z8HXFM",
+    "B0735V4DZC",
+    "B07QHYD61X",
+    "B0849MN6FW",
+    "B07B4SC6SS",
+    "B07K7Z6YRT"
+   ],
+   "picked_ids": [
+    "B07JW75VPC",
+    "B07MBFDRTW",
+    "B07QHYD61X",
+    "B07B4SC6SS"
+   ],
+   "dwell_ms": 7000
+  }
+ ]
+}

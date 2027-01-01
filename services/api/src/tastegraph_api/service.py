@@ -27,8 +27,16 @@ repeated ``GET`` calls return the same items without another ``served`` row (dec
 ``unknown-facet``, ``invalid-undo``), then the pending selection and memo are cleared.
 
 Server-written idempotency keys live in reserved namespaces that clients cannot use
-(:data:`RESERVED_KEY_PREFIXES`): ``served:<uuid>:<seq>`` for served rows and
-``edit:<digest>:<i>`` for the 2nd.. edit of a batch.
+(:data:`RESERVED_KEY_PREFIXES`): ``served:<uuid>:<seq>`` for served rows,
+``edit:<digest>:<i>`` for the 2nd.. edit of a batch and ``example:<fixture>:<seq>`` for the
+reactions of an example session.
+
+**Example sessions** (``POST /v1/sessions/example``, :mod:`tastegraph_api.example`): a fresh
+session per visitor, filled from the committed fixture through the same log (``served`` +
+evidence rows, folded with ``Strategy.update``), so its state replays bit-for-bit like any other.
+
+**Journey events** (``POST .../journey`` and the example creation) go to ``journey_events``, a
+separate append-only table without ``seq``: they never reach a strategy state or a replay.
 
 Phase 2 additions:
 
@@ -63,6 +71,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -72,6 +81,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tastegraph_api import schemas as s
 from tastegraph_api.catalog_store import CatalogStore, LoadedCatalog
 from tastegraph_api.compute import ComputePool, SessionLocks
+from tastegraph_api.example import FIXTURE_PATH, MIN_APPLIED_SHARE, build_log, load_fixture, plan
 from tastegraph_api.logs import bind
 from tastegraph_api.metrics import Metrics
 from tastegraph_api.problems import ProblemError
@@ -141,7 +151,7 @@ RETRY_BASE_S = 0.005
 """Backoff before retry ``n`` is uniform in ``[0, RETRY_BASE_S * 2**n]`` (jitter breaks the
 lockstep in which immediate retries of a burst all collide again)."""
 
-RESERVED_KEY_PREFIXES = ("served:", "edit:")
+RESERVED_KEY_PREFIXES = ("served:", "edit:", "example:")
 LABELLED_STRATEGIES = frozenset({"bayes_bt", "multifacet", "hybrid"})
 """Strategies whose constructor takes ``label_vocabulary`` (facet labels, review UX2-03)."""
 """Idempotency-Key namespaces written by the server only (client keys there are a 422)."""
@@ -299,6 +309,21 @@ _INSERT_STATE = text(
     "INSERT INTO strategy_states (session_id, strategy, schema_version, version, state) "
     "VALUES (:sid, :strategy, :schema_version, 1, CAST(:state AS jsonb))"
 )
+_SET_LAST_EVENT = text(
+    "UPDATE strategy_states SET last_event_id = :last"
+    " WHERE session_id = :sid AND strategy = :strategy"
+)
+_INSERT_JOURNEY = text(
+    "INSERT INTO journey_events (session_id, client_ts, kind, payload) "
+    "VALUES (:sid, :client_ts, :kind, CAST(:payload AS jsonb)) RETURNING id"
+)
+_JOURNEY_COUNT = text("SELECT count(*) FROM journey_events WHERE session_id = :sid")
+# Review R1/R2: serialises the journey posts of one session (so the cap is exact) and keeps the
+# session row from being deleted before the FK insert. NO KEY UPDATE, like _LOCK_SESSION: it
+# does not block the FK ``KEY SHARE`` of concurrent event inserts.
+_LOCK_JOURNEY = text("SELECT 1 FROM sessions WHERE id = :sid FOR NO KEY UPDATE")
+MAX_JOURNEY_EVENTS = 50
+"""Funnel rows one session may log (``POST .../journey``); beyond it 422."""
 
 
 _DUMMY_HASH = hashlib.sha256(b"tastegraph:no-such-session").digest()
@@ -435,6 +460,10 @@ def _validation(loc: list[str | int], msg: str) -> ProblemError:
     )
 
 
+def _example_unavailable(detail: str) -> ProblemError:
+    return ProblemError(503, "example-unavailable", "Example session unavailable", detail)
+
+
 def _not_served(detail: str) -> ProblemError:
     return ProblemError(422, "not-served", "Event does not answer a served selection", detail)
 
@@ -533,7 +562,9 @@ class SessionService:
         strict_served_check: bool = True,
         pool: ComputePool | None = None,
         locks: SessionLocks | None = None,
+        example_fixture: Path = FIXTURE_PATH,
     ) -> None:
+        self.example_fixture = example_fixture
         self.max_session_events = max_session_events
         self.max_session_evidence = max_session_evidence
         self.strict_served_check = strict_served_check
@@ -1138,6 +1169,193 @@ class SessionService:
             created = await tx(conn)
         log.info("session created", extra={"embedding": cat.name.value})
         return created
+
+    async def create_example_session(self, req: s.CreateExampleSessionRequest) -> s.SessionCreated:
+        """``POST /v1/sessions/example``: a fresh session filled from the example fixture.
+
+        One transaction: the session, its state, two log rows per applicable reaction
+        (``served`` + evidence, ``seq`` 1..2n) and an ``example_session_created`` journey row.
+        503 ``example-unavailable`` if the fixture cannot be read or too few of its items are
+        servable in the loaded catalog (nothing is written then).
+        """
+        try:
+            fixture = load_fixture(self.example_fixture)
+        except (OSError, ValueError) as exc:
+            log.error("example fixture unusable", extra={"error": str(exc)})
+            raise _example_unavailable("The example session is not set up on this server.") from exc
+        name = self.resolve_default_strategy()
+        cat = await self._catalog(self.default_embedding)
+        if fixture.catalog != cat.view.projection_version:
+            # Review R4: the same item ids on a rebuilt catalog may cluster differently, so the
+            # example can lose a look without any item missing. Say so; `make_example_fixture.py
+            # --check` on that catalog tells whether the fixture needs rewriting (RUNBOOK).
+            log.warning(
+                "example fixture was made on another catalog",
+                extra={
+                    "fixture": fixture.id,
+                    "fixture_catalog": fixture.catalog,
+                    "loaded_catalog": cat.view.projection_version,
+                },
+            )
+            self.metrics.example_catalog_mismatch.inc()
+        chosen = plan(fixture, cat.servable)
+        total = len(fixture.reactions)
+        if chosen.applied == 0 or chosen.applied < MIN_APPLIED_SHARE * total:
+            log.warning(
+                "example fixture does not fit the loaded catalog",
+                extra={"fixture": fixture.id, "applied": chosen.applied, "skipped": chosen.skipped},
+            )
+            raise _example_unavailable("The example's pieces are not in the current catalog.")
+        if 2 * chosen.applied > self.max_session_events or (
+            chosen.applied > self.max_session_evidence
+        ):
+            raise _example_unavailable("The example is larger than this server's session limits.")
+        strategy = self.strategy(name)
+
+        def build() -> tuple[StrategyState, list[Any], float]:
+            with self.metrics.time_strategy(name, "example") as timer:
+                state, events = build_log(strategy, cat.view, fixture.seed, chosen.reactions)
+            return state, events, timer.ms
+
+        state, events, ms = await self.pool.run(build)
+        token = new_resume_token()
+
+        async def tx(conn: AsyncConnection) -> s.SessionCreated:
+            row = (
+                await conn.execute(
+                    _INSERT_SESSION,
+                    {
+                        "hash": hash_token(token),
+                        "strategy": name,
+                        "model": cat.model,
+                        "mv": cat.model_version,
+                        "seed": fixture.seed,
+                    },
+                )
+            ).one()
+            await conn.execute(
+                _INSERT_STATE,
+                {
+                    "sid": row.id,
+                    "strategy": name,
+                    "schema_version": state.schema_version,
+                    "state": _json(state.to_dict()),
+                },
+            )
+            ctx = _Ctx(
+                session=_SessionRow(
+                    id=row.id,
+                    strategy=name,
+                    embedding_model=cat.model,
+                    embedding_model_version=cat.model_version,
+                    seed=fixture.seed,
+                    created_at=row.created_at,
+                    updated_at=row.updated_at,
+                ),
+                catalog=cat,
+                strategy=strategy,
+            )
+            bind(session_id=str(row.id), strategy=name)
+            last_id = 0
+            per_row = ms / max(1, len(events))
+            for seq, event in enumerate(events, start=1):
+                payload = event_to_dict(event)
+                served = payload["kind"] == "served"
+                mode = payload["mode"] if served else payload["kind"]
+                last_id = await self._append(
+                    conn,
+                    ctx,
+                    seq=seq,
+                    payload=payload,
+                    mode=str(mode),
+                    state_version=1,
+                    latency_ms=per_row,
+                    key=_served_key(seq) if served else f"example:{fixture.id}:{seq}",
+                    hash_=request_hash(payload),
+                )
+            await conn.execute(_SET_LAST_EVENT, {"last": last_id, "sid": row.id, "strategy": name})
+            await self._journey(
+                conn,
+                row.id,
+                {
+                    "kind": s.JourneyEventKind.EXAMPLE_SESSION_CREATED.value,
+                    "origin": req.origin.value,
+                    "fixture": fixture.id,
+                    "applied": chosen.applied,
+                    "skipped": chosen.skipped,
+                },
+            )
+            counts = await self._counts(conn, row.id)
+            session = self._session_out(ctx, 1, state.schema_version, counts)
+            return s.SessionCreated(session=session, resume_token=token)
+
+        async with self.engine.begin() as conn:
+            created = await tx(conn)
+        self.metrics.journey_events_total.labels(
+            kind=s.JourneyEventKind.EXAMPLE_SESSION_CREATED.value
+        ).inc()
+        log.info(
+            "example session created",
+            extra={"fixture": fixture.id, "applied": chosen.applied, "skipped": chosen.skipped},
+        )
+        return created
+
+    async def _journey(
+        self,
+        conn: AsyncConnection,
+        session_id: uuid.UUID,
+        payload: dict[str, Any],
+        client_ts: datetime | None = None,
+    ) -> int:
+        """Insert one journey row. The caller counts it in ``journey_events_total`` once its
+        transaction has committed (review QA-ER-05)."""
+        result = await conn.execute(
+            _INSERT_JOURNEY,
+            {
+                "sid": session_id,
+                "client_ts": client_ts,
+                "kind": payload["kind"],
+                "payload": _json(payload),
+            },
+        )
+        return int(result.scalar_one())
+
+    async def log_journey(
+        self, session_id: uuid.UUID, token: str | None, body: s.JourneyEventRequest
+    ) -> s.JourneyEventAccepted:
+        """``POST .../journey``: append a funnel event (no strategy state).
+
+        One transaction: the token check, then a row lock on the session (reviews R1, R2), so
+        concurrent posts of one session are serialised and the cap of
+        :data:`MAX_JOURNEY_EVENTS` is exact, and a session deleted meanwhile answers 401 like
+        an unknown one instead of failing the FK insert. The token is checked before the lock,
+        so a wrong token never waits on the owner's row (review NEW-01).
+        """
+        if not token:
+            raise _unauthorized("Missing bearer token")
+        payload = body.event.model_dump(mode="json")
+        try:
+            async with self.engine.begin() as conn:
+                row = (await conn.execute(_TOKEN_HASH, {"sid": session_id})).first()
+                _check_token(token, row.resume_token_hash if row is not None else None)
+                if (await conn.execute(_LOCK_JOURNEY, {"sid": session_id})).first() is None:
+                    raise _unauthorized()  # deleted since the token check
+                count = (await conn.execute(_JOURNEY_COUNT, {"sid": session_id})).scalar_one()
+                if int(count) >= MAX_JOURNEY_EVENTS:
+                    raise ProblemError(
+                        422,
+                        "journey-event-limit",
+                        "Journey event limit reached",
+                        f"This session has logged {MAX_JOURNEY_EVENTS} journey events.",
+                    )
+                event_id = await self._journey(conn, session_id, payload, body.client_ts)
+        except IntegrityError as exc:
+            # The row lock makes this unreachable for a deleted session; any other constraint
+            # failure is still a clear answer, never a bare 500.
+            log.warning("journey event rejected", extra={"error": str(exc.orig)})
+            raise _unauthorized() from exc
+        self.metrics.journey_events_total.labels(kind=payload["kind"]).inc()
+        return s.JourneyEventAccepted(event_id=event_id, kind=s.JourneyEventKind(payload["kind"]))
 
     async def get_session(self, session_id: uuid.UUID, token: str | None) -> s.Session:
         """``GET /v1/sessions/{id}``: resume / inspect.

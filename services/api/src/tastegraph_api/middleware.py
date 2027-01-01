@@ -25,7 +25,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from tastegraph_api.logs import request_id_var, session_id_var, strategy_var
 from tastegraph_api.metrics import Metrics
 from tastegraph_api.problems import problem_response
-from tastegraph_api.ratelimit import RequestCharge, TokenBucketLimiter, request_charge_var
+from tastegraph_api.ratelimit import (
+    RateDecision,
+    RequestCharge,
+    TokenBucketLimiter,
+    request_charge_var,
+)
 
 __all__ = ["BodyLimitMiddleware", "RateLimitMiddleware", "RequestContextMiddleware", "client_key"]
 
@@ -34,6 +39,8 @@ error_log = logging.getLogger("tastegraph.errors")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _UNVERSIONED_EXEMPT = ("/metrics", "/v1/health", "/v1/ready", "/v1/serving")
+_EXAMPLE_PATH = "/v1/sessions/example"
+_SESSION_CREATING = frozenset({"/v1/sessions", _EXAMPLE_PATH})
 _LAB_COSTLY = re.compile(r"^/v1/sessions/[^/]+/(lab|strategy)$")
 _LAB_METHODS = frozenset({"POST", "PUT"})
 
@@ -159,11 +166,12 @@ class RateLimitMiddleware:
 
     The key is :func:`client_key` (the ``client_ip_header`` value if configured and present,
     else the peer address or the ``trusted_proxy_hops``-th ``X-Forwarded-For`` hop from the
-    right). ``POST /v1/sessions`` additionally draws from a
+    right). ``POST /v1/sessions`` and ``POST /v1/sessions/example`` additionally draw from a
     stricter ``session_limiter`` (anonymous session creation is the cheapest way to grow the
-    database). ``POST .../lab`` and ``PUT .../strategy`` draw from ``lab_limiter`` (each
-    replays up to ``max_session_events`` log rows into a strategy). Health, readiness, metrics,
-    media and CORS preflights are exempt.
+    database), and the example also from its own ``example_limiter`` (one clone writes ~80 log
+    rows). ``POST .../lab`` and ``PUT .../strategy`` draw from ``lab_limiter`` (each replays up
+    to ``max_session_events`` log rows into a strategy). Every bucket is checked before any is
+    charged. Health, readiness, metrics, media and CORS preflights are exempt.
     """
 
     def __init__(
@@ -176,16 +184,43 @@ class RateLimitMiddleware:
         client_ip_header: str | None = None,
         session_limiter: TokenBucketLimiter | None = None,
         lab_limiter: TokenBucketLimiter | None = None,
+        example_limiter: TokenBucketLimiter | None = None,
         enabled: Callable[[], bool] = lambda: True,
     ) -> None:
         self.app = app
         self.limiter = limiter
         self.session_limiter = session_limiter
         self.lab_limiter = lab_limiter
+        self.example_limiter = example_limiter
         self.metrics = metrics
         self.trusted_proxy_hops = trusted_proxy_hops
         self.client_ip_header = client_ip_header
         self.enabled = enabled
+
+    def _buckets(self, path: str, method: object) -> list[TokenBucketLimiter]:
+        """The buckets this request draws from: always the general one, plus the stricter ones
+        of the costly endpoints."""
+        buckets = [self.limiter]
+        if method == "POST" and path in _SESSION_CREATING and self.session_limiter is not None:
+            buckets.append(self.session_limiter)
+        if method == "POST" and path == _EXAMPLE_PATH and self.example_limiter is not None:
+            # An example clone writes ~80 log rows: its own small bucket (review R3).
+            buckets.append(self.example_limiter)
+        if method in _LAB_METHODS and _LAB_COSTLY.match(path) and self.lab_limiter is not None:
+            buckets.append(self.lab_limiter)
+        return buckets
+
+    def _admit(self, key: str, path: str, method: object) -> RateDecision:
+        """Check every bucket first, then take one token from each, so a request one bucket
+        refuses spends nothing from the others (review R3)."""
+        buckets = self._buckets(path, method)
+        for bucket in buckets:
+            decision = bucket.peek(key)
+            if not decision.allowed:
+                return decision
+        for bucket in buckets:
+            decision = bucket.hit(key)
+        return decision
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path: str = scope.get("path", "")
@@ -199,22 +234,7 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
         key = client_key(scope, self.trusted_proxy_hops, self.client_ip_header)
-        method = scope.get("method")
-        decision = self.limiter.hit(key)
-        if (
-            decision.allowed
-            and self.session_limiter is not None
-            and path == "/v1/sessions"
-            and method == "POST"
-        ):
-            decision = self.session_limiter.hit(key)
-        if (
-            decision.allowed
-            and self.lab_limiter is not None
-            and method in _LAB_METHODS
-            and _LAB_COSTLY.match(path)
-        ):
-            decision = self.lab_limiter.hit(key)
+        decision = self._admit(key, path, scope.get("method"))
         if decision.allowed:
             charge = RequestCharge()
             token = request_charge_var.set(charge)

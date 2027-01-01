@@ -155,6 +155,12 @@ class Settings(BaseSettings):
         description="JSON served by `GET /v1/eval/report`. Unset: docs/eval/report.json of the "
         "source checkout.",
     )
+    example_fixture: Path | None = Field(
+        default=None,
+        description="Fixture cloned by `POST /v1/sessions/example`. Unset: the committed "
+        "example_fixture.json (made on the real catalog). The CI stack points it at a fixture "
+        "made on its synthetic catalog.",
+    )
 
     # --- HTTP edge
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
@@ -174,6 +180,13 @@ class Settings(BaseSettings):
         "to max_session_events rows; review SEC-P2-01).",
     )
     lab_rate_burst: int = Field(default=5, ge=1)
+    example_rate_per_s: float = Field(
+        default=0.1,
+        gt=0,
+        description="Extra bucket for `POST /v1/sessions/example` (each clone writes ~80 log "
+        "rows; on top of the session-creation bucket).",
+    )
+    example_rate_burst: int = Field(default=5, ge=1)
     trusted_proxy_hops: int = Field(
         default=0,
         ge=0,

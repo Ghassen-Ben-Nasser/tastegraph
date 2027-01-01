@@ -71,19 +71,31 @@ class TokenBucketLimiter:
         self._clock = clock
         self._buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
 
+    def _decide(self, tokens: float, cost: float) -> RateDecision:
+        allowed = tokens >= cost
+        left = tokens - cost if allowed else tokens
+        retry = 0 if allowed else max(1, math.ceil((cost - tokens) / self.rate))
+        return RateDecision(allowed=allowed, retry_after_s=retry, remaining=int(left))
+
+    def peek(self, key: str, cost: float = 1.0) -> RateDecision:
+        """What :meth:`hit` would answer, without consuming anything (review R3: a request that
+        draws from several buckets checks them all before it takes a token from any)."""
+        now = self._clock()
+        tokens, last = self._buckets.get(key, (self.burst, now))
+        return self._decide(min(self.burst, tokens + (now - last) * self.rate), cost)
+
     def hit(self, key: str, cost: float = 1.0) -> RateDecision:
         """Consume ``cost`` tokens for ``key`` if available."""
         now = self._clock()
         tokens, last = self._buckets.pop(key, (self.burst, now))
         tokens = min(self.burst, tokens + (now - last) * self.rate)
-        allowed = tokens >= cost
-        if allowed:
+        decision = self._decide(tokens, cost)
+        if decision.allowed:
             tokens -= cost
         self._buckets[key] = (tokens, now)
         if len(self._buckets) > self.max_keys:
             self._buckets.popitem(last=False)
-        retry = 0 if allowed else max(1, math.ceil((cost - tokens) / self.rate))
-        return RateDecision(allowed=allowed, retry_after_s=retry, remaining=int(tokens))
+        return decision
 
     def charge(self, key: str, cost: float) -> None:
         """Take ``cost`` tokens from ``key``'s bucket after the fact (the balance may go

@@ -97,6 +97,8 @@ several model versions (C7).
 | `RATE_LIMIT_PER_S` / `RATE_LIMIT_BURST` / `RATE_LIMIT_ENABLED` | 20 / 60 / true | per client IP, per process; health, ready, metrics, media and preflights are exempt. SEC-P4-01: a request that replays a session's log is charged one extra token per 200 replayed events after it ran (the balance may go negative, down to minus the burst) |
 | `SESSION_RATE_PER_S` / `SESSION_RATE_BURST` | 0.5 / 30 | an extra, stricter bucket for `POST /v1/sessions` (each creates rows) |
 | `LAB_RATE_PER_S` / `LAB_RATE_BURST` | 1 / 5 | an extra bucket for `POST …/lab` and `PUT …/strategy` (each may replay up to `MAX_SESSION_EVENTS` rows; SEC-P2-01) |
+| `EXAMPLE_RATE_PER_S` / `EXAMPLE_RATE_BURST` | 0.1 / 5 | an extra bucket for `POST /v1/sessions/example` (each clone writes ~80 log rows), on top of the session bucket. Every bucket of a request is checked before any is charged |
+| `EXAMPLE_FIXTURE` | unset | fixture cloned by `POST /v1/sessions/example`; unset = the committed `example_fixture.json` |
 | `TRUSTED_PROXY_HOPS` | 0 | number of trusted reverse proxies in front of the API. 0 = use the TCP peer; N = use the Nth `X-Forwarded-For` entry from the right (the leftmost entries are client-controlled). uvicorn's own `proxy_headers` is off |
 | `MAX_BODY_BYTES` | 65536 | request bodies above this are 413 `payload-too-large` before parsing (Content-Length or counted chunked bodies) |
 | `LIMIT_CONCURRENCY` | 200 | uvicorn `limit_concurrency`: above it new connections get 503 |

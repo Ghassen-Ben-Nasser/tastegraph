@@ -51,6 +51,8 @@ READ_WRITE_TABLES: dict[str, str] = {
     "strategy_states": "SELECT, INSERT, UPDATE",
     # Append-only log (a trigger also blocks UPDATE).
     "events": "SELECT, INSERT",
+    # Append-only funnel log beside it (migration 0002; a trigger blocks UPDATE).
+    "journey_events": "SELECT, INSERT",
 }
 
 _ROLE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")

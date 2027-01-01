@@ -26,6 +26,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sessions/example": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a fresh, pre-filled example session for this visitor.
+         * @description Added 2026-12-31 (ADR-0005 amendment "example sessions and journey events"; additive).
+         *     Behind the landing page's "See an example result". Every call creates a **new** session
+         *     of the caller's own (clone per visitor), so no visitor can change what another sees. The
+         *     session is filled from a committed, deterministic fixture (a fixed seed plus swipes,
+         *     pairs and a grid on catalog items) through the normal log: for each reaction a `served`
+         *     row (what the example showed) and the evidence row, both applied with
+         *     `Strategy.update`, so replaying the log reproduces the state bit-for-bit. Reactions on
+         *     items the loaded catalog cannot serve are skipped; if too few remain, the call fails
+         *     with `503 example-unavailable` and writes nothing. An `example_session_created` journey
+         *     event (with `origin`) is logged in the same transaction. Rate-limited like
+         *     `POST /v1/sessions`, plus a small bucket of its own (one call writes ~80 log rows); a
+         *     call any bucket refuses takes nothing from the others.
+         */
+        post: operations["createExampleSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -116,6 +147,35 @@ export interface paths {
          *     round trip (saves one request per swipe).
          */
         post: operations["postEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/journey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10 */
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log a funnel event (no learner state changes).
+         * @description Added 2026-12-31 (additive). Appends to `journey_events`, an append-only table beside the
+         *     strategy log: the row has no `seq`, is never passed to `Strategy.update` and is never
+         *     replayed, so it cannot change any strategy state. Clients may log
+         *     `early_results_choice` (refine with comparisons, or skip to recommendations, on the
+         *     screen after stage 1); `example_session_created` is written by the server only. At most
+         *     50 journey events per session (`422 journey-event-limit` beyond). No `Idempotency-Key`:
+         *     a duplicate only adds one more funnel row.
+         */
+        post: operations["postJourneyEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -452,6 +512,45 @@ export interface components {
             embedding_model?: components["schemas"]["EmbeddingModelName"];
             /** @description RNG seed; random if omitted. Stored so replays are deterministic. */
             seed?: number;
+        };
+        /**
+         * @description Where a visitor asked for an example session (logged with `example_session_created`).
+         * @enum {string}
+         */
+        ExampleOrigin: "landing";
+        CreateExampleSessionRequest: {
+            /** @description The page the visitor came from. Defaults to `landing`. */
+            origin?: components["schemas"]["ExampleOrigin"];
+        };
+        /**
+         * @description Every `journey_events.kind` (mirrors `tastegraph_api.db.models.JOURNEY_KINDS` and the DB
+         *     `kind_valid` CHECK). Funnel facts outside the strategy log: never replayed.
+         *     `early_results_choice` is posted by clients; `example_session_created` (payload
+         *     `origin`, `fixture`, `applied`, `skipped`) is written by `POST /v1/sessions/example`.
+         * @enum {string}
+         */
+        JourneyEventKind: "early_results_choice" | "example_session_created";
+        /**
+         * @description The action taken on the early-results screen after stage 1.
+         * @enum {string}
+         */
+        EarlyResultsChoice: "refine" | "skip";
+        EarlyResultsChoiceEvent: {
+            /** @constant */
+            kind: "early_results_choice";
+            choice: components["schemas"]["EarlyResultsChoice"];
+        };
+        JourneyEventRequest: {
+            event: components["schemas"]["EarlyResultsChoiceEvent"];
+            /**
+             * Format: date-time
+             * @description Client clock time.
+             */
+            client_ts?: string | null;
+        };
+        JourneyEventAccepted: {
+            event_id: number;
+            kind: components["schemas"]["JourneyEventKind"];
         };
         /**
          * @example {
@@ -1556,6 +1655,36 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    createExampleSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateExampleSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Example session created (same body as `POST /v1/sessions`). */
+            201: {
+                headers: {
+                    /** @example /v1/sessions/2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10 */
+                    Location?: string;
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreated"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getSession: {
         parameters: {
             query?: never;
@@ -1673,6 +1802,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    postJourneyEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example 2f6a3c1e-8a4b-4c55-9d1e-3f0b7f2a9c10 */
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JourneyEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Logged. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["X-Request-ID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyEventAccepted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Unavailable"];
